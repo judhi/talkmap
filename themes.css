@@ -476,11 +476,22 @@
 .tm-wx-inline {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: clamp(1rem, 3.4vw, 1.25rem);
-  font-weight: 800;
-  color: var(--tm-text);
-  line-height: 1.05;
+  gap: 8px;
+  line-height: 1;
+  margin-bottom: 2px;
+}
+
+.tm-wx-icon {
+  font-size: clamp(1.7rem, 5.2vw, 2.2rem);
+  line-height: 1;
+}
+
+.tm-wx-temp {
+  font-size: clamp(1.6rem, 5vw, 2.1rem);
+  font-weight: 700;
+  color: var(--tm-accent);
+  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
 .tm-talker-time {
