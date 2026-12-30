@@ -699,18 +699,19 @@
           <span>Address</span><span id="logAddr">--</span>
           <span>Date / Time</span><span id="logTime">--</span>
           <span>Last Duration</span><span id="logDur">0s</span>
-        </div>
-        <div class="rst-row">
-          <span style="color:var(--ncs-muted);">Signal Report (RST)</span>
-          <div class="vu-meter" id="logRstMeter" aria-label="Signal Report RST">
-            <button type="button" class="vu-bar green lit" data-rst="51" title="51"></button>
-            <button type="button" class="vu-bar green lit" data-rst="53" title="53"></button>
-            <button type="button" class="vu-bar green lit" data-rst="55" title="55"></button>
-            <button type="button" class="vu-bar red lit" data-rst="57" title="57"></button>
-            <button type="button" class="vu-bar red lit" data-rst="59" title="59"></button>
+          <span>RST Report</span>
+          <div>
+            <div class="vu-meter" id="logRstMeter" aria-label="Signal Report RST">
+              <button type="button" class="vu-bar green lit" data-rst="51" title="51"></button>
+              <button type="button" class="vu-bar green lit" data-rst="53" title="53"></button>
+              <button type="button" class="vu-bar green lit" data-rst="55" title="55"></button>
+              <button type="button" class="vu-bar red lit" data-rst="57" title="57"></button>
+              <button type="button" class="vu-bar red lit" data-rst="59" title="59"></button>
+            </div>
+            <input type="hidden" id="logRst" value="59" />
           </div>
-          <input type="hidden" id="logRst" value="59" />
         </div>
+        
         <label>
           <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Comments / Remarks</span>
           <textarea id="logComments" rows="3" style="width:100%;resize:vertical;"></textarea>
