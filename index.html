@@ -48,9 +48,9 @@
   (function () {
     const useV2 = new URLSearchParams(window.location.search).get('engine') === 'v2';
     const files = useV2
-      ? ['./services.js?v=v2', './components.js?v=v2', './core-v2.js?v=v2']
+      ? ['./services.js?v=v4', './components.js?v=v2', './core-v2.js?v=v2']
       /* : ['./core.js']; */
-      : ['./services.js?v=v2', './components.js?v=v2', './core-v2.js?v=v2']
+      : ['./services.js?v=v4', './components.js?v=v2', './core-v2.js?v=v2']
     
     function loadNext(i) {
       if (i >= files.length) return;
@@ -63,7 +63,7 @@
     loadNext(0);
   })();
 </script>
-<script src="callsign-alert.js?v=v2"></script>
+<script src="callsign-alert.js?v=v4"></script>
 <script>
   // Attach to your existing store & services
   if (window.TalkMapAlert) {
