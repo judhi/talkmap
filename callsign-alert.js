@@ -280,15 +280,6 @@
 
   function buildUI() {
     injectStyles();
-
-    const fab = document.createElement('button');
-    fab.type = 'button';
-    fab.className = 'tm-alert-fab';
-    fab.id = 'tmAlertFab';
-    fab.title = 'Configure Callsign Watchlist & Alerts';
-    fab.addEventListener('click', openConfigModal);
-    document.body.appendChild(fab);
-
     const cfgBackdrop = document.createElement('div');
     cfgBackdrop.className = 'tm-alert-backdrop';
     cfgBackdrop.id = 'tmAlertCfgModal';
