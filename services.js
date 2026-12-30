@@ -1076,6 +1076,54 @@
           state.active.timezone = wx.timezone;
           emit();
         });
+        const QRZ_PROXY_URL = 'https://talkmap.judhi.workers.dev';
+  const qrzCache = new Map();
+  const qrzInFlight = new Set();
+
+  function stripCallsign(raw) {
+    // e.g. "A65IV/P" -> "A65IV", "EA8/A65IV-7" -> "A65IV"
+    const parts = String(raw || '')
+      .trim()
+      .toUpperCase()
+      .split('/')
+      .map(p => p.split('-')[0].trim())
+      .filter(Boolean);
+    if (!parts.length) return '';
+    if (parts.length === 1) return parts[0];
+    return parts.reduce((longest, p) => (p.length > longest.length ? p : longest), parts[0]);
+  }
+
+  async function resolveQrzProfile(rawCall, cb) {
+    const cs = stripCallsign(rawCall);
+    if (cs.length < 3) return;
+    if (qrzCache.has(cs)) {
+      const cached = qrzCache.get(cs);
+      if (cached && typeof cb === 'function') cb(cached);
+      return;
+    }
+    if (qrzInFlight.has(cs)) return;
+    qrzInFlight.add(cs);
+
+    try {
+      const res = await fetch(`${QRZ_PROXY_URL}/?call=${encodeURIComponent(cs)}`);
+      if (res.status === 404) {
+        qrzCache.set(cs, null);
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !data.call) {
+        qrzCache.set(cs, null);
+        return;
+      }
+      qrzCache.set(cs, data);
+      if (typeof cb === 'function') cb(data);
+    } catch {
+      // leave uncached on network error so it can retry
+    } finally {
+      qrzInFlight.delete(cs);
+    }
+  }
       });
 
       if (state.active && state.active.cs === cs && state.active.tgNum === tgNum) {
