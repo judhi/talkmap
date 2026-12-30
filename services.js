@@ -1230,7 +1230,7 @@
       if (isSecondary) handleSecondaryEvent(info, false);
     }
 
-    return {
+    const api = {
       getSnapshot,
       subscribe(fn) { listeners.add(fn); fn(getSnapshot()); return () => listeners.delete(fn); },
       setConnState,
@@ -1243,6 +1243,8 @@
       updateChannel,
       ingest
     };
+    window.__tmStoreV2 = api;
+    return api;
   }
 
   // =========================================================================
