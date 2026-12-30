@@ -1,7 +1,8 @@
 /* TalkMap v2 Shared Marker Overlay
  * Pill: always follows the dot (15px to the right, vertically centered).
- * Photo (landscape): right of the hero card, same height & border as hero.
- * Photo (portrait): below the hero card, filling the gap to the list with ample margin.
+ * Photo (landscape): right of the hero card, same height as hero.
+ * Photo (portrait): below the hero card, left-aligned, max 40% screen width (capped to gap above list).
+ * Border: always uses the standard neutral --tm-border (1px), never changes color on TX.
  * Exposes window.__tmOverlayV2 with attach(canvas) -> { draw, clearHit, detach }
  */
 (function () {
@@ -60,6 +61,8 @@
 
       // Measure hero card and bottom list directly inside the Shadow DOM
       const root = (canvas.getRootNode && canvas.getRootNode()) || document;
+      const rootEl = (root.getElementById && root.getElementById('tmRoot')) ||
+                     (root.querySelector && root.querySelector('.tm-root'));
       const heroEl = (root.querySelector && root.querySelector('.tm-talker-card')) ||
                      (root.querySelector && root.querySelector('[data-tm="hero"]'));
       const bottomEl = (root.getElementById && root.getElementById('tmBottom')) ||
@@ -68,6 +71,7 @@
       const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
       const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
       const heroStyle = heroEl ? window.getComputedStyle(heroEl) : null;
+      const rootStyle = rootEl ? window.getComputedStyle(rootEl) : null;
 
       // 1. Draw callsign/distance pill following the dot (right side, centered)
       if (talkP && talkP.vis !== false) {
@@ -100,12 +104,14 @@
         }
       }
 
-      // 2. Draw QRZ photo anchored to the hero card (matches hero border)
+      // 2. Draw QRZ photo anchored to the hero card (static idle border color on TX)
       if (a.image && heroRect && heroRect.width > 0 && heroRect.height > 0) {
         const img = getOperatorPhoto(a.image);
         if (img && img.complete && img.naturalWidth > 0) {
-          const borderColor = (heroStyle && heroStyle.borderTopColor) || palette.border || 'rgba(148, 163, 184, 0.35)';
-          const borderWidth = (heroStyle && parseFloat(heroStyle.borderTopWidth)) || 1;
+          const borderColor = (rootStyle && rootStyle.getPropertyValue('--tm-border').trim()) ||
+                              palette.border ||
+                              'rgba(148, 163, 184, 0.35)';
+          const borderWidth = 1;
           const borderRadius = (heroStyle && parseFloat(heroStyle.borderTopLeftRadius)) || 14;
 
           let px, py, dw, dh;
@@ -125,23 +131,23 @@
             px = heroRect.right + margin;
             py = heroRect.top + (heroRect.height - dh) / 2;
           } else {
-            // Portrait: below hero card, filling gap down to list with ample margin
-            const topEdge = heroRect.bottom + margin;
+            // Portrait: below hero card, left-aligned, max 40% of screen width
+            const topEdge = heroRect.bottom + 12;
             const listTop = bottomRect ? bottomRect.top : h;
-            const availH = Math.max(0, listTop - topEdge - margin);
-            const availW = Math.max(0, w - margin * 2);
+            const availH = Math.max(0, listTop - topEdge - 12);
+            const maxW = Math.round(w * 0.40);
 
-            if (availH < 30 || availW < 30) return;
+            if (availH < 30 || maxW < 30) return;
 
-            dh = Math.round(availH);
-            dw = Math.round(dh * aspect);
-            if (dw > availW) {
-              dw = Math.round(availW);
-              dh = Math.round(dw / aspect);
+            dw = maxW;
+            dh = Math.round(dw / aspect);
+            if (dh > availH) {
+              dh = Math.round(availH);
+              dw = Math.round(dh * aspect);
             }
 
-            px = Math.round((w - dw) / 2);
-            py = Math.round(topEdge + (availH - dh) / 2);
+            px = heroRect.left; // aligns neatly with left edge of hero card
+            py = topEdge;
           }
 
           ctx.save();
