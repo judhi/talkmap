@@ -91,7 +91,7 @@
       if (a.image) {
         const img = getOperatorPhoto(a.image);
         if (img && img.complete && img.naturalWidth > 0) {
-          const maxDim = w > 860 ? 120 : 84;
+          const maxDim = w > 860 ? 180 : 120;
           const scale = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight, 1);
           const dw = Math.round(img.naturalWidth * scale);
           const dh = Math.round(img.naturalHeight * scale);
