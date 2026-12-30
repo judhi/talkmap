@@ -704,21 +704,8 @@
   async function resolveCallsignGeo(callsign, cb) {
     const cs = String(callsign || '').trim().toUpperCase().split(/[/-]/)[0];
     if (!cs) return;
-
-    const applyEntry = (entry) => {
-      if (typeof cb === 'function') cb(entry);
-      if (entry && Number.isFinite(entry.lat) && Number.isFinite(entry.lon)) {
-        // Re-fetch weather using the exact city coordinates (instead of keeping the DXCC fallback)
-        if (typeof resolveWeather === 'function') {
-          resolveWeather(entry.lat, entry.lon, (wx) => {
-            if (typeof cb === 'function') cb({ ...entry, weather: wx });
-          });
-        }
-      }
-    };
-
     if (geoCache[cs]) {
-      applyEntry(geoCache[cs]);
+      if (typeof cb === 'function') cb(geoCache[cs]);
       return;
     }
     if (geoInFlight.has(cs)) return;
@@ -735,7 +722,7 @@
           const city = [u.addr2, u.state, u.country].filter(Boolean).join(', ');
           const entry = { lat, lon, grid: u.grid || '', city };
           cacheSetGeo(cs, entry);
-          applyEntry(entry);
+          if (typeof cb === 'function') cb(entry);
         }
       }
     } catch {} finally {
@@ -1034,6 +1021,7 @@
 
         const { km, brg } = haversine(state.homeCoord, { lat: exact.lat, lon: exact.lon });
         state.active.coord = { lat: exact.lat, lon: exact.lon };
+        state.active.hasExactGeo = true;
         if (exact.city) {
           state.active.location = exact.city;
           state.active.label = `${cs} • ${exact.city}`;
@@ -1054,7 +1042,7 @@
         const { lat, lon } = state.active.coord;
         resolveWeather(lat, lon, (wx) => {
           if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
-          if (!state.active.weather) {
+          if (!state.active.hasExactGeo && !state.active.weather) {
             state.active.weather = wx;
             state.active.timezone = wx.timezone;
             emit();
@@ -1084,6 +1072,7 @@
         location: info.city || geo.country,
         iso: geo.iso,
         coord: { lat: geo.lat, lon: geo.lon },
+        hasExactGeo: false,
         tgNum: info.tgNum,
         slot: info.slot,
         master: info.master || '--',
