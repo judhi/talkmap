@@ -334,9 +334,9 @@
             <div class="tm-card-left">
               <div class="tm-flag-row" style="align-items:stretch;">
                 <img class="tm-flag" data-ref="flag" alt="" style="visibility:hidden">
-                <div class="tm-dmrid" data-ref="dmrId" style="display:none;flex-direction:column;justify-content:center;gap:1px;min-width:0;max-width:170px;box-sizing:border-box;">
-                  <div data-ref="dmrIdText" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">DMR ID: —</div>
-                  <div class="tm-dmrid-sub" data-ref="dmrMaster" style="display:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0.85;"></div>
+                <div class="tm-dmrid" data-ref="dmrId" style="display:none;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:1px;padding:2px 8px;min-width:0;max-width:190px;box-sizing:border-box;">
+                  <div data-ref="dmrIdText" style="width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">DMR ID: —</div>
+                  <div class="tm-dmrid-sub" data-ref="dmrMaster" style="display:none;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0.85;"></div>
                 </div>
               </div>
               <div class="tm-callsign" data-ref="callsign">—</div>
