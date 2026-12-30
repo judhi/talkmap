@@ -484,16 +484,19 @@
           ctx.font = '500 12px "Segoe UI", sans-serif';
           const lw = ctx.measureText(pillText).width + 16;
           const boxH = 24;
-          const x = w - lw - 14;
-          const y = Math.min(h - boxH - 10, talkP.y + 18);
+
+          // Centered under the dot (10px below the dot's center), clamped inside canvas bounds
+          const x = Math.max(8, Math.min(w - lw - 8, talkP.x - lw / 2));
+          const y = Math.min(h - boxH - 8, talkP.y + 10);
 
           ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
           ctx.strokeStyle = palette.live || '#34d399';
           ctx.beginPath(); ctx.roundRect(x, y, lw, boxH, 6); ctx.fill(); ctx.stroke();
 
           ctx.fillStyle = palette.text || '#f1f5f9';
-          ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-          ctx.fillText(pillText, x + 8, y + boxH / 2);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pillText, x + lw / 2, y + boxH / 2);
         }
       }
     }
