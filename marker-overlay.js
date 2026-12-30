@@ -8,11 +8,18 @@
 (function () {
   const photoCache = new Map();
 
+  const photoListeners = new Set();
+
   function getOperatorPhoto(url) {
     if (!url) return null;
     const cleanUrl = String(url).trim().replace(/^http:\/\//i, 'https://');
     if (photoCache.has(cleanUrl)) return photoCache.get(cleanUrl);
     const img = new Image();
+    img.onload = () => {
+      photoListeners.forEach((fn) => {
+        try { fn(); } catch {}
+      });
+    };
     img.onerror = () => {
       console.warn('[TalkMap] QRZ photo failed to load:', cleanUrl);
       photoCache.delete(cleanUrl);
@@ -22,8 +29,15 @@
     return img;
   }
 
-  function attach(canvas) {
+  function attach(canvas, attachOpts) {
     let hitRect = null;
+    let cachedBorderColor = null;
+    let cachedBorderRadius = null;
+    let cachedThemeKey = '';
+    const onPhotoLoad = (attachOpts && typeof attachOpts.onPhotoLoad === 'function')
+      ? attachOpts.onPhotoLoad
+      : null;
+    if (onPhotoLoad) photoListeners.add(onPhotoLoad);
 
     function isPointInPhoto(e) {
       if (!hitRect) return false;
@@ -49,6 +63,25 @@
     canvas.addEventListener('mousemove', onMove);
     canvas.addEventListener('click', onClick);
 
+    function getBorderStyles(palette, themeKey) {
+      if (cachedBorderColor && cachedBorderRadius !== null && cachedThemeKey === themeKey) {
+        return { borderColor: cachedBorderColor, borderRadius: cachedBorderRadius };
+      }
+      const root = (canvas.getRootNode && canvas.getRootNode()) || document;
+      const rootEl = (root.getElementById && root.getElementById('tmRoot')) ||
+                     (root.querySelector && root.querySelector('.tm-root'));
+      const heroEl = (root.querySelector && root.querySelector('.tm-talker-card')) ||
+                     (root.querySelector && root.querySelector('[data-tm="hero"]'));
+      const rootStyle = rootEl ? window.getComputedStyle(rootEl) : null;
+      const heroStyle = heroEl ? window.getComputedStyle(heroEl) : null;
+      cachedBorderColor = (rootStyle && rootStyle.getPropertyValue('--tm-border').trim()) ||
+                          palette.border ||
+                          'rgba(148, 163, 184, 0.35)';
+      cachedBorderRadius = (heroStyle && parseFloat(heroStyle.borderTopLeftRadius)) || 12;
+      cachedThemeKey = themeKey;
+      return { borderColor: cachedBorderColor, borderRadius: cachedBorderRadius };
+    }
+
     function draw(ctx, talkP, state, palette, w, h, opts) {
       hitRect = null;
       if (!talkP || (talkP.vis === false) || !state || !state.active) return;
@@ -59,15 +92,6 @@
       const screenMargin = 16;
       const photoMargin = 20;
       const size = 120;
-
-      // Measure neutral border style from root/hero inside Shadow DOM
-      const root = (canvas.getRootNode && canvas.getRootNode()) || document;
-      const rootEl = (root.getElementById && root.getElementById('tmRoot')) ||
-                     (root.querySelector && root.querySelector('.tm-root'));
-      const heroEl = (root.querySelector && root.querySelector('.tm-talker-card')) ||
-                     (root.querySelector && root.querySelector('[data-tm="hero"]'));
-      const rootStyle = rootEl ? window.getComputedStyle(rootEl) : null;
-      const heroStyle = heroEl ? window.getComputedStyle(heroEl) : null;
 
       // 1. Draw callsign/distance pill following the dot (right side, centered)
       const distText = (typeof a.distKm === 'number' && Number.isFinite(a.distKm))
@@ -98,15 +122,13 @@
         ctx.fillText(pillText, pillX + pillW / 2, pillY + boxH / 2);
       }
 
-      // 2. Draw 120x120 center-cropped QRZ photo anchored to bottom-right of the dot
+      // 2. Draw 120x120 center-cropped QRZ photo anchored to the left of the dot
       if (a.image) {
         const img = getOperatorPhoto(a.image);
         if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
           const nw = img.naturalWidth;
           const nh = img.naturalHeight;
 
-          // Crop a square from the center using the shortest natural side
-          // (equivalent to scaling shortest side to 120px and center-cropping the long side)
           const sSize = Math.min(nw, nh);
           const sx = Math.floor((nw - sSize) / 2);
           const sy = Math.floor((nh - sSize) / 2);
@@ -114,11 +136,7 @@
           const px = Math.max(screenMargin, Math.min(w - size - screenMargin, talkP.x - photoMargin - size));
           const py = Math.max(screenMargin, Math.min(h - size - screenMargin, talkP.y - size / 2));
 
-          const borderColor = (rootStyle && rootStyle.getPropertyValue('--tm-border').trim()) ||
-                              palette.border ||
-                              'rgba(148, 163, 184, 0.35)';
-          const borderWidth = 1;
-          const borderRadius = (heroStyle && parseFloat(heroStyle.borderTopLeftRadius)) || 12;
+          const { borderColor, borderRadius } = getBorderStyles(palette, `${state.theme || ''}|${palette.bg || ''}`);
 
           ctx.save();
           ctx.beginPath();
@@ -130,7 +148,7 @@
           ctx.restore();
 
           ctx.strokeStyle = borderColor;
-          ctx.lineWidth = borderWidth;
+          ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.roundRect(px, py, size, size, borderRadius);
           ctx.stroke();
@@ -146,6 +164,7 @@
       detach() {
         canvas.removeEventListener('mousemove', onMove);
         canvas.removeEventListener('click', onClick);
+        if (onPhotoLoad) photoListeners.delete(onPhotoLoad);
       }
     };
   }

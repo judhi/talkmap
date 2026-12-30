@@ -1,5 +1,5 @@
 <!-- TalkMap v2 Layout: Flat World Map (consolidated with layout-base.css + marker-overlay.js) -->
-<link rel="stylesheet" href="./layout-base.css?v=v7" />
+<link rel="stylesheet" href="./layout-base.css?v=v8" />
 
 <!-- Optional layout-specific override (uncomment to restore 55dvh bottom panel on mobile)
 <style>
@@ -39,42 +39,117 @@
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
 
-  const overlay = window.__tmOverlayV2 ? window.__tmOverlayV2.attach(canvas) : null;
-
   let state = api.getState();
   let worldRings = [];
+  let ringMeta = [];
   let palette = api.getPalette();
   let centerLon = state.homeCoord.lon;
   let centerLat = state.homeCoord.lat;
   let zoom = 1.0;
   let rafId = null;
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
+  let focusX = viewW * 0.62;
+  let focusY = viewH * 0.36;
+
+  const heroEl = shadow.querySelector('.tm-talker-card');
+  const bottomEl = shadow.getElementById('tmBottom');
+
+  function measureLayout() {
+    const w = viewW, h = viewH;
+    const vert = w <= h;
+    const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
+    if (vert) {
+      const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
+      const topBound = heroRect ? heroRect.bottom : h * 0.25;
+      const bottomBound = (bottomRect && bottomRect.top > topBound) ? bottomRect.top : h * 0.55;
+      focusX = w * 0.5;
+      focusY = (topBound + bottomBound) / 2;
+    } else {
+      focusX = (heroRect && heroRect.width > 0)
+        ? heroRect.right + (w - heroRect.right) / 2
+        : w * 0.62;
+      focusY = (heroRect && heroRect.height > 0)
+        ? heroRect.top + heroRect.height / 2
+        : h * 0.36;
+    }
+  }
+
+  function scheduleDraw() {
+    if (document.hidden || rafId !== null) return;
+    rafId = requestAnimationFrame(draw);
+  }
+
+  const overlay = window.__tmOverlayV2
+    ? window.__tmOverlayV2.attach(canvas, { onPhotoLoad: scheduleDraw })
+    : null;
 
   api.loadWorldRings().then(rings => {
-    if (Array.isArray(rings)) worldRings = rings;
+    if (Array.isArray(rings)) {
+      worldRings = rings;
+      ringMeta = rings.map(ring => {
+        let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180, crossesDateLine = false;
+        for (let i = 0; i < ring.length; i++) {
+          const [lon, lat] = ring[i];
+          if (lat < minLat) minLat = lat;
+          if (lat > maxLat) maxLat = lat;
+          if (lon < minLon) minLon = lon;
+          if (lon > maxLon) maxLon = lon;
+          if (i > 0 && Math.abs(lon - ring[i - 1][0]) > 180) crossesDateLine = true;
+        }
+        return { minLat, maxLat, minLon, maxLon, crossesDateLine };
+      });
+      scheduleDraw();
+    }
   }).catch(() => {});
 
   const unsub = api.onUpdate((s) => {
     state = s;
     palette = api.getPalette();
+    measureLayout();
+    scheduleDraw();
   });
 
   function resize() {
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.floor(window.innerWidth * dpr);
-    canvas.height = Math.floor(window.innerHeight * dpr);
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.floor(viewW * dpr);
+    canvas.height = Math.floor(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    measureLayout();
+    scheduleDraw();
   }
   window.addEventListener('resize', resize);
+
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    } else {
+      measureLayout();
+      scheduleDraw();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  let ro = null;
+  if (typeof ResizeObserver === 'function') {
+    ro = new ResizeObserver(() => {
+      measureLayout();
+      scheduleDraw();
+    });
+    if (heroEl) ro.observe(heroEl);
+    if (bottomEl) ro.observe(bottomEl);
+  }
+
   resize();
 
   function shortestLonDelta(a, b) {
     return ((b - a + 540) % 360) - 180;
   }
-
-  const heroEl = shadow.querySelector('.tm-talker-card');
-  const bottomEl = shadow.getElementById('tmBottom');
-  let focusX = window.innerWidth * 0.62;
-  let focusY = window.innerHeight * 0.36;
 
   function project(lon, lat, w, h, z = 1) {
     const vert = w <= h;
@@ -104,29 +179,27 @@
   }
 
   function draw(now) {
-    const w = window.innerWidth, h = window.innerHeight;
-    const vert = w <= h;
-    const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
-    if (vert) {
-      const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
-      const topBound = heroRect ? heroRect.bottom : h * 0.25;
-      const bottomBound = (bottomRect && bottomRect.top > topBound) ? bottomRect.top : h * 0.55;
-      focusX = w * 0.5;
-      focusY = (topBound + bottomBound) / 2;
-    } else {
-      focusX = (heroRect && heroRect.width > 0)
-        ? heroRect.right + (w - heroRect.right) / 2
-        : w * 0.62;
-      focusY = (heroRect && heroRect.height > 0)
-        ? heroRect.top + heroRect.height / 2
-        : h * 0.36;
-    }
+    rafId = null;
+    const w = viewW, h = viewH;
 
-    zoom += ((state.isTx && state.active ? 3.0 : 1.0) - zoom) * 0.06;
+    const targetZoom = state.isTx && state.active ? 3.0 : 1.0;
     const target = state.active ? state.active.coord : state.homeCoord;
     const focus = { lon: target.lon, lat: Math.max(-55, Math.min(65, target.lat)) };
-    centerLon = ((centerLon + shortestLonDelta(centerLon, focus.lon) * 0.08 + 540) % 360) - 180;
-    centerLat += (focus.lat - centerLat) * 0.08;
+
+    const dZoom = targetZoom - zoom;
+    const dLon = shortestLonDelta(centerLon, focus.lon);
+    const dLat = focus.lat - centerLat;
+    const moving = Math.abs(dZoom) > 0.004 || Math.abs(dLon) > 0.03 || Math.abs(dLat) > 0.03;
+
+    if (moving) {
+      zoom += dZoom * 0.06;
+      centerLon = ((centerLon + dLon * 0.08 + 540) % 360) - 180;
+      centerLat += dLat * 0.08;
+    } else {
+      zoom = targetZoom;
+      centerLon = focus.lon;
+      centerLat = focus.lat;
+    }
 
     const bg = ctx.createRadialGradient(w * 0.55, h * 0.38, 80, w * 0.55, h * 0.38, Math.max(w, h) * 0.9);
     bg.addColorStop(0, palette.bgGrad);
@@ -136,31 +209,55 @@
 
     ctx.strokeStyle = palette.grid;
     ctx.lineWidth = 0.7;
+    const vert = w <= h;
+    const sx = ((w * (vert ? 1.55 : 1.05)) / 360) * zoom;
+    const sy = sx * 1.15;
+    const worldW = sx * 360;
+
     for (let lat = -60; lat <= 60; lat += 30) {
-      const y = project(centerLon, lat, w, h, zoom).y;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      const y = focusY - (lat - centerLat) * sy;
+      if (y >= -2 && y <= h + 2) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
     }
     for (let lon = -180; lon < 180; lon += 30) {
-      const x = project(lon, 0, w, h, zoom).x;
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      const x = focusX + shortestLonDelta(centerLon, lon) * sx;
+      if (x >= -2 && x <= w + 2) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
     }
 
-    const worldW = project(0, 0, w, h, zoom).sx * 360;
     ctx.fillStyle = palette.land;
     ctx.strokeStyle = palette.stroke;
     ctx.lineWidth = 0.85;
+    const margin = 12;
+    const baseMinX = focusX - worldW * 0.5;
+    const baseMaxX = focusX + worldW * 0.5;
     for (const shift of [-worldW, 0, worldW]) {
-      for (const ring of worldRings) {
+      if (baseMaxX + shift < -margin || baseMinX + shift > w + margin) continue;
+      for (let ri = 0; ri < worldRings.length; ri++) {
+        const meta = ringMeta[ri];
+        if (meta) {
+          const topY = focusY - (meta.maxLat - centerLat) * sy;
+          const botY = focusY - (meta.minLat - centerLat) * sy;
+          if (botY < -margin || topY > h + margin) continue;
+          if (!meta.crossesDateLine) {
+            const leftX = focusX + shortestLonDelta(centerLon, meta.minLon) * sx + shift;
+            const rightX = focusX + shortestLonDelta(centerLon, meta.maxLon) * sx + shift;
+            if (leftX <= rightX && (rightX < -margin || leftX > w + margin)) continue;
+          }
+        }
+        const ring = worldRings[ri];
         ctx.beginPath();
         let prevX = null, prevLon = null;
         for (let i = 0; i < ring.length; i++) {
           const [lon, lat] = ring[i];
-          const p = project(lon, lat, w, h, zoom);
-          const x = p.x + shift;
+          const x = focusX + shortestLonDelta(centerLon, lon) * sx + shift;
+          const y = focusY - (lat - centerLat) * sy;
           if (i === 0 || (prevLon !== null && Math.abs(lon - prevLon) > 180) || (prevX !== null && Math.abs(x - prevX) > worldW * 0.45)) {
-            ctx.moveTo(x, p.y);
+            ctx.moveTo(x, y);
           } else {
-            ctx.lineTo(x, p.y);
+            ctx.lineTo(x, y);
           }
           prevX = x; prevLon = lon;
         }
@@ -170,6 +267,8 @@
 
     const homeP = project(state.homeCoord.lon, state.homeCoord.lat, w, h, zoom);
     const talkP = project(target.lon, target.lat, w, h, zoom);
+
+    const animating = Boolean(state.isTx && state.active) || moving;
 
     if (state.isTx && state.active) {
       const { km } = api.haversine(state.homeCoord, target);
@@ -215,14 +314,20 @@
       overlay.draw(ctx, { x: talkP.x, y: talkP.y, vis: true }, state, palette, w, h, { gap: 15 });
     }
 
-    rafId = requestAnimationFrame(draw);
+    if (animating) {
+      scheduleDraw();
+    }
   }
-  rafId = requestAnimationFrame(draw);
 
   window.__talkmapCleanup = function () {
     unsub();
-    if (rafId) cancelAnimationFrame(rafId);
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
     window.removeEventListener('resize', resize);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    if (ro) ro.disconnect();
     if (overlay) overlay.detach();
     if (typeof unmountUi === 'function') unmountUi();
   };

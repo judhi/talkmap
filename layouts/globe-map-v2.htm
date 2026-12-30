@@ -1,5 +1,5 @@
 <!-- TalkMap v2 Layout: Blue Globe (consolidated with layout-base.css + marker-overlay.js) -->
-<link rel="stylesheet" href="./layout-base.css?v=v7" />
+<link rel="stylesheet" href="./layout-base.css?v=v8" />
 
 <div class="tm-root" id="tmRoot" data-state="idle">
   <canvas class="tm-map-canvas" id="tmGlobeCanvas"></canvas>
@@ -27,8 +27,6 @@
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
 
-  const overlay = window.__tmOverlayV2 ? window.__tmOverlayV2.attach(canvas) : null;
-
   const DEG = Math.PI / 180;
   const RAD = 180 / Math.PI;
   const homeFallback = { lat: 25.0625, lon: 55.125 };
@@ -36,6 +34,10 @@
   let state = api.getState();
   let worldRings = [];
   let palette = api.getPalette();
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
+  let cx = viewW * 0.62;
+  let cy = viewH * 0.43;
 
   function getHomeCoord(s) {
     const c = (s && (s.homeCoord || s.home)) || homeFallback;
@@ -54,25 +56,88 @@
   let curZoom = 1.0;
   let rafId = null;
 
-  api.loadWorldRings().then((rings) => {
-    if (Array.isArray(rings)) worldRings = rings;
-  }).catch(() => {});
-
   const heroEl = shadow.querySelector('.tm-talker-card');
   const bottomEl = shadow.getElementById('tmBottom');
+
+  function measureLayout() {
+    const w = viewW;
+    const h = viewH;
+    const vert = w <= h;
+    const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
+    if (vert) {
+      const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
+      const topBound = heroRect ? heroRect.bottom : h * 0.25;
+      const bottomBound = (bottomRect && bottomRect.top > topBound) ? bottomRect.top : h * 0.55;
+      cx = w * 0.5;
+      cy = (topBound + bottomBound) / 2;
+    } else {
+      cx = (heroRect && heroRect.width > 0)
+        ? heroRect.right + (w - heroRect.right) / 2
+        : w * 0.62;
+      cy = (heroRect && heroRect.height > 0)
+        ? heroRect.top + heroRect.height / 2
+        : h * 0.43;
+    }
+  }
+
+  function scheduleDraw() {
+    if (document.hidden || rafId !== null) return;
+    rafId = requestAnimationFrame(draw);
+  }
+
+  const overlay = window.__tmOverlayV2
+    ? window.__tmOverlayV2.attach(canvas, { onPhotoLoad: scheduleDraw })
+    : null;
+
+  api.loadWorldRings().then((rings) => {
+    if (Array.isArray(rings)) {
+      worldRings = rings;
+      scheduleDraw();
+    }
+  }).catch(() => {});
 
   const unsub = api.onUpdate((s) => {
     state = s;
     palette = api.getPalette();
+    measureLayout();
+    scheduleDraw();
   });
 
   function resize() {
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.floor(window.innerWidth * dpr);
-    canvas.height = Math.floor(window.innerHeight * dpr);
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.floor(viewW * dpr);
+    canvas.height = Math.floor(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    measureLayout();
+    scheduleDraw();
   }
   window.addEventListener('resize', resize);
+
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    } else {
+      measureLayout();
+      scheduleDraw();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  let ro = null;
+  if (typeof ResizeObserver === 'function') {
+    ro = new ResizeObserver(() => {
+      measureLayout();
+      scheduleDraw();
+    });
+    if (heroEl) ro.observe(heroEl);
+    if (bottomEl) ro.observe(bottomEl);
+  }
+
   resize();
 
   function shortestLonDelta(from, to) {
@@ -165,37 +230,32 @@
   }
 
   function draw(now) {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    rafId = null;
+    const w = viewW;
+    const h = viewH;
     const home = getHomeCoord(state);
     const activeCoord = getActiveCoord(state);
     const target = activeCoord || home;
 
     const targetZoom = (state.isTx && activeCoord) ? 3 : 1.0;
-    curZoom += (targetZoom - curZoom) * 0.06;
-    curLon = ((curLon + shortestLonDelta(curLon, target.lon) * 0.055 + 540) % 360) - 180;
-    curLat += (target.lat - curLat) * 0.055;
+    const dZoom = targetZoom - curZoom;
+    const dLon = shortestLonDelta(curLon, target.lon);
+    const dLat = target.lat - curLat;
+    const moving = Math.abs(dZoom) > 0.004 || Math.abs(dLon) > 0.03 || Math.abs(dLat) > 0.03;
 
-    const vert = w <= h;
-    const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
-    let cx;
-    let cy;
-    if (vert) {
-      const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
-      const topBound = heroRect ? heroRect.bottom : h * 0.25;
-      const bottomBound = (bottomRect && bottomRect.top > topBound) ? bottomRect.top : h * 0.55;
-      cx = w * 0.5;
-      cy = (topBound + bottomBound) / 2;
+    if (moving) {
+      curZoom += dZoom * 0.06;
+      curLon = ((curLon + dLon * 0.055 + 540) % 360) - 180;
+      curLat += dLat * 0.055;
     } else {
-      cx = (heroRect && heroRect.width > 0)
-        ? heroRect.right + (w - heroRect.right) / 2
-        : w * 0.62;
-      cy = (heroRect && heroRect.height > 0)
-        ? heroRect.top + heroRect.height / 2
-        : h * 0.43;
+      curZoom = targetZoom;
+      curLon = target.lon;
+      curLat = target.lat;
     }
+
     const baseR = Math.max(40, Math.min(w, h) * 0.31);
     const r = baseR * curZoom;
+    const animating = Boolean(state.isTx && activeCoord) || moving;
 
     const bg = ctx.createRadialGradient(w * 0.55, h * 0.38, 80, w * 0.55, h * 0.38, Math.max(w, h) * 0.9);
     bg.addColorStop(0, palette.bgGrad || '#0a1628');
@@ -318,14 +378,20 @@
       overlay.draw(ctx, talkP, state, palette, w, h, { gap: 15 });
     }
 
-    rafId = requestAnimationFrame(draw);
+    if (animating) {
+      scheduleDraw();
+    }
   }
-  rafId = requestAnimationFrame(draw);
 
   window.__talkmapCleanup = function () {
     unsub();
-    if (rafId) cancelAnimationFrame(rafId);
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
     window.removeEventListener('resize', resize);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    if (ro) ro.disconnect();
     if (overlay) overlay.detach();
     if (typeof unmountUi === 'function') unmountUi();
   };

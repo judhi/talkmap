@@ -1058,6 +1058,73 @@
       }
     }
 
+    const pListEl = r('primaryList');
+    const sListEl = r('secondaryList');
+    let pListSig = '';
+    let sListSig = '';
+    let wxSig = '';
+    let lastFlagSrc = '';
+    let lastTabSecSig = '';
+
+    const onPrimaryListClick = (e) => {
+      const target = e.target && e.target.closest ? e.target.closest('.tm-p-name') : null;
+      if (!target || !pListEl || !pListEl.contains(target)) return;
+      e.stopPropagation();
+      const idx = Number(target.getAttribute('data-pidx'));
+      const row = state && Array.isArray(state.primaryHistory) ? state.primaryHistory[idx] : null;
+      if (row) openTalkerPopup(row, state.active);
+    };
+
+    const onSecondaryListClick = (e) => {
+      const target = e.target && e.target.closest ? e.target.closest('.tm-s-row') : null;
+      if (!target || !sListEl || !sListEl.contains(target)) return;
+      const tg = target.getAttribute('data-promote');
+      if (tg) api.setPrimaryTg(tg);
+    };
+
+    if (pListEl) pListEl.addEventListener('click', onPrimaryListClick);
+    if (sListEl) sListEl.addEventListener('click', onSecondaryListClick);
+
+    function tickTimes(s) {
+      if (!s) return;
+      if (s.active) {
+        const lt = formatLocalTime(s.active.timezone);
+        const timeEl = r('talkerTime');
+        const dateEl = r('talkerDate');
+        if (timeEl && timeEl.textContent !== lt.time) timeEl.textContent = lt.time;
+        if (dateEl && dateEl.textContent !== lt.date) dateEl.textContent = lt.date;
+      }
+      if (pListEl && Array.isArray(s.primaryHistory) && s.primaryHistory.length > 0) {
+        const nowMs = Date.now();
+        pListEl.querySelectorAll('[data-dur-idx]').forEach((el) => {
+          const idx = Number(el.getAttribute('data-dur-idx'));
+          const row = s.primaryHistory[idx];
+          if (row && row.isLive) {
+            const next = `${Math.max(0, Math.floor((nowMs - row.ts) / 1000))}s`;
+            if (el.textContent !== next) el.textContent = next;
+          }
+        });
+        pListEl.querySelectorAll('[data-ago-idx]').forEach((el) => {
+          const idx = Number(el.getAttribute('data-ago-idx'));
+          const row = s.primaryHistory[idx];
+          if (row && !row.isLive) {
+            const next = formatAgo(row.ts);
+            if (el.textContent !== next) el.textContent = next;
+          }
+        });
+      }
+      if (sListEl && Array.isArray(s.secondaryHistory) && s.secondaryHistory.length > 0) {
+        sListEl.querySelectorAll('[data-sago-idx]').forEach((el) => {
+          const idx = Number(el.getAttribute('data-sago-idx'));
+          const row = s.secondaryHistory[idx];
+          if (row && !row.isLive) {
+            const next = formatAgo(row.ts);
+            if (el.textContent !== next) el.textContent = next;
+          }
+        });
+      }
+    }
+
     function renderData(s) {
       const hasSecondary = Array.isArray(s.secondaryTgs) && s.secondaryTgs.length > 0;
       if (tmRoot) tmRoot.setAttribute('data-state', s.isTx ? 'tx' : 'idle');
@@ -1065,8 +1132,12 @@
       if (tabSecondaryBtn) {
         const secCount = (s.secondaryTgs || []).length;
         const secHasLive = (s.secondaryHistory || []).some(row => row && row.isLive);
-        tabSecondaryBtn.textContent = secCount > 0 ? `● SECONDARY (${secCount})` : '● SECONDARY';
-        tabSecondaryBtn.classList.toggle('has-live', secHasLive);
+        const tabSig = `${secCount}|${secHasLive ? 1 : 0}`;
+        if (tabSig !== lastTabSecSig) {
+          lastTabSecSig = tabSig;
+          tabSecondaryBtn.textContent = secCount > 0 ? `● SECONDARY (${secCount})` : '● SECONDARY';
+          tabSecondaryBtn.classList.toggle('has-live', secHasLive);
+        }
       }
       syncPanelTabs();
 
@@ -1083,8 +1154,8 @@
       const wxEl = r('wxPill');
       const distBar = r('distBar');
       const distText = r('distText');
-      const pList = r('primaryList');
-      const sList = r('secondaryList');
+      const pList = pListEl;
+      const sList = sListEl;
 
       if (!s.primaryTg) {
         if (flagEl) flagEl.style.visibility = 'hidden';
@@ -1095,9 +1166,15 @@
         if (tgEl) tgEl.textContent = 'TG —';
         if (timeEl) timeEl.textContent = '--:--';
         if (dateEl) dateEl.textContent = '—';
-        if (wxEl) wxEl.style.display = 'none';
+        if (wxEl) { wxEl.style.display = 'none'; wxSig = ''; }
         if (distBar) distBar.style.display = 'none';
-        if (pList) pList.innerHTML = '<div class="tm-empty">No primary TG selected.</div>';
+        if (pList) {
+          const emptySig = 'empty:no-primary';
+          if (pListSig !== emptySig) {
+            pListSig = emptySig;
+            pList.innerHTML = '<div class="tm-empty">No primary TG selected.</div>';
+          }
+        }
       } else if (!s.active) {
         if (flagEl) flagEl.style.visibility = 'hidden';
         if (dmrIdEl) dmrIdEl.style.display = 'none';
@@ -1107,40 +1184,54 @@
         if (tgEl) tgEl.textContent = `TG ${s.primaryTg}`;
         if (timeEl) timeEl.textContent = '--:--';
         if (dateEl) dateEl.textContent = '—';
-        if (wxEl) wxEl.style.display = 'none';
+        if (wxEl) { wxEl.style.display = 'none'; wxSig = ''; }
         if (distBar) distBar.style.display = 'none';
         if (pList && !s.primaryHistory.length) {
-          pList.innerHTML = `<div class="tm-empty">Waiting for activity on TG ${s.primaryTg}…</div>`;
+          const emptySig = `empty:wait:${s.primaryTg}`;
+          if (pListSig !== emptySig) {
+            pListSig = emptySig;
+            pList.innerHTML = `<div class="tm-empty">Waiting for activity on TG ${s.primaryTg}…</div>`;
+          }
         }
       } else {
         const a = s.active;
         const lt = formatLocalTime(a.timezone);
-        if (callEl) callEl.textContent = a.cs;
-        if (nameEl) nameEl.textContent = a.name;
-        if (locEl) locEl.textContent = a.location;
-        if (tgEl) tgEl.textContent = `TG ${a.tgNum} • TS${a.slot}`;
-        if (timeEl) timeEl.textContent = lt.time;
-        if (dateEl) dateEl.textContent = lt.date;
+        if (callEl && callEl.textContent !== a.cs) callEl.textContent = a.cs;
+        if (nameEl && nameEl.textContent !== a.name) nameEl.textContent = a.name;
+        if (locEl && locEl.textContent !== a.location) locEl.textContent = a.location;
+        const tgTxt = `TG ${a.tgNum} • TS${a.slot}`;
+        if (tgEl && tgEl.textContent !== tgTxt) tgEl.textContent = tgTxt;
+        if (timeEl && timeEl.textContent !== lt.time) timeEl.textContent = lt.time;
+        if (dateEl && dateEl.textContent !== lt.date) dateEl.textContent = lt.date;
         if (wxEl) {
           if (a.weather) {
-            const tempF = Math.round((a.weather.tempC * 9) / 5 + 32);
+            const nextWxSig = `${a.weather.icon}|${a.weather.tempC}|${a.weather.desc || ''}`;
             wxEl.style.display = 'inline-flex';
             wxEl.style.alignItems = 'center';
             wxEl.style.gap = '6px';
-            wxEl.innerHTML =
-              `<span class="tm-wx-icon">${a.weather.icon}</span>` +
-              `<span style="display:flex;flex-direction:column;align-items:flex-end;line-height:1;">` +
-                `<span class="tm-wx-temp">${a.weather.tempC}°C</span>` +
-                `<span style="font-size:1rem;filter:brightness(0.72);margin-top:2px;font-weight:500;">${tempF}°F</span>` +
-              `</span>`;
-            wxEl.title = a.weather.desc || '';
+            if (wxSig !== nextWxSig) {
+              wxSig = nextWxSig;
+              const tempF = Math.round((a.weather.tempC * 9) / 5 + 32);
+              wxEl.innerHTML =
+                `<span class="tm-wx-icon">${a.weather.icon}</span>` +
+                `<span style="display:flex;flex-direction:column;align-items:flex-end;line-height:1;">` +
+                  `<span class="tm-wx-temp">${a.weather.tempC}°C</span>` +
+                  `<span style="font-size:1rem;filter:brightness(0.72);margin-top:2px;font-weight:500;">${tempF}°F</span>` +
+                `</span>`;
+              wxEl.title = a.weather.desc || '';
+            }
           } else {
             wxEl.style.display = 'none';
+            wxSig = '';
           }
         }
         if (flagEl) {
           if (a.iso) {
-            flagEl.src = `https://flagcdn.com/w160/${a.iso}.png`;
+            const nextSrc = `https://flagcdn.com/w160/${a.iso}.png`;
+            if (lastFlagSrc !== nextSrc) {
+              lastFlagSrc = nextSrc;
+              flagEl.src = nextSrc;
+            }
             flagEl.style.visibility = 'visible';
           } else {
             flagEl.style.visibility = 'hidden';
@@ -1149,13 +1240,16 @@
         if (dmrIdEl) {
           if (a.id && a.id !== '0') {
             dmrIdEl.style.display = 'flex';
-            if (dmrIdTextEl) dmrIdTextEl.textContent = `DMR ID: ${a.id}`;
+            const idTxt = `DMR ID: ${a.id}`;
+            if (dmrIdTextEl && dmrIdTextEl.textContent !== idTxt) dmrIdTextEl.textContent = idTxt;
 
             const masterText = a.master || a.linkName || '';
             if (dmrMasterEl) {
               if (masterText) {
-                dmrMasterEl.textContent = masterText;
-                dmrMasterEl.title = masterText;
+                if (dmrMasterEl.textContent !== masterText) {
+                  dmrMasterEl.textContent = masterText;
+                  dmrMasterEl.title = masterText;
+                }
                 dmrMasterEl.style.display = '';
               } else {
                 dmrMasterEl.style.display = 'none';
@@ -1167,53 +1261,68 @@
         }
         if (distBar && distText) {
           distBar.style.display = 'inline';
-          distText.textContent = `${a.distKm.toLocaleString()} km • ${a.bearing}°`;
+          const distTxt = `${a.distKm.toLocaleString()} km • ${a.bearing}°`;
+          if (distText.textContent !== distTxt) distText.textContent = distTxt;
         }
       }
 
       if (pList && s.primaryHistory.length > 0) {
-        pList.innerHTML = s.primaryHistory.map((row, idx) => {
-          const durTxt = row.isLive ? `${Math.max(0, Math.floor((Date.now() - row.ts) / 1000))}s` : row.dur;
-          return `<div class="tm-p-row${row.isLive ? ' is-live' : ''}">
-            <div class="tm-call-cell">
-              ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="">` : '<span class="tm-row-flag"></span>'}
-              <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${row.call} on QRZ.com" onclick="event.stopPropagation()">${row.call}</a>
-            </div>
-            <div class="tm-truncate tm-p-name" data-pidx="${idx}" style="cursor:pointer;" title="Open ${row.call} card">${row.name}</div>
-            <div class="tm-truncate tm-mono tm-master">TG ${row.tgNum}</div>
-            <div class="tm-right tm-mono">${durTxt}</div>
-            <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}">${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
-          </div>`;
-        }).join('');
-
-        pList.querySelectorAll('.tm-p-name').forEach(el => {
-          el.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const idx = Number(el.getAttribute('data-pidx'));
-            openTalkerPopup(s.primaryHistory[idx], s.active);
-          });
-        });
+        const nextPSig = s.primaryHistory
+          .map(r => `${r.call}|${r.name}|${r.tgNum}|${r.iso || ''}|${r.isLive ? 1 : 0}|${r.dur || ''}|${r.ts || 0}`)
+          .join(';');
+        if (pListSig !== nextPSig) {
+          pListSig = nextPSig;
+          const nowMs = Date.now();
+          pList.innerHTML = s.primaryHistory.map((row, idx) => {
+            const durTxt = row.isLive ? `${Math.max(0, Math.floor((nowMs - row.ts) / 1000))}s` : row.dur;
+            return `<div class="tm-p-row${row.isLive ? ' is-live' : ''}">
+              <div class="tm-call-cell">
+                ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="" loading="lazy">` : '<span class="tm-row-flag"></span>'}
+                <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${row.call} on QRZ.com" onclick="event.stopPropagation()">${row.call}</a>
+              </div>
+              <div class="tm-truncate tm-p-name" data-pidx="${idx}" style="cursor:pointer;" title="Open ${row.call} card">${row.name}</div>
+              <div class="tm-truncate tm-mono tm-master">TG ${row.tgNum}</div>
+              <div class="tm-right tm-mono"${row.isLive ? ` data-dur-idx="${idx}"` : ''}>${durTxt}</div>
+              <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}"${!row.isLive ? ` data-ago-idx="${idx}"` : ''}>${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
+            </div>`;
+          }).join('');
+        } else {
+          tickTimes(s);
+        }
       }
 
       if (sList) {
         if (!hasSecondary) {
-          sList.innerHTML = `<div class="tm-empty">No secondary TGs selected. Click TG(s) above to monitor more TGs.</div>`;
+          const emptySig = 'empty:no-sec';
+          if (sListSig !== emptySig) {
+            sListSig = emptySig;
+            sList.innerHTML = `<div class="tm-empty">No secondary TGs selected. Click TG(s) above to monitor more TGs.</div>`;
+          }
         } else if (s.secondaryHistory.length === 0) {
-          sList.innerHTML = `<div class="tm-empty">Waiting on TG ${s.secondaryTgs.join(', ')}…</div>`;
+          const emptySig = `empty:wait:${s.secondaryTgs.join(',')}`;
+          if (sListSig !== emptySig) {
+            sListSig = emptySig;
+            sList.innerHTML = `<div class="tm-empty">Waiting on TG ${s.secondaryTgs.join(', ')}…</div>`;
+          }
         } else {
-          sList.innerHTML = s.secondaryHistory.map(row => `
-            <div class="tm-s-row${row.isLive ? ' is-live' : ''}" data-promote="${row.tgNum}">
-              <div class="tm-call-cell">
-                ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="">` : '<span class="tm-row-flag"></span>'}
-                <span>${row.call}</span>
+          const nextSSig = s.secondaryHistory
+            .map(r => `${r.call}|${r.tgNum}|${r.iso || ''}|${r.isLive ? 1 : 0}|${r.ts || 0}`)
+            .join(';');
+          if (sListSig !== nextSSig) {
+            sListSig = nextSSig;
+            sList.innerHTML = s.secondaryHistory.map((row, idx) => `
+              <div class="tm-s-row${row.isLive ? ' is-live' : ''}" data-promote="${row.tgNum}">
+                <div class="tm-call-cell">
+                  ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="" loading="lazy">` : '<span class="tm-row-flag"></span>'}
+                  <span>${row.call}</span>
+                </div>
+                <div class="tm-right tm-mono">${row.tgNum}</div>
+                <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}"${!row.isLive ? ` data-sago-idx="${idx}"` : ''}>${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
               </div>
-              <div class="tm-right tm-mono">${row.tgNum}</div>
-              <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}">${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
-            </div>
-          `).join('');
-          sList.querySelectorAll('.tm-s-row').forEach(el => {
-            el.addEventListener('click', () => api.setPrimaryTg(el.getAttribute('data-promote')));
-          });
+            `).join('');
+          } else {
+            tickTimes(s);
+          }
         }
       }
     }
@@ -1227,15 +1336,20 @@
     const clockEl = r('clock');
     if (clockEl) clockEl.textContent = formatClock(new Date());
     clockIv = setInterval(() => {
+      if (document.hidden) return;
       const c = r('clock');
       if (c) c.textContent = formatClock(new Date());
       syncTopAlertBadge();
-      if (state.active || state.primaryHistory.length || state.secondaryHistory.length) renderData(state);
+      if (state.active || state.primaryHistory.length || state.secondaryHistory.length) {
+        tickTimes(state);
+      }
     }, 1000);
 
     return function unmount() {
       unsub();
       if (clockIv) clearInterval(clockIv);
+      if (pListEl) pListEl.removeEventListener('click', onPrimaryListClick);
+      if (sListEl) sListEl.removeEventListener('click', onSecondaryListClick);
       if (primaryBadge) primaryBadge.removeEventListener('click', onPrimaryBadgeClick);
       if (secondaryBadge) secondaryBadge.removeEventListener('click', onSecondaryBadgeClick);
       if (secondaryAddBtn) secondaryAddBtn.removeEventListener('click', onSecondaryBadgeClick);

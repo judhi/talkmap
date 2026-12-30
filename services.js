@@ -681,16 +681,39 @@
   // =========================================================================
   // 3. RADIOID + HAMDB + OPEN-METEO + QRZ CACHES
   // =========================================================================
+  const MAX_CACHE_ENTRIES = 500;
+  function trimCache(obj, max) {
+    const keys = Object.keys(obj);
+    if (keys.length <= max) return;
+    const drop = keys.length - max;
+    for (let i = 0; i < drop; i++) delete obj[keys[i]];
+  }
+
   let idCache = {};
+  let idSaveTimer = null;
   try {
     const raw = lsGet(LS.idCache);
-    if (raw) idCache = JSON.parse(raw) || {};
+    if (raw) {
+      idCache = JSON.parse(raw) || {};
+      trimCache(idCache, MAX_CACHE_ENTRIES);
+    }
   } catch {}
+
+  function flushIdCache() {
+    if (idSaveTimer) { clearTimeout(idSaveTimer); idSaveTimer = null; }
+    lsSet(LS.idCache, JSON.stringify(idCache));
+  }
 
   function cacheSetId(id, entry) {
     if (!id || id === '0') return;
+    if (Object.prototype.hasOwnProperty.call(idCache, id)) {
+      delete idCache[id];
+    }
     idCache[id] = entry;
-    lsSet(LS.idCache, JSON.stringify(idCache));
+    trimCache(idCache, MAX_CACHE_ENTRIES);
+    if (!idSaveTimer) {
+      idSaveTimer = setTimeout(flushIdCache, 5000);
+    }
   }
 
   // Cache-only to avoid browser CORS errors against radioid.net
@@ -702,15 +725,30 @@
   }
 
   let geoCache = {};
+  let geoSaveTimer = null;
   const geoInFlight = new Set();
   try {
     const raw = lsGet(LS.geoCache);
-    if (raw) geoCache = JSON.parse(raw) || {};
+    if (raw) {
+      geoCache = JSON.parse(raw) || {};
+      trimCache(geoCache, MAX_CACHE_ENTRIES);
+    }
   } catch {}
 
-  function cacheSetGeo(cs, entry) {
-    geoCache[cs] = entry;
+  function flushGeoCache() {
+    if (geoSaveTimer) { clearTimeout(geoSaveTimer); geoSaveTimer = null; }
     lsSet(LS.geoCache, JSON.stringify(geoCache));
+  }
+
+  function cacheSetGeo(cs, entry) {
+    if (Object.prototype.hasOwnProperty.call(geoCache, cs)) {
+      delete geoCache[cs];
+    }
+    geoCache[cs] = entry;
+    trimCache(geoCache, MAX_CACHE_ENTRIES);
+    if (!geoSaveTimer) {
+      geoSaveTimer = setTimeout(flushGeoCache, 5000);
+    }
   }
 
   async function resolveCallsignGeo(callsign, cb) {
@@ -903,12 +941,27 @@
       }
     }
 
-    function savePrimaryHistory(list) {
-      const trimmed = (list || [])
+    let priSaveTimer = null;
+    let pendingPriList = null;
+    let secSaveTimer = null;
+    let pendingSecList = null;
+
+    function flushPrimaryHistory() {
+      if (priSaveTimer) { clearTimeout(priSaveTimer); priSaveTimer = null; }
+      if (!pendingPriList) return;
+      const trimmed = pendingPriList
         .filter(r => r && isValidCallsign(r.call))
         .slice(0, maxPri)
         .map(r => ({ ...r, isLive: false }));
+      pendingPriList = null;
       ssSet(LS.primaryHistory, JSON.stringify(trimmed));
+    }
+
+    function savePrimaryHistory(list) {
+      pendingPriList = list || [];
+      if (!priSaveTimer) {
+        priSaveTimer = setTimeout(flushPrimaryHistory, 2000);
+      }
     }
 
     function loadSecondaryHistory() {
@@ -926,13 +979,34 @@
       }
     }
 
-    function saveSecondaryHistory(list) {
-      const trimmed = (list || [])
+    function flushSecondaryHistory() {
+      if (secSaveTimer) { clearTimeout(secSaveTimer); secSaveTimer = null; }
+      if (!pendingSecList) return;
+      const trimmed = pendingSecList
         .filter(r => r && isValidCallsign(r.call))
         .slice(0, maxSec)
         .map(r => ({ ...r, isLive: false }));
+      pendingSecList = null;
       lsSet(LS.secondaryHistory, JSON.stringify(trimmed));
     }
+
+    function saveSecondaryHistory(list) {
+      pendingSecList = list || [];
+      if (!secSaveTimer) {
+        secSaveTimer = setTimeout(flushSecondaryHistory, 2000);
+      }
+    }
+
+    const flushAllPending = () => {
+      flushIdCache();
+      flushGeoCache();
+      flushPrimaryHistory();
+      flushSecondaryHistory();
+    };
+    window.addEventListener('pagehide', flushAllPending);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) flushAllPending();
+    });
 
     const state = {
       appName: cfg.appName,
@@ -954,10 +1028,22 @@
 
     const listeners = new Set();
     let watchdogTimer = null;
+    let emitTimer = null;
 
-    function emit() {
+    function dispatchEmit() {
+      if (emitTimer) { clearTimeout(emitTimer); emitTimer = null; }
       const snap = getSnapshot();
       listeners.forEach(fn => { try { fn(snap); } catch (e) { console.error(e); } });
+    }
+
+    function emit(immediate = false) {
+      if (immediate) {
+        dispatchEmit();
+        return;
+      }
+      if (!emitTimer) {
+        emitTimer = setTimeout(dispatchEmit, 120);
+      }
     }
 
     function getSnapshot() {
@@ -982,7 +1068,7 @@
 
     function setConnState(cs) {
       state.connState = cs;
-      emit();
+      emit(true);
     }
 
     function setHomeGrid(grid) {
@@ -997,7 +1083,7 @@
         state.active.distKm = km;
         state.active.bearing = brg;
       }
-      emit();
+      emit(true);
       return true;
     }
 
@@ -1005,7 +1091,7 @@
       const clean = String(cs || '').trim().toUpperCase();
       state.myCallsign = clean;
       lsSet(LS.myCallsign, clean);
-      emit();
+      emit(true);
       return true;
     }
 
@@ -1014,7 +1100,7 @@
       state.theme = themeName;
       lsSet(LS.theme, themeName);
       if (hostEl) hostEl.setAttribute('data-theme', themeName);
-      emit();
+      emit(true);
     }
 
     function setPrimaryTg(tg, { allowEmpty = false } = {}) {
@@ -1027,7 +1113,7 @@
       state.active = null;
       // Keep state.primaryHistory across TG switches
       lsSet(LS.primaryTg, state.primaryTg || '');
-      emit();
+      emit(true);
     }
 
     function toggleSecondaryTg(tg) {
@@ -1042,7 +1128,7 @@
       }
       lsSet(LS.secondaryTgs, JSON.stringify(state.secondaryTgs));
       saveSecondaryHistory(state.secondaryHistory);
-      emit();
+      emit(true);
     }
 
     function setSecondaryTgs(list) {
@@ -1051,7 +1137,7 @@
       state.secondaryHistory = state.secondaryHistory.filter(r => clean.includes(r.tgNum));
       lsSet(LS.secondaryTgs, JSON.stringify(state.secondaryTgs));
       saveSecondaryHistory(state.secondaryHistory);
-      emit();
+      emit(true);
     }
 
     function updateChannel(index, tg, label) {
@@ -1083,7 +1169,7 @@
           saveSecondaryHistory(state.secondaryHistory);
         }
       }
-      emit();
+      emit(true);
       return true;
     }
 
