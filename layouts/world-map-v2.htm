@@ -248,7 +248,7 @@
 
   function draw(now) {
     const w = window.innerWidth, h = window.innerHeight;
-    zoom += ((state.isTx && state.active ? 2.0 : 1.0) - zoom) * 0.06;
+    zoom += ((state.isTx && state.active ? 3.0 : 1.0) - zoom) * 0.06;
     const target = state.active ? state.active.coord : state.homeCoord;
     const focus = { lon: target.lon, lat: Math.max(-55, Math.min(65, target.lat)) };
     centerLon = ((centerLon + shortestLonDelta(centerLon, focus.lon) * 0.08 + 540) % 360) - 180;
