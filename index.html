@@ -53,12 +53,6 @@
 <body>
   <div id="tmNoticeBar">TALKMAP IS UPGRADING....</div>
   <div id="tmHost" data-theme="dark"></div>
-
-  <script>
-    // Toggle true / false to show or hide the top banner
-    const SHOW_MAINTENANCE_BANNER = true;
-    document.body.classList.toggle('has-notice', SHOW_MAINTENANCE_BANNER);
-  </script>
   <script data-goatcounter="https://judhi.goatcounter.com/count"
         async src="//gc.zgo.at/count.js">
   </script>
@@ -93,6 +87,11 @@
       }
       loadNext(0);
     })();
+  </script>
+  <script>
+    // Toggle true / false to show or hide the top banner
+    const SHOW_MAINTENANCE_BANNER = false;
+    document.body.classList.toggle('has-notice', SHOW_MAINTENANCE_BANNER);
   </script>
 </body>
 </html>
