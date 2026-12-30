@@ -17,6 +17,87 @@ function extractTag(xml, tag) {
 
 export default {
   async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    // --- Live SVG Card for QRZ Bio (bypasses iframe sandbox) ---
+    if (url.pathname === "/live-card.svg") {
+      const tg = url.searchParams.get("tg") || "91"; // default TG (override with ?tg=94)
+      const title = url.searchParams.get("title") || "TalkMap Live";
+      const esc = (s) => String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+      let call = "LISTENING...";
+      let name = "BrandMeister DMR";
+      let sub = `TG ${tg}`;
+      let statusTxt = "MONITORING";
+      let statusColor = "#34d399";
+      let timeTxt = new Date().toISOString().slice(11, 19) + " UTC";
+
+      try {
+        const bmRes = await fetch("https://api.brandmeister.network/v2/lastheard?limit=25", {
+          cf: { cacheTtl: 10, cacheEverything: true },
+        });
+        if (bmRes.ok) {
+          const rows = await bmRes.json();
+          const match = (Array.isArray(rows) ? rows : []).find(
+            (r) => String(r.DestinationID || r.Talkgroup || "") === String(tg)
+          ) || (Array.isArray(rows) ? rows[0] : null);
+
+          if (match) {
+            call = (match.SourceCall || match.Callsign || "UNKNOWN").toUpperCase();
+            name = match.SourceName || match.Name || "DMR Operator";
+            const dest = match.DestinationID || match.Talkgroup || tg;
+            const slot = match.Slot ? `TS${match.Slot}` : "";
+            sub = `TG ${dest}${slot ? " • " + slot : ""}`;
+            const isLive = !match.Stop || match.Stop === 0;
+            statusTxt = isLive ? "LIVE NOW" : "LAST HEARD";
+            statusColor = isLive ? "#ef4444" : "#34d399";
+          }
+        }
+      } catch (err) {
+        statusTxt = "OFFLINE";
+        statusColor = "#94a3b8";
+      }
+
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="148" viewBox="0 0 640 148">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#111c33"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="638" height="146" rx="14" fill="url(#bg)" stroke="#334155" stroke-width="2"/>
+  <rect x="1" y="1" width="638" height="34" rx="14" fill="#0f172a"/>
+  <rect x="1" y="20" width="638" height="15" fill="#0f172a"/>
+  <line x1="1" y1="35" x2="639" y2="35" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="18" y="23" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#e2e8f0">${esc(title)} <tspan fill="#38bdf8">by A65IV</tspan></text>
+  <circle cx="536" cy="18" r="5" fill="${statusColor}"/>
+  <text x="548" y="22" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="${statusColor}">${esc(statusTxt)}</text>
+
+  <!-- Main Callsign & Details -->
+  <text x="20" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="42" font-weight="700" fill="#38bdf8">${esc(call)}</text>
+  <text x="22" y="120" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="500" fill="#f1f5f9">${esc(name)}</text>
+
+  <!-- Right Side Badge & Timestamp -->
+  <rect x="468" y="54" width="150" height="32" rx="8" fill="#0c4a6e" fill-opacity="0.45" stroke="#38bdf8" stroke-width="1"/>
+  <text x="543" y="75" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#7dd3fc">${esc(sub)}</text>
+  <text x="618" y="120" text-anchor="end" font-family="monospace" font-size="12" fill="#94a3b8">${esc(timeTxt)}</text>
+</svg>`;
+
+      return new Response(svg, {
+        headers: {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "Cache-Control": "no-cache, no-store, must-revalidate",
+          "Access-Control-Allow-Origin": "*",
+        },
+      });
+    }
+
     const origin = request.headers.get("Origin");
     const corsHeaders = {
       "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
@@ -31,7 +112,6 @@ export default {
       return new Response("Forbidden", { status: 403 });
     }
 
-    const url = new URL(request.url);
     const call = url.searchParams.get("call")?.trim().toUpperCase();
     if (!call) {
       return new Response(JSON.stringify({ error: "Missing ?call=" }), {
