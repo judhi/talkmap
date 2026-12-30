@@ -779,7 +779,7 @@
     }
   }
 
-  const QRZ_PROXY_URL = 'https://YOUR-WORKER.workers.dev';
+  const QRZ_PROXY_URL = 'https://talkmap.judhi.workers.dev';
   const qrzCache = new Map();
   const qrzInFlight = new Set();
 
@@ -803,7 +803,7 @@
     qrzInFlight.add(cs);
 
     try {
-      const res = await fetch(`${QRZ_PROXY_URL}?call=${encodeURIComponent(cs)}`);
+      const res = await fetch(`${QRZ_PROXY_URL}/?call=${encodeURIComponent(cs)}`);
       if (!res.ok) return;
       const data = await res.json();
       if (!data || !data.call) {
