@@ -37,6 +37,23 @@
       transition: none !important;
     }
 
+    /* Upgrade Maintenance Banner */
+    .ncs-maint-banner {
+      display: none;
+      width: 100%;
+      background: #3b2a0d;
+      color: #fde68a;
+      border-bottom: 1px solid #f59e0b;
+      text-align: center;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .ncs-maint-banner.show {
+      display: block;
+    }
+
     .ncs-app {
       display: flex;
       flex-direction: column;
@@ -78,10 +95,68 @@
       border: 1px solid var(--ncs-border);
       text-transform: uppercase;
     }
-    .ncs-net-meta {
-      color: var(--ncs-muted);
-      font-size: 12px;
+
+    /* TG Selector Button + Popover */
+    .ncs-tg-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
     }
+    .ncs-tg-btn {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 4px;
+      background: #0c3147;
+      color: #bae6fd;
+      border: 1px solid #38bdf8;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.28);
+    }
+    .ncs-tg-btn:hover {
+      background: #11415e;
+      border-color: #7dd3fc;
+      color: #e0f2fe;
+    }
+    .ncs-tg-pop {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      z-index: 1200;
+      min-width: 190px;
+      background: var(--ncs-panel);
+      border: 1px solid var(--ncs-accent);
+      border-radius: 6px;
+      padding: 6px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+      flex-direction: column;
+      gap: 4px;
+    }
+    .ncs-tg-pop.open {
+      display: flex;
+    }
+    .ncs-tg-opt {
+      width: 100%;
+      text-align: left;
+      padding: 6px 9px;
+      font-size: 12px;
+      background: #0d151e;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      color: var(--ncs-text);
+    }
+    .ncs-tg-opt:hover {
+      border-color: var(--ncs-accent);
+      color: #e0f2fe;
+    }
+    .ncs-tg-opt.active {
+      background: #0c3147;
+      border-color: var(--ncs-accent);
+      color: #bae6fd;
+    }
+
     .ncs-center-call {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 15px;
@@ -105,13 +180,14 @@
       gap: 12px;
       flex-wrap: wrap;
     }
+    /* Borderless Local Weather */
     .ncs-wx {
       font-size: 12px;
       color: var(--ncs-text);
-      background: #0d151e;
-      border: 1px solid var(--ncs-border);
-      padding: 4px 8px;
-      border-radius: 5px;
+      background: transparent;
+      border: none !important;
+      box-shadow: none !important;
+      padding: 4px 2px;
       white-space: nowrap;
     }
     .ncs-clock-box {
@@ -390,6 +466,33 @@
     .top-note { color: var(--ncs-muted); font-size: 12px; flex: 1; }
     .top-btns { display: flex; gap: 6px; flex-shrink: 0; }
 
+    /* VU Meter LED Signal Report */
+    .vu-meter {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 0;
+    }
+    .vu-bar {
+      flex: 1;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid #243242;
+      background: rgba(148, 163, 184, 0.16);
+      padding: 0;
+      cursor: pointer;
+    }
+    .vu-bar.lit.yellow {
+      background: #facc15;
+      border-color: #fde047;
+      box-shadow: 0 0 8px rgba(250, 204, 21, 0.45);
+    }
+    .vu-bar.lit.red {
+      background: #ef4444;
+      border-color: #fca5a5;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.45);
+    }
+
     /* Modal (lighter backdrop so main window is only slightly darkened) */
     .ncs-backdrop {
       position: fixed;
@@ -450,6 +553,8 @@
       color: var(--ncs-muted);
       border-top: 1px solid var(--ncs-border);
       background: #0e1620;
+      gap: 12px;
+      flex-wrap: wrap;
     }
 
     /* Mobile responsive tabs */
@@ -473,6 +578,9 @@
   </style>
 </head>
 <body data-theme="dark">
+  <!-- Upgrade Banner (toggled by SHOW_MAINTENANCE_BANNER at bottom of file) -->
+  <div class="ncs-maint-banner" id="maintBanner">TalkMap NCS is upgrading</div>
+
   <div class="ncs-app">
     <!-- Top Header -->
     <header class="ncs-topbar">
@@ -480,7 +588,10 @@
         <div class="ncs-brand-top">
           <strong>TalkMap</strong>
           <span class="ncs-badge">NCS Mode</span>
-          <span class="ncs-net-meta" id="netMetaLabel">TG 91</span>
+          <div class="ncs-tg-wrap" id="tgWrap">
+            <button type="button" class="ncs-tg-btn" id="tgBtn" title="Select Active Talkgroup">TG 91 ▾</button>
+            <div class="ncs-tg-pop" id="tgPop"></div>
+          </div>
         </div>
       </div>
 
@@ -503,7 +614,6 @@
         <span class="ncs-stat prio"><b id="cntPrio">0</b>Priority</span>
         <span class="ncs-stat nocopy"><b id="cntNoCopy">0</b>No Copy</span>
         <span class="ncs-stat conf"><b id="cntConf">0</b>Confirmed</span>
-        <select id="tgSelect" title="Active Talkgroup"></select>
       </div>
 
       <form class="ncs-manual" id="manualForm">
@@ -531,6 +641,7 @@
             <span class="ncs-pill" id="pillQueue">0</span>
           </div>
           <div class="ncs-panel-actions">
+            <button class="btn-red btn-sm" id="btnOpenClearQueue" title="Clear all stations from Queue">Clear Queue</button>
             <button class="btn-amber btn-sm" id="btnClearNoCopy" title="Remove all NO COPY stations from queue">Clear No-copy</button>
           </div>
         </div>
@@ -556,7 +667,7 @@
 
     <footer class="ncs-footer">
       <span>[★] Toggle Priority &nbsp;•&nbsp; Top row: Log / No copy &nbsp;•&nbsp; Click callsign to open QRZ.com</span>
-      <span>TalkMap NCS Mode v2 • Auto-saved locally</span>
+      <span>TalkMap NCS Mode v2.1 (2026-12-30) • Auto-saved locally</span>
     </footer>
   </div>
 
@@ -579,17 +690,17 @@
           <span>Date / Time</span><span id="logTime">--</span>
           <span>Last Duration</span><span id="logDur">0s</span>
         </div>
-        <label>
+        <div>
           <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Signal Report (RST)</span>
-          <select id="logRst" style="width:100%;">
-            <option value="59" selected>59</option>
-            <option value="58">58</option>
-            <option value="57">57</option>
-            <option value="56">56</option>
-            <option value="55">55</option>
-            <option value="54">54</option>
-          </select>
-        </label>
+          <div class="vu-meter" id="logRstMeter" aria-label="Signal Report RST">
+            <button type="button" class="vu-bar yellow lit" data-rst="51" title="51"></button>
+            <button type="button" class="vu-bar yellow lit" data-rst="53" title="53"></button>
+            <button type="button" class="vu-bar yellow lit" data-rst="55" title="55"></button>
+            <button type="button" class="vu-bar red lit" data-rst="57" title="57"></button>
+            <button type="button" class="vu-bar red lit" data-rst="59" title="59"></button>
+          </div>
+          <input type="hidden" id="logRst" value="59" />
+        </div>
         <label>
           <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Comments / Remarks</span>
           <textarea id="logComments" rows="3" style="width:100%;resize:vertical;"></textarea>
@@ -620,7 +731,27 @@
     </div>
   </div>
 
-  <!-- Clear Confirmation Modal -->
+  <!-- Clear Queue Confirmation Modal -->
+  <div class="ncs-backdrop" id="modalClearQueue">
+    <div class="ncs-modal">
+      <div class="ncs-modal-hdr">
+        <span>Clear Check-ins Queue</span>
+        <button class="btn-sm" id="closeClearQueueModal">✕</button>
+      </div>
+      <div class="ncs-modal-body">
+        <p style="margin:0;color:var(--ncs-muted);">This will permanently remove all waiting stations from the Check-ins Queue.</p>
+        <label class="ncs-check-lbl" style="margin-top:6px;">
+          <input type="checkbox" id="chkConfirmClearQueue" /> I confirm I want to clear the Check-ins Queue
+        </label>
+      </div>
+      <div class="ncs-modal-ftr">
+        <button id="cancelClearQueueModal">Cancel</button>
+        <button class="btn-red" id="doClearQueueBtn" disabled>Clear Queue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clear Confirmed Log Modal -->
   <div class="ncs-backdrop" id="modalClear">
     <div class="ncs-modal">
       <div class="ncs-modal-hdr">
@@ -727,18 +858,42 @@
       document.body.setAttribute('data-theme', baseSnap.theme || 'dark');
       const myCall = baseSnap.myCallsign || 'A65IV';
 
-      // Populate TG dropdown
-      const tgSelect = document.getElementById('tgSelect');
-      baseSnap.channels.forEach(ch => {
-        const opt = document.createElement('option');
-        opt.value = ch.tg;
-        opt.textContent = `${ch.label} (${ch.tg})`;
-        if (ch.tg === baseSnap.primaryTg) opt.selected = true;
-        tgSelect.appendChild(opt);
+      // TG Selector Button + Dropdown Popover
+      const tgBtn = document.getElementById('tgBtn');
+      const tgPop = document.getElementById('tgPop');
+      const tgWrap = document.getElementById('tgWrap');
+
+      function renderTgMenu() {
+        const s = store.getSnapshot();
+        const activeTg = s.primaryTg || '';
+        const match = (s.channels || []).find(c => c.tg === activeTg);
+        tgBtn.textContent = match ? `TG ${match.tg} ▾` : `TG ${activeTg || '--'} ▾`;
+        tgPop.innerHTML = (s.channels || []).map(ch => `
+          <button type="button" class="ncs-tg-opt${ch.tg === activeTg ? ' active' : ''}" data-tg="${ch.tg}">
+            ${ch.label} (${ch.tg})
+          </button>
+        `).join('');
+      }
+      renderTgMenu();
+
+      tgBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        renderTgMenu();
+        tgPop.classList.toggle('open');
       });
-      tgSelect.addEventListener('change', () => {
-        store.setPrimaryTg(tgSelect.value);
+      tgPop.addEventListener('click', (e) => {
+        const opt = e.target.closest('[data-tg]');
+        if (!opt) return;
+        store.setPrimaryTg(opt.getAttribute('data-tg'));
+        tgPop.classList.remove('open');
+        renderTgMenu();
         updateHeaderMeta();
+      });
+      document.addEventListener('click', (e) => {
+        if (!tgWrap.contains(e.target)) tgPop.classList.remove('open');
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') tgPop.classList.remove('open');
       });
 
       function updateHeaderMeta() {
@@ -746,7 +901,7 @@
         const call = s.myCallsign || myCall;
         const netInfo = ncs.netName ? ` • ${ncs.netName}` : '';
         document.getElementById('ncsCallBadge').textContent = `${call}${netInfo}`;
-        document.getElementById('netMetaLabel').textContent = `TG ${s.primaryTg || '--'}`;
+        renderTgMenu();
       }
       updateHeaderMeta();
 
@@ -802,13 +957,50 @@
         syncSessionBtn();
       });
 
-      // Sort order:
-      // 1. Active #1 priority waiting
-      // 2. Priority + NO COPY (slot #2, #3... ordered by noCopyAt)
-      //    -> Promoted automatically to #1 when the previous #1 is confirmed!
-      // 3. Remaining Priority waiting (oldest priorityAt first)
-      // 4. Normal waiting (FIFO by queueAt)
-      // 5. Normal + NO COPY (pinned at very bottom)
+      // Automatic callsign name lookup (strips /P, /M, /MM etc.)
+      const manCallEl = document.getElementById('manCall');
+      const manNameEl = document.getElementById('manName');
+      let lookupTimer = null;
+
+      function lookupNameForCall(rawCall, targetInput) {
+        const clean = String(rawCall || '').trim().toUpperCase().split('/')[0];
+        if (clean.length < 3) return;
+        if (targetInput.value.trim()) return;
+
+        // 1. Check local queue/confirmed cache first
+        const cached = ncs.queue.find(x => x.call.split('/')[0] === clean && x.name)
+          || ncs.confirmed.find(x => x.call.split('/')[0] === clean && x.name);
+        if (cached && !targetInput.value.trim()) {
+          targetInput.value = cached.name;
+          return;
+        }
+
+        // 2. HamDB lookup
+        fetch(`https://api.hamdb.org/${encodeURIComponent(clean)}/json/talkmap`)
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const c = data && data.hamdb && data.hamdb.callsign;
+            if (!c || c.call === 'NOT_FOUND') return;
+            const fname = (c.fname || '').trim();
+            if (fname && !targetInput.value.trim()) {
+              targetInput.value = fname;
+            }
+          })
+          .catch(() => {});
+      }
+
+      manCallEl.addEventListener('input', () => {
+        clearTimeout(lookupTimer);
+        lookupTimer = setTimeout(() => {
+          lookupNameForCall(manCallEl.value, manNameEl);
+        }, 380);
+      });
+      manCallEl.addEventListener('blur', () => {
+        clearTimeout(lookupTimer);
+        lookupNameForCall(manCallEl.value, manNameEl);
+      });
+
+      // Sort order
       function sortQueue(list) {
         const prioWaiting = list
           .filter(x => x.isPriority && !x.noCopy)
@@ -873,7 +1065,6 @@
         const durSec = parseInt(String(latest.dur || '0').replace(/\D+/g, ''), 10) || 0;
         const now = latest.ts || Date.now();
 
-        // Already confirmed -> stay in Confirmed, increment rekeyCount
         const confHit = ncs.confirmed.find(x => x.call === call);
         if (confHit) {
           if (latest.isLive) {
@@ -885,7 +1076,6 @@
           return;
         }
 
-        // Already in queue -> re-key pushes down queue UNLESS currently #1
         const qHit = ncs.queue.find(x => x.call === call);
         if (qHit) {
           const isTop = ncs.queue.length > 0 && ncs.queue[0].call === call;
@@ -904,7 +1094,6 @@
           return;
         }
 
-        // New check-in
         if (latest.isLive) {
           const geo = svc.lookupGeo(call);
           ncs.queue.push({
@@ -931,9 +1120,9 @@
       // Manual Check-in Form
       document.getElementById('manualForm').addEventListener('submit', (e) => {
         e.preventDefault();
-        const call = document.getElementById('manCall').value.trim().toUpperCase();
+        const call = manCallEl.value.trim().toUpperCase();
         if (!call) return;
-        const name = document.getElementById('manName').value.trim();
+        const name = manNameEl.value.trim();
         const note = document.getElementById('manNote').value.trim();
         const isPrio = document.getElementById('manPrio').checked;
         const now = Date.now();
@@ -952,7 +1141,7 @@
             existing.priorityAt = now;
           }
         } else {
-          ncs.queue.push({
+          const newEntry = {
             call,
             name,
             city: '',
@@ -967,7 +1156,24 @@
             noCopy: false,
             noCopyAt: 0,
             note
-          });
+          };
+          ncs.queue.push(newEntry);
+
+          // If submitted without a name, still resolve it asynchronously
+          if (!name) {
+            const clean = call.split('/')[0];
+            fetch(`https://api.hamdb.org/${encodeURIComponent(clean)}/json/talkmap`)
+              .then(r => r.ok ? r.json() : null)
+              .then(data => {
+                const c = data && data.hamdb && data.hamdb.callsign;
+                if (c && c.fname && !newEntry.name) {
+                  newEntry.name = c.fname.trim();
+                  saveNcs();
+                  render();
+                }
+              })
+              .catch(() => {});
+          }
         }
         e.target.reset();
         saveNcs();
@@ -995,7 +1201,6 @@
         document.getElementById('tabQueueCnt').textContent = ncs.queue.length;
         document.getElementById('tabConfCnt').textContent = ncs.confirmed.length;
 
-        // Swap panels (2-column grid)
         const grid = document.getElementById('ncsGrid');
         const pQ = document.getElementById('panelQueue');
         const pC = document.getElementById('panelConfirmed');
@@ -1009,7 +1214,6 @@
           grid.appendChild(pC);
         }
 
-        // Queue list
         const qList = document.getElementById('queueList');
         if (!ncs.queue.length) {
           qList.innerHTML = `<div class="ncs-empty">Waiting for check-ins on TG ${store.getSnapshot().primaryTg || '--'}...</div>`;
@@ -1062,7 +1266,6 @@
           }).join('');
         }
 
-        // Confirmed list (single-line rows)
         const cList = document.getElementById('confirmedList');
         if (!ncs.confirmed.length) {
           cList.innerHTML = `<div class="ncs-empty">No confirmed stations logged yet.</div>`;
@@ -1102,6 +1305,27 @@
           render();
         }
       });
+
+      // Clear Queue Modal with Confirmation Checkbox
+      const modalClearQueue = document.getElementById('modalClearQueue');
+      const chkClearQueue = document.getElementById('chkConfirmClearQueue');
+      const doClearQueueBtn = document.getElementById('doClearQueueBtn');
+      document.getElementById('btnOpenClearQueue').onclick = () => {
+        chkClearQueue.checked = false;
+        doClearQueueBtn.disabled = true;
+        modalClearQueue.classList.add('open');
+      };
+      chkClearQueue.addEventListener('change', () => { doClearQueueBtn.disabled = !chkClearQueue.checked; });
+      const closeClearQueue = () => modalClearQueue.classList.remove('open');
+      document.getElementById('closeClearQueueModal').onclick = closeClearQueue;
+      document.getElementById('cancelClearQueueModal').onclick = closeClearQueue;
+      doClearQueueBtn.onclick = () => {
+        if (!chkClearQueue.checked) return;
+        ncs.queue = [];
+        saveNcs();
+        render();
+        closeClearQueue();
+      };
 
       // Panel Swap
       document.getElementById('btnSwap').addEventListener('click', () => {
@@ -1179,7 +1403,27 @@
         render();
       });
 
-      // Log Modal (with Flag, Address, and Net Event Info pre-filled into Comments)
+      // 5-Bar VU Meter LED logic
+      const logRstInput = document.getElementById('logRst');
+      const rstBars = Array.from(document.querySelectorAll('#logRstMeter .vu-bar'));
+      const rstOrder = ['51', '53', '55', '57', '59'];
+
+      function setRstMeter(val) {
+        const v = rstOrder.includes(String(val)) ? String(val) : '59';
+        logRstInput.value = v;
+        const targetIdx = rstOrder.indexOf(v);
+        rstBars.forEach((bar, i) => {
+          bar.classList.toggle('lit', i <= targetIdx);
+        });
+      }
+
+      rstBars.forEach(bar => {
+        bar.addEventListener('click', () => {
+          setRstMeter(bar.getAttribute('data-rst'));
+        });
+      });
+
+      // Log Modal
       const modalLog = document.getElementById('modalLog');
       function openLogModal(call) {
         const item = ncs.queue.find(x => x.call === call);
@@ -1192,7 +1436,7 @@
         document.getElementById('logAddr').textContent = item.city || geo.country || '--';
         document.getElementById('logTime').textContent = `${fmtUtcDate(item.lastHeard)} ${fmtUtcTime(item.lastHeard)} UTC`;
         document.getElementById('logDur').textContent = `${item.lastDur || 0}s`;
-        document.getElementById('logRst').value = '59';
+        setRstMeter('59');
 
         const prefill = [ncs.netName, item.note].filter(Boolean).join(' - ');
         document.getElementById('logComments').value = prefill;
@@ -1227,12 +1471,10 @@
             rekeyCount: 0,
             confirmedAt: Date.now(),
             lastDur: item.lastDur || 0,
-            rst: document.getElementById('logRst').value || '59',
+            rst: logRstInput.value || '59',
             comments: document.getElementById('logComments').value.trim()
           });
 
-          // If confirming position #1 and a priority NO COPY station is waiting at #2,
-          // promote the oldest priority NO COPY station straight into #1
           if (idx === 0) {
             const nextPrioNc = ncs.queue
               .filter(x => x.isPriority && x.noCopy)
@@ -1252,11 +1494,20 @@
         closeLog();
       };
 
-      // Export Modal (CSV / ADIF using saved comments directly)
+      // Export Modal with dynamic filename: tmncs_callsign_net_date.csv / .adi
       const modalExport = document.getElementById('modalExport');
       document.getElementById('btnOpenExport').onclick = () => modalExport.classList.add('open');
       document.getElementById('closeExportModal').onclick = () => modalExport.classList.remove('open');
       document.getElementById('cancelExportModal').onclick = () => modalExport.classList.remove('open');
+
+      function sanitizeSlug(str, fallback) {
+        const cleaned = String(str || '')
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_+|_+$/g, '');
+        return cleaned || fallback;
+      }
 
       function downloadFile(filename, content, mime) {
         const blob = new Blob([content], { type: mime });
@@ -1271,8 +1522,13 @@
       }
 
       document.getElementById('doExportBtn').onclick = () => {
+        const s = store.getSnapshot();
         const fmt = document.querySelector('input[name="expFmt"]:checked').value;
-        const dateTag = fmtUtcDate(Date.now());
+        const callSlug = sanitizeSlug(s.myCallsign || myCall, 'nc');
+        const netSlug = sanitizeSlug(ncs.netName, 'net');
+        const dateTag = fmtUtcDate(Date.now()).replace(/-/g, '');
+        const baseName = `tmncs_${callSlug}_${netSlug}_${dateTag}`;
+
         if (fmt === 'csv') {
           const header = 'Pos,Date_UTC,Time_UTC,Callsign,Name,RST,Duration_Sec,TX_Count,Rekey_Count,Comments\n';
           const rows = ncs.confirmed.map((r, i) => {
@@ -1290,9 +1546,8 @@
               r.comments || ''
             ].map(esc).join(',');
           }).join('\n');
-          downloadFile(`talkmap-ncs-${dateTag}.csv`, header + rows, 'text/csv');
+          downloadFile(`${baseName}.csv`, header + rows, 'text/csv');
         } else {
-          const s = store.getSnapshot();
           const field = (name, val) => {
             const str = String(val ?? '');
             return `<${name}:${str.length}>${str} `;
@@ -1320,12 +1575,12 @@
               + (r.comments ? field('COMMENT', r.comments) : '')
               + `<EOR>\n`;
           });
-          downloadFile(`talkmap-ncs-${dateTag}.adi`, out, 'text/plain');
+          downloadFile(`${baseName}.adi`, out, 'text/plain');
         }
         modalExport.classList.remove('open');
       };
 
-      // Clear Modal with Confirmation Checkbox
+      // Clear Confirmed Modal with Confirmation Checkbox
       const modalClear = document.getElementById('modalClear');
       const chkClear = document.getElementById('chkConfirmClear');
       const doClearBtn = document.getElementById('doClearBtn');
@@ -1381,6 +1636,14 @@
       render();
       svc.connectHose(svc.DEFAULT_CONFIG, store);
     })();
+  </script>
+
+  <!-- EASY MAINTENANCE BANNER TOGGLE: set to true to show "TalkMap NCS is upgrading" -->
+  <script>
+    const SHOW_MAINTENANCE_BANNER = false;
+    if (SHOW_MAINTENANCE_BANNER) {
+      document.getElementById('maintBanner').classList.add('show');
+    }
   </script>
 </body>
 </html>
