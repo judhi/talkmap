@@ -275,7 +275,7 @@
   padding: 8px 12px;
   border-radius: 12px;
   background: var(--tm-surface);
-  border: 1px solid var(--tm-border);
+  border: none;
   backdrop-filter: blur(10px);
 }
 
@@ -322,23 +322,29 @@
 
 .tm-btn,
 .tm-select {
-  background: var(--tm-pill-bg);
+  background: transparent;
   color: var(--tm-text);
-  border: 1px solid var(--tm-border);
+  border: none;
   border-radius: 8px;
-  padding: 5px 9px;
+  padding: 5px 8px;
   font-size: 0.78rem;
   cursor: pointer;
   outline: none;
+  transition: background 0.15s ease;
+}
+
+.tm-select {
+  background: var(--tm-accent-bg);
+  color: var(--tm-accent);
+  font-weight: 600;
 }
 
 .tm-btn:hover,
 .tm-select:hover {
-  border-color: var(--tm-accent);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .tm-btn.active {
-  border-color: var(--tm-accent);
   background: var(--tm-accent-bg);
   color: var(--tm-accent);
 }
