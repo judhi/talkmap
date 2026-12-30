@@ -108,7 +108,6 @@
     return new Date(ts || Date.now()).toISOString().slice(11, 19);
   }
 
-  // Inject styles (light backdrop, zero animation, matches TalkMap dark/light themes)
   function injectStyles() {
     if (document.getElementById('tm-alert-styles')) return;
     const style = document.createElement('style');
@@ -261,7 +260,6 @@
   function buildUI() {
     injectStyles();
 
-    // Floating quick-access button (also opens Alert Config)
     const fab = document.createElement('button');
     fab.type = 'button';
     fab.className = 'tm-alert-fab';
@@ -270,7 +268,6 @@
     fab.addEventListener('click', openConfigModal);
     document.body.appendChild(fab);
 
-    // Config Modal
     const cfgBackdrop = document.createElement('div');
     cfgBackdrop.className = 'tm-alert-backdrop';
     cfgBackdrop.id = 'tmAlertCfgModal';
@@ -310,7 +307,6 @@
     `;
     document.body.appendChild(cfgBackdrop);
 
-    // Active Alert Pop-up Modal
     const popBackdrop = document.createElement('div');
     popBackdrop.className = 'tm-alert-backdrop';
     popBackdrop.id = 'tmAlertPopModal';
@@ -366,7 +362,6 @@
       }
       const dismissCall = e.target.getAttribute('data-dismiss');
       if (dismissCall) {
-        // Permanently remove from saved watchlist + clear from active pop-up
         cfg.watchlist = cfg.watchlist.filter(c => c !== dismissCall);
         saveCfg();
         activeAlerts.delete(dismissCall);
@@ -376,7 +371,6 @@
       }
       const snoozeCall = e.target.getAttribute('data-snooze');
       if (snoozeCall) {
-        // Remove from pop-up for now; immediate cooldown (alerts again on next transmission)
         activeAlerts.delete(snoozeCall);
         renderPop();
       }
@@ -434,7 +428,7 @@
     ui.popBackdrop.classList.add('open');
   }
 
-  // Call this whenever a transmission is received on any TG
+  // Called directly from the raw BrandMeister hose listener in services.js
   function handleTransmission({ call, name, location, tg, ts }) {
     if (!cfg.enabled) return;
     const cs = String(call || '').trim().toUpperCase();
@@ -457,7 +451,6 @@
       triggerAlertAudio(cs);
     }
 
-    // Refine exact location if resolver is available
     if (attachedSvc && typeof attachedSvc.resolveCallsignGeo === 'function') {
       attachedSvc.resolveCallsignGeo(cs, (exact) => {
         if (exact && exact.city && activeAlerts.has(cs)) {
@@ -468,31 +461,13 @@
     }
   }
 
+  // Stores references only — NO store.subscribe() so primary TG packets don't double-fire
   function init({ store, svc }) {
     attachedStore = store || null;
     attachedSvc = svc || window.__tmServicesV2 || null;
     if (!ui.fab) buildUI();
-
-    if (attachedStore && typeof attachedStore.subscribe === 'function') {
-      let lastKey = '';
-      attachedStore.subscribe((s) => {
-        const latest = (s.primaryHistory && s.primaryHistory.length) ? s.primaryHistory[0] : null;
-        if (!latest || !latest.call || !latest.isLive) return;
-        const key = `${latest.call}|${latest.ts}|${s.primaryTg}`;
-        if (key === lastKey) return;
-        lastKey = key;
-        handleTransmission({
-          call: latest.call,
-          name: latest.name || '',
-          location: '',
-          tg: s.primaryTg || '',
-          ts: latest.ts || Date.now()
-        });
-      });
-    }
   }
 
-  // Expose public API for global hose listeners & config buttons
   window.TalkMapAlert = {
     init,
     openConfig: openConfigModal,
