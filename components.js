@@ -332,11 +332,11 @@
         <section class="tm-talker-card">
           <div class="tm-card-top">
             <div class="tm-card-left">
-              <div class="tm-flag-row">
+              <div class="tm-flag-row" style="align-items:stretch;">
                 <img class="tm-flag" data-ref="flag" alt="" style="visibility:hidden">
-                <div class="tm-dmrid" data-ref="dmrId" style="display:none">
-                  <div data-ref="dmrIdText">DMR ID: —</div>
-                  <div class="tm-dmrid-sub" data-ref="dmrMaster" style="display:none"></div>
+                <div class="tm-dmrid" data-ref="dmrId" style="display:none;flex-direction:column;justify-content:center;gap:1px;min-width:0;max-width:170px;box-sizing:border-box;">
+                  <div data-ref="dmrIdText" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">DMR ID: —</div>
+                  <div class="tm-dmrid-sub" data-ref="dmrMaster" style="display:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0.85;"></div>
                 </div>
               </div>
               <div class="tm-callsign" data-ref="callsign">—</div>
@@ -814,7 +814,7 @@
             const masterText = a.master || a.linkName || '';
             if (dmrMasterEl) {
               if (masterText) {
-                dmrMasterEl.textContent = `M: ${masterText}`;
+                dmrMasterEl.textContent = masterText;
                 dmrMasterEl.title = masterText;
                 dmrMasterEl.style.display = '';
               } else {
