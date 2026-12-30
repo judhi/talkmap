@@ -100,31 +100,50 @@
       slotTopbar.innerHTML = `
         <style>
           .tm-topbar {
-           display: grid;
-           grid-template-columns: 1fr auto 1fr;
-           align-items: center;
-           gap: 10px;
-         }
-         .tm-top-left { justify-self: start; }
-         .tm-top-center {
-           justify-self: center;
-           display: inline-flex;
-           align-items: center;
-           font-family: var(--tm-mono);
-           font-size: 0.9rem;
-           font-weight: 700;
-           letter-spacing: 0.06em;
-           color: var(--tm-accent);
-           white-space: nowrap;
-         }
-         .tm-top-right { justify-self: end; }
-         
-         @media (max-width: 600px) {
-           .tm-top-center {
-             font-size: 0.8rem;
-             letter-spacing: 0.04em;
-           }
-         }
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+          }
+          .tm-top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+          .tm-top-center {
+            display: inline-flex;
+            align-items: center;
+            font-family: var(--tm-mono);
+            font-size: clamp(0.75rem, 2vw, 0.9rem);
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            color: var(--tm-accent);
+            white-space: nowrap;
+          }
+          .tm-top-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+          .tm-alert-btn-top {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 5px 8px;
+          }
+          .tm-alert-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 16px;
+            height: 16px;
+            padding: 0 4px;
+            border-radius: 999px;
+            font-size: 0.65rem;
+            font-weight: 700;
+            background: rgba(148, 163, 184, 0.28);
+            color: var(--tm-text);
+          }
+          .tm-alert-badge.is-on {
+            background: #ef4444;
+            color: #fff;
+          }
+
           .tm-cfg-backdrop {
             display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);
             z-index: 9998; align-items: center; justify-content: center; padding: 16px;
@@ -237,23 +256,27 @@
         </style>
         <div class="tm-topbar-wrap">
           <header class="tm-topbar" data-ref="topbar">
-           <div class="tm-top-left">
-             <div class="tm-brand" style="border-right:none;padding-right:0;">
-               <span>((<span class="tm-brand-accent">•</span>))</span>
-               <span>TalkMap</span><span class="tm-brand-accent">by A65IV</span>
-             </div>
-           </div>
-           <div class="tm-top-center" data-ref="myCallsignBadge">—</div>
-           <div class="tm-top-right">
-             <button class="tm-btn" data-ref="listenBtn" type="button" title="Open Hoseline audio">🔊</button>
-             <select class="tm-select" data-ref="themeSelect" title="Color scheme"></select>
-             <div class="tm-home-meta" data-ref="homeMeta">
-               <span data-ref="clock">--:--:--</span>
-               <span class="tm-conn-dot" data-ref="connDot"></span>
-             </div>
-             <button class="tm-btn" data-ref="cfgBtn" type="button" title="Configuration">⚙️</button>
-           </div>
-         </header>
+            <div class="tm-top-left">
+              <div class="tm-brand" style="border-right:none;padding-right:0;">
+                <span>((<span class="tm-brand-accent">•</span>))</span>
+                <span>TalkMap</span><span class="tm-brand-accent">by A65IV</span>
+              </div>
+            </div>
+            <div class="tm-top-center" data-ref="myCallsignBadge">—</div>
+            <div class="tm-top-right">
+              <button class="tm-btn" data-ref="listenBtn" type="button" title="Open Hoseline audio">🔊</button>
+              <select class="tm-select" data-ref="themeSelect" title="Color scheme"></select>
+              <div class="tm-home-meta" data-ref="homeMeta">
+                <span data-ref="clock">--:--:--</span>
+                <span class="tm-conn-dot" data-ref="connDot"></span>
+              </div>
+              <button class="tm-btn tm-alert-btn-top" data-ref="alertTopBtn" type="button" title="Callsign Alerts">
+                <span>🔔</span>
+                <span class="tm-alert-badge" data-ref="alertTopBadge">0</span>
+              </button>
+              <button class="tm-btn" data-ref="cfgBtn" type="button" title="Configuration">⚙️</button>
+            </div>
+          </header>
 
           <div class="tm-cfg-backdrop" data-ref="cfgBackdrop">
             <div class="tm-cfg-modal" role="dialog" aria-modal="true" aria-label="Configuration">
@@ -295,20 +318,20 @@
               <div class="tm-flag-row">
                 <img class="tm-flag" data-ref="flag" alt="" style="visibility:hidden">
                 <div class="tm-dmrid" data-ref="dmrId" style="display:none">DMR ID: —</div>
+                <div class="tm-tg-pill" data-ref="tg">TG —</div>
               </div>
               <div class="tm-callsign" data-ref="callsign">—</div>
               <div class="tm-name" data-ref="name">Select a primary TG</div>
-              <div class="tm-location" data-ref="location">No active TG filter selected.</div>
             </div>
             <div class="tm-card-right">
-              <div class="tm-tg-pill" data-ref="tg">TG —</div>
+              <div class="tm-wx-inline" data-ref="wxPill" style="display:none">—</div>
               <div class="tm-talker-time" data-ref="talkerTime">--:--</div>
               <div class="tm-talker-date" data-ref="talkerDate">—</div>
-              <div class="tm-wx-pill" data-ref="wxPill" style="display:none">—</div>
-              <div class="tm-dist-bar" data-ref="distBar" style="display:none">
-                <span data-ref="distText">—</span>
-              </div>
             </div>
+          </div>
+          <div class="tm-card-bottom">
+            <span class="tm-location" data-ref="location">No active TG filter selected.</span>
+            <span class="tm-dist-inline" data-ref="distBar" style="display:none"> • <span data-ref="distText">—</span></span>
           </div>
         </section>
       `;
@@ -323,7 +346,7 @@
             <span class="tm-head-sep">|</span>
             <button class="tm-tg-badge secondary" data-ref="secondaryBadge" type="button" title="Click to toggle secondary TGs">Secondary</button>
           </div>
-          <span>CALLSIGN / NAME / M: / DUR / HEARD</span>
+          <span class="tm-head-cols">CALLSIGN / NAME / M: / DUR / HEARD</span>
         </div>
         <div class="tm-tg-popover" data-ref="tgPopover">
           <div class="tm-tg-pop-meta">
@@ -350,6 +373,8 @@
     const r = (name) => root.querySelector(`[data-ref="${name}"]`);
     const themeSel = r('themeSelect');
     const listenBtn = r('listenBtn');
+    const alertTopBtn = r('alertTopBtn');
+    const alertTopBadge = r('alertTopBadge');
     const cfgBtn = r('cfgBtn');
     const cfgBackdrop = r('cfgBackdrop');
     const cfgCloseBtn = r('cfgCloseBtn');
@@ -367,6 +392,16 @@
     const tgPopGrid = r('tgPopGrid');
     const tmRoot = root.querySelector('.tm-root');
     const tmBottom = root.querySelector('.tm-bottom');
+
+    function syncTopAlertBadge() {
+      if (!alertTopBadge) return;
+      if (window.TalkMapAlert && typeof window.TalkMapAlert.getConfig === 'function') {
+        const ac = window.TalkMapAlert.getConfig();
+        const count = Array.isArray(ac.watchlist) ? ac.watchlist.length : 0;
+        alertTopBadge.textContent = String(count);
+        alertTopBadge.classList.toggle('is-on', Boolean(ac.enabled && count > 0));
+      }
+    }
 
     function setGeoStatus(msg, isErr = false) {
       if (!cfgGeoStatus) return;
@@ -518,6 +553,11 @@
     const onListen = () => {
       if (state.primaryTg) api.openHoseline(state.primaryTg);
     };
+    const onAlertTopClick = () => {
+      if (window.TalkMapAlert && typeof window.TalkMapAlert.openConfig === 'function') {
+        window.TalkMapAlert.openConfig();
+      }
+    };
     const onThemeChange = () => {
       if (!themeSel) return;
       const val = themeSel.value;
@@ -621,6 +661,7 @@
     if (primaryBadge) primaryBadge.addEventListener('click', onPrimaryBadgeClick);
     if (secondaryBadge) secondaryBadge.addEventListener('click', onSecondaryBadgeClick);
     if (listenBtn) listenBtn.addEventListener('click', onListen);
+    if (alertTopBtn) alertTopBtn.addEventListener('click', onAlertTopClick);
     if (themeSel) themeSel.addEventListener('change', onThemeChange);
     if (cfgBtn) cfgBtn.addEventListener('click', openCfg);
     if (cfgCloseBtn) cfgCloseBtn.addEventListener('click', closeCfg);
@@ -667,6 +708,8 @@
         secondaryBadge.textContent = count > 0 ? `Secondary (${count})` : 'Secondary';
         secondaryBadge.classList.toggle('has-active', count > 0);
       }
+
+      syncTopAlertBadge();
 
       if (openPicker && !editingSlot) {
         renderPopoverGrid(s);
@@ -751,7 +794,7 @@
           }
         }
         if (distBar && distText) {
-          distBar.style.display = 'block';
+          distBar.style.display = 'inline';
           distText.textContent = `${a.distKm.toLocaleString()} km • ${a.bearing}°`;
         }
         if (pList) {
@@ -803,6 +846,7 @@
     clockIv = setInterval(() => {
       const c = r('clock');
       if (c) c.textContent = formatClock(new Date());
+      syncTopAlertBadge();
       if (state.active || state.primaryHistory.length || state.secondaryHistory.length) renderData(state);
     }, 1000);
 
@@ -812,6 +856,7 @@
       if (primaryBadge) primaryBadge.removeEventListener('click', onPrimaryBadgeClick);
       if (secondaryBadge) secondaryBadge.removeEventListener('click', onSecondaryBadgeClick);
       if (listenBtn) listenBtn.removeEventListener('click', onListen);
+      if (alertTopBtn) alertTopBtn.removeEventListener('click', onAlertTopClick);
       if (themeSel) themeSel.removeEventListener('change', onThemeChange);
       if (cfgBtn) cfgBtn.removeEventListener('click', openCfg);
       if (cfgCloseBtn) cfgCloseBtn.removeEventListener('click', closeCfg);
