@@ -19,6 +19,7 @@
     myCallsign: 'talkmap_my_callsign_v1',
     channels: 'talkmap_channels_v1',
     primaryTg: 'talkmap_primary_tg_v1',
+    primaryHistory: 'talkmap_primary_history_v1',
     secondaryTgs: 'talkmap_secondary_tgs_v1',
     secondaryHistory: 'talkmap_secondary_history_v1',
     theme: 'talkmap_theme_v1',
@@ -36,7 +37,7 @@
     homeGrid: 'LL75NB',
     defaultLayout: 'world-map',
     defaultTheme: 'dark',
-    themes: ['dark', 'bright', 'light', 'slate', 'blue', 'amber', 'green', 'colorful'],
+    themes: ['dark', 'bright', 'light', 'slate', 'blue', 'amber', 'green', 'colorful', 'grayscale'],
     socketUrl: 'https://api.brandmeister.network',
     socketPath: '/lh/socket.io',
     watchdogMs: 180000,
@@ -92,6 +93,17 @@
   }
   function lsSet(key, val) {
     try { localStorage.setItem(key, val); } catch {}
+  }
+  function ssGet(key, fallback = null) {
+    try {
+      const v = sessionStorage.getItem(key);
+      return v !== null ? v : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  function ssSet(key, val) {
+    try { sessionStorage.setItem(key, val); } catch {}
   }
   function normalizeTg(val) {
     const d = String(val ?? '').replace(/\D+/g, '');
@@ -784,8 +796,13 @@
   const qrzInFlight = new Set();
 
   function stripCallsign(raw) {
-    // e.g. "A65IV/P" -> "A65IV", "EA8/A65IV" -> "A65IV"
-    const parts = String(raw || '').trim().toUpperCase().split('/').filter(Boolean);
+    // e.g. "A65IV/P" -> "A65IV", "EA8/A65IV-7" -> "A65IV"
+    const parts = String(raw || '')
+      .trim()
+      .toUpperCase()
+      .split('/')
+      .map(p => p.split('-')[0].trim())
+      .filter(Boolean);
     if (!parts.length) return '';
     if (parts.length === 1) return parts[0];
     return parts.reduce((longest, p) => (p.length > longest.length ? p : longest), parts[0]);
@@ -804,6 +821,10 @@
 
     try {
       const res = await fetch(`${QRZ_PROXY_URL}/?call=${encodeURIComponent(cs)}`);
+      if (res.status === 404) {
+        qrzCache.set(cs, null);
+        return;
+      }
       if (!res.ok) return;
       const data = await res.json();
       if (!data || !data.call) {
@@ -825,6 +846,7 @@
   function createStore(cfg) {
     const savedGrid = lsGet(LS.homeGrid, cfg.homeGrid);
     const savedCallsign = lsGet(LS.myCallsign, cfg.myCallsign || '');
+    const maxPri = cfg.maxPrimaryHistory || 15;
     const maxSec = cfg.maxSecondaryHistory || 12;
 
     const DEFAULT_12_TGS = ['91', '424', '510', '93', '235', '262', '310', '505', '204', '228', '302', '92'];
@@ -867,6 +889,28 @@
       savedSecondary = Array.from(new Set(JSON.parse(rawSec).map(normalizeTg).filter(Boolean)));
     } catch {}
 
+    function loadPrimaryHistory() {
+      try {
+        const raw = ssGet(LS.primaryHistory, '[]');
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+          .filter(r => r && isValidCallsign(r.call))
+          .slice(0, maxPri)
+          .map(r => ({ ...r, isLive: false }));
+      } catch {
+        return [];
+      }
+    }
+
+    function savePrimaryHistory(list) {
+      const trimmed = (list || [])
+        .filter(r => r && isValidCallsign(r.call))
+        .slice(0, maxPri)
+        .map(r => ({ ...r, isLive: false }));
+      ssSet(LS.primaryHistory, JSON.stringify(trimmed));
+    }
+
     function loadSecondaryHistory() {
       try {
         const raw = lsGet(LS.secondaryHistory, '[]');
@@ -904,7 +948,7 @@
       secondaryTgs: savedSecondary,
       isTx: false,
       active: null,
-      primaryHistory: [],
+      primaryHistory: loadPrimaryHistory(),
       secondaryHistory: loadSecondaryHistory()
     };
 
@@ -981,7 +1025,7 @@
       state.primaryTg = clean || null;
       state.isTx = false;
       state.active = null;
-      state.primaryHistory = [];
+      // Keep state.primaryHistory across TG switches
       lsSet(LS.primaryTg, state.primaryTg || '');
       emit();
     }
@@ -1026,7 +1070,7 @@
           state.primaryTg = cleanTg;
           state.isTx = false;
           state.active = null;
-          state.primaryHistory = [];
+          // Keep state.primaryHistory across TG channel updates
           lsSet(LS.primaryTg, state.primaryTg);
         }
         const sIdx = state.secondaryTgs.indexOf(oldTg);
@@ -1041,6 +1085,16 @@
       }
       emit();
       return true;
+    }
+
+    function syncRowEnrichment(cs, tgNum, patch) {
+      const row = state.primaryHistory.find(
+        r => r.call === cs && r.tgNum === tgNum
+      );
+      if (row) {
+        Object.assign(row, patch);
+        savePrimaryHistory(state.primaryHistory);
+      }
     }
 
     function enrichActiveLocationAndWeather(cs, tgNum) {
@@ -1065,6 +1119,7 @@
         if (exact.city) {
           state.active.location = exact.city;
           state.active.label = `${cs} • ${exact.city}`;
+          syncRowEnrichment(cs, tgNum, { location: exact.city });
         }
         state.active.distKm = km;
         state.active.bearing = brg;
@@ -1074,56 +1129,9 @@
           if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
           state.active.weather = wx;
           state.active.timezone = wx.timezone;
+          syncRowEnrichment(cs, tgNum, { weather: wx, timezone: wx.timezone });
           emit();
         });
-        const QRZ_PROXY_URL = 'https://talkmap.judhi.workers.dev';
-  const qrzCache = new Map();
-  const qrzInFlight = new Set();
-
-  function stripCallsign(raw) {
-    // e.g. "A65IV/P" -> "A65IV", "EA8/A65IV-7" -> "A65IV"
-    const parts = String(raw || '')
-      .trim()
-      .toUpperCase()
-      .split('/')
-      .map(p => p.split('-')[0].trim())
-      .filter(Boolean);
-    if (!parts.length) return '';
-    if (parts.length === 1) return parts[0];
-    return parts.reduce((longest, p) => (p.length > longest.length ? p : longest), parts[0]);
-  }
-
-  async function resolveQrzProfile(rawCall, cb) {
-    const cs = stripCallsign(rawCall);
-    if (cs.length < 3) return;
-    if (qrzCache.has(cs)) {
-      const cached = qrzCache.get(cs);
-      if (cached && typeof cb === 'function') cb(cached);
-      return;
-    }
-    if (qrzInFlight.has(cs)) return;
-    qrzInFlight.add(cs);
-
-    try {
-      const res = await fetch(`${QRZ_PROXY_URL}/?call=${encodeURIComponent(cs)}`);
-      if (res.status === 404) {
-        qrzCache.set(cs, null);
-        return;
-      }
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!data || !data.call) {
-        qrzCache.set(cs, null);
-        return;
-      }
-      qrzCache.set(cs, data);
-      if (typeof cb === 'function') cb(data);
-    } catch {
-      // leave uncached on network error so it can retry
-    } finally {
-      qrzInFlight.delete(cs);
-    }
-  }
       });
 
       if (state.active && state.active.cs === cs && state.active.tgNum === tgNum) {
@@ -1133,6 +1141,7 @@
           if (!state.active.hasExactGeo && !state.active.weather) {
             state.active.weather = wx;
             state.active.timezone = wx.timezone;
+            syncRowEnrichment(cs, tgNum, { weather: wx, timezone: wx.timezone });
             emit();
           }
         });
@@ -1147,18 +1156,67 @@
       });
     }
 
+    function upsertPrimaryRow(info, geo, now) {
+      const existingIdx = state.primaryHistory.findIndex(
+        r => r.isLive && r.tgNum === info.tgNum &&
+          ((info.id && r.id === info.id) || r.call === info.cs)
+      );
+      if (existingIdx >= 0) {
+        const row = state.primaryHistory[existingIdx];
+        row.master = info.master || row.master || '--';
+        row.name = info.name || row.name;
+        if (info.id && info.id !== '0') row.id = info.id;
+        savePrimaryHistory(state.primaryHistory);
+        return row;
+      }
+
+      const newRow = {
+        id: info.id || '',
+        call: info.cs,
+        name: info.name || 'BrandMeister Operator',
+        iso: geo.iso,
+        tgNum: info.tgNum,
+        slot: info.slot,
+        master: info.master || '--',
+        location: info.city || geo.country,
+        weather: null,
+        timezone: '',
+        dur: '0s',
+        ts: now,
+        isLive: true
+      };
+      state.primaryHistory.unshift(newRow);
+      if (state.primaryHistory.length > maxPri) {
+        state.primaryHistory.length = maxPri;
+      }
+      savePrimaryHistory(state.primaryHistory);
+      return newRow;
+    }
+
     function handlePrimaryStart(info) {
-      const isSame = state.isTx && state.active &&
+      const now = Date.now();
+      const geo = lookupGeo(info.cs);
+
+      // Always record/update the row in primaryHistory (even if another station is locked in Hero)
+      upsertPrimaryRow(info, geo, now);
+
+      const isSameAsActive = state.isTx && state.active &&
         state.active.tgNum === info.tgNum &&
         ((info.id && state.active.id === info.id) || state.active.cs === info.cs);
-      if (isSame) {
+
+      if (isSameAsActive) {
         resetWatchdog(state.active.cs, state.active.id, state.active.tgNum);
+        emit();
         return;
       }
 
-      const geo = lookupGeo(info.cs);
+      // If someone else is currently talking on Hero, keep state.active locked!
+      if (state.isTx && state.active && state.active.tgNum === info.tgNum) {
+        emit();
+        return;
+      }
+
       const { km, brg } = haversine(state.homeCoord, geo);
-      const now = Date.now();
 
       state.isTx = true;
       state.active = {
@@ -1181,50 +1239,65 @@
         startMs: now
       };
 
-      state.primaryHistory.forEach(r => {
-        if (r.isLive) {
-          r.isLive = false;
-          r.dur = `${Math.max(1, Math.round((now - r.ts) / 1000))}s`;
-          r.ts = now;
-        }
-      });
-      state.primaryHistory.unshift({
-        call: info.cs,
-        name: info.name || 'BrandMeister Operator',
-        iso: geo.iso,
-        tgNum: info.tgNum,
-        slot: info.slot,
-        master: info.master || '--',
-        dur: '0s',
-        ts: now,
-        isLive: true
-      });
-      if (state.primaryHistory.length > cfg.maxPrimaryHistory) {
-        state.primaryHistory.length = cfg.maxPrimaryHistory;
-      }
-
       resetWatchdog(info.cs, info.id, info.tgNum);
       emit();
       enrichActiveLocationAndWeather(info.cs, info.tgNum);
     }
 
     function endPrimaryCall(cs, id, tgNum, durSec) {
-      if (!state.active) return;
+      const now = Date.now();
+      const stoppedRow = state.primaryHistory.find(
+        r => r.isLive && r.tgNum === tgNum &&
+          ((id && r.id && id === r.id) || (cs && r.call.toUpperCase() === cs.toUpperCase()))
+      );
+      if (stoppedRow) {
+        stoppedRow.isLive = false;
+        const finalDur = durSec > 0 ? durSec : (now - stoppedRow.ts) / 1000;
+        stoppedRow.dur = `${Math.max(1, Math.round(finalDur))}s`;
+        stoppedRow.ts = now;
+        savePrimaryHistory(state.primaryHistory);
+      }
+
+      if (!state.active) { emit(); return; }
       const sameTg = state.active.tgNum === tgNum;
       const sameCaller = (id && state.active.id && id === state.active.id) ||
                          (cs && state.active.cs && cs.toUpperCase() === state.active.cs.toUpperCase());
-      if (!sameTg || !sameCaller) return;
+      if (!sameTg || !sameCaller) { emit(); return; }
 
       clearTimeout(watchdogTimer);
-      state.isTx = false;
-      const liveRow = state.primaryHistory.find(r => r.isLive && r.tgNum === tgNum);
-      if (liveRow) {
-        liveRow.isLive = false;
-        const finalDur = durSec > 0 ? durSec : (Date.now() - liveRow.ts) / 1000;
-        liveRow.dur = `${Math.max(1, Math.round(finalDur))}s`;
-        liveRow.ts = Date.now();
+
+      // Auto-promote the next still-LIVE station in primaryHistory if one exists
+      const nextLive = state.primaryHistory.find(r => r.isLive && r.tgNum === tgNum);
+      if (nextLive) {
+        const geo = lookupGeo(nextLive.call);
+        const { km, brg } = haversine(state.homeCoord, geo);
+        state.isTx = true;
+        state.active = {
+          id: nextLive.id,
+          cs: nextLive.call,
+          name: nextLive.name || 'BrandMeister Operator',
+          location: nextLive.location || geo.country,
+          iso: nextLive.iso || geo.iso,
+          coord: { lat: geo.lat, lon: geo.lon },
+          hasExactGeo: false,
+          tgNum: nextLive.tgNum,
+          slot: nextLive.slot,
+          master: nextLive.master || '--',
+          distKm: km,
+          bearing: brg,
+          label: `${nextLive.call} • ${nextLive.location || geo.country}`,
+          weather: nextLive.weather || null,
+          timezone: nextLive.timezone || '',
+          image: '',
+          startMs: nextLive.ts
+        };
+        resetWatchdog(nextLive.call, nextLive.id, nextLive.tgNum);
+        emit();
+        enrichActiveLocationAndWeather(nextLive.call, nextLive.tgNum);
+      } else {
+        state.isTx = false;
+        emit();
       }
-      emit();
     }
 
     function handleSecondaryEvent(info, isStop) {
@@ -1383,6 +1456,8 @@
     DEFAULT_CONFIG,
     lsGet,
     lsSet,
+    ssGet,
+    ssSet,
     normalizeTg,
     maidenheadToLatLon,
     latLonToMaidenhead,
