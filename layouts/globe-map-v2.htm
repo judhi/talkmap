@@ -24,7 +24,7 @@
     width: 100%;
     height: 100%;
     z-index: 1;
-    pointer-events: none;
+    pointer-events: auto;
   }
 
   .tm-overlay {
@@ -37,7 +37,10 @@
     height: 100%;
     padding: 12px 16px 14px;
     gap: 8px;
+    pointer-events: none;
   }
+  .tm-overlay > * { pointer-events: auto; }
+  .tm-overlay > main.tm-main { pointer-events: none; }
 
   .tm-topbar-wrap { position: relative; flex-shrink: 0; z-index: 20; }
   .tm-topbar {
@@ -217,17 +220,46 @@
   let state = api.getState();
   let worldRings = [];
   let palette = api.getPalette();
+  let photoHitRect = null;
 
   const photoCache = new Map();
   function getOperatorPhoto(url) {
     if (!url) return null;
-    if (photoCache.has(url)) return photoCache.get(url);
+    const cleanUrl = String(url).trim().replace(/^http:\/\//i, 'https://');
+    if (photoCache.has(cleanUrl)) return photoCache.get(cleanUrl);
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = url;
-    photoCache.set(url, img);
+    img.onerror = () => {
+      console.warn('[TalkMap] QRZ photo failed to load:', cleanUrl);
+      photoCache.delete(cleanUrl);
+    };
+    img.src = cleanUrl;
+    photoCache.set(cleanUrl, img);
     return img;
   }
+
+  function isPointInPhoto(e) {
+    if (!photoHitRect) return false;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    return x >= photoHitRect.x && x <= photoHitRect.x + photoHitRect.w &&
+           y >= photoHitRect.y && y <= photoHitRect.y + photoHitRect.h;
+  }
+
+  function onCanvasMove(e) {
+    canvas.style.cursor = isPointInPhoto(e) ? 'pointer' : 'default';
+  }
+
+  function onCanvasClick(e) {
+    if (!isPointInPhoto(e) || !photoHitRect.call) return;
+    const baseCall = String(photoHitRect.call).trim().toUpperCase().split('/')[0].split('-')[0];
+    if (baseCall) {
+      window.open(`https://www.qrz.com/db/${encodeURIComponent(baseCall)}`, '_blank', 'noopener,noreferrer');
+    }
+  }
+
+  canvas.addEventListener('mousemove', onCanvasMove);
+  canvas.addEventListener('click', onCanvasClick);
 
   function getHomeCoord(s) {
     const c = (s && (s.homeCoord || s.home)) || homeFallback;
@@ -354,6 +386,7 @@
   }
 
   function draw(now) {
+    photoHitRect = null;
     const w = window.innerWidth;
     const h = window.innerHeight;
     const home = getHomeCoord(state);
@@ -480,63 +513,6 @@
       ctx.beginPath(); ctx.arc(talkP.x, talkP.y, 5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.beginPath(); ctx.arc(talkP.x, talkP.y, 2, 0, Math.PI * 2); ctx.fill();
-
-      if (state.active) {
-        const a = state.active;
-        const distText = (typeof a.distKm === 'number' && Number.isFinite(a.distKm))
-          ? `${a.distKm.toLocaleString()} km`
-          : '';
-        const brgText = (typeof a.bearing === 'number' && Number.isFinite(a.bearing))
-          ? `${a.bearing}°`
-          : '';
-        const pillText = [a.cs || '', distText, brgText].filter(Boolean).join(' • ');
-
-        if (pillText) {
-          ctx.font = '500 12px "Segoe UI", sans-serif';
-          const lw = ctx.measureText(pillText).width + 16;
-          const boxH = 24;
-
-          // Centered under the dot (10px below the dot's center), clamped inside canvas bounds
-          const x = Math.max(8, Math.min(w - lw - 8, talkP.x - lw / 2));
-          const y = Math.min(h - boxH - 8, talkP.y + 10);
-
-          ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
-          ctx.strokeStyle = palette.live || '#34d399';
-          ctx.beginPath(); ctx.roundRect(x, y, lw, boxH, 6); ctx.fill(); ctx.stroke();
-
-          ctx.fillStyle = palette.text || '#f1f5f9';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(pillText, x + lw / 2, y + boxH / 2);
-        }
-
-        if (a.image) {
-          const img = getOperatorPhoto(a.image);
-          if (img && img.complete && img.naturalWidth > 0) {
-            const maxDim = 140;
-            const scale = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight, 1);
-            const dw = Math.round(img.naturalWidth * scale);
-            const dh = Math.round(img.naturalHeight * scale);
-            const px = Math.max(8, Math.min(w - dw - 8, talkP.x - dw / 2));
-            const py = Math.max(8, talkP.y - 12 - dh);
-
-            ctx.save();
-            ctx.beginPath();
-            ctx.roundRect(px, py, dw, dh, 8);
-            ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
-            ctx.fill();
-            ctx.clip();
-            ctx.drawImage(img, px, py, dw, dh);
-            ctx.restore();
-
-            ctx.strokeStyle = palette.live || '#34d399';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.roundRect(px, py, dw, dh, 8);
-            ctx.stroke();
-          }
-        }
-      }
     }
 
     ctx.restore();
@@ -544,6 +520,71 @@
     ctx.strokeStyle = palette.stroke || 'rgba(56, 189, 248, 0.72)';
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+
+    // Draw pill & QRZ photo outside globe clip so neither gets cut off at the rim
+    if (talkP.vis && state.active) {
+      const a = state.active;
+      const distText = (typeof a.distKm === 'number' && Number.isFinite(a.distKm))
+        ? `${a.distKm.toLocaleString()} km`
+        : '';
+      const brgText = (typeof a.bearing === 'number' && Number.isFinite(a.bearing))
+        ? `${a.bearing}°`
+        : '';
+      const pillText = [a.cs || '', distText, brgText].filter(Boolean).join(' • ');
+
+      let pillX = talkP.x;
+      const boxH = 24;
+      let pillY = Math.min(h - boxH - 8, talkP.y + 10);
+
+      if (pillText) {
+        ctx.font = '500 12px "Segoe UI", sans-serif';
+        const lw = ctx.measureText(pillText).width + 16;
+
+        pillX = Math.max(8, Math.min(w - lw - 8, talkP.x - lw / 2));
+        pillY = Math.min(h - boxH - 8, talkP.y + 10);
+
+        ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
+        ctx.strokeStyle = palette.live || '#34d399';
+        ctx.beginPath(); ctx.roundRect(pillX, pillY, lw, boxH, 6); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = palette.text || '#f1f5f9';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pillText, pillX + lw / 2, pillY + boxH / 2);
+      }
+
+      if (a.image) {
+        const img = getOperatorPhoto(a.image);
+        if (img && img.complete && img.naturalWidth > 0) {
+          const maxDim = w > 860 ? 120 : 84;
+          const scale = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight, 1);
+          const dw = Math.round(img.naturalWidth * scale);
+          const dh = Math.round(img.naturalHeight * scale);
+          const gap = 8;
+
+          // Position immediately to the left of the callsign pill, vertically centered with it
+          const px = Math.max(8, pillX - gap - dw);
+          const py = Math.max(8, Math.min(h - dh - 8, pillY + boxH / 2 - dh / 2));
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(px, py, dw, dh, 8);
+          ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
+          ctx.fill();
+          ctx.clip();
+          ctx.drawImage(img, px, py, dw, dh);
+          ctx.restore();
+
+          ctx.strokeStyle = palette.live || '#34d399';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(px, py, dw, dh, 8);
+          ctx.stroke();
+
+          photoHitRect = { x: px, y: py, w: dw, h: dh, call: a.cs || '' };
+        }
+      }
+    }
 
     rafId = requestAnimationFrame(draw);
   }
@@ -553,6 +594,8 @@
     unsub();
     if (rafId) cancelAnimationFrame(rafId);
     window.removeEventListener('resize', resize);
+    canvas.removeEventListener('mousemove', onCanvasMove);
+    canvas.removeEventListener('click', onCanvasClick);
     if (typeof unmountUi === 'function') unmountUi();
   };
 })();
