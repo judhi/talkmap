@@ -318,12 +318,12 @@
               <div class="tm-flag-row">
                 <img class="tm-flag" data-ref="flag" alt="" style="visibility:hidden">
                 <div class="tm-dmrid" data-ref="dmrId" style="display:none">DMR ID: —</div>
-                <div class="tm-tg-pill" data-ref="tg">TG —</div>
               </div>
               <div class="tm-callsign" data-ref="callsign">—</div>
               <div class="tm-name" data-ref="name">Select a primary TG</div>
             </div>
             <div class="tm-card-right">
+               <div class="tm-tg-pill" data-ref="tg">TG —</div>
               <div class="tm-wx-inline" data-ref="wxPill" style="display:none">—</div>
               <div class="tm-talker-time" data-ref="talkerTime">--:--</div>
               <div class="tm-talker-date" data-ref="talkerDate">—</div>
