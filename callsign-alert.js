@@ -16,12 +16,34 @@
   const defaultCfg = {
     enabled: false,
     mode: 'chime_voice',
-    watchlist: [] // ['A65IV', 'YD1BCL', ...]
+    watchlist: [] // [{ call: 'A65IV', enabled: true }, ...]
   };
 
   let cfg = loadCfg();
+  let draftList = [];
   let activeAlerts = new Map(); // callsign -> { call, name, location, tg, ts }
   let audioCtx = null;
+
+  function normalizeWatchlist(input) {
+    const raw = Array.isArray(input) ? input : String(input || '').split(',');
+    const out = [];
+    const seen = new Set();
+    raw.forEach(item => {
+      let cs = '';
+      let enabled = true;
+      if (item && typeof item === 'object') {
+        cs = String(item.call || '').trim().toUpperCase();
+        enabled = item.enabled !== false;
+      } else {
+        cs = String(item || '').trim().toUpperCase();
+      }
+      if (cs && !seen.has(cs)) {
+        seen.add(cs);
+        out.push({ call: cs, enabled });
+      }
+    });
+    return out;
+  }
 
   function loadCfg() {
     try {
@@ -32,32 +54,18 @@
           return {
             enabled: Boolean(parsed.enabled),
             mode: VALID_MODES.includes(parsed.mode) ? parsed.mode : 'chime_voice',
-            watchlist: normalizeList(parsed.watchlist)
+            watchlist: normalizeWatchlist(parsed.watchlist)
           };
         }
       }
     } catch {}
-    return { ...defaultCfg };
+    return { ...defaultCfg, watchlist: [] };
   }
 
   function saveCfg() {
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(cfg));
     } catch {}
-  }
-
-  function normalizeList(input) {
-    const arr = Array.isArray(input) ? input : String(input || '').split(',');
-    const out = [];
-    const seen = new Set();
-    arr.forEach(item => {
-      const cs = String(item || '').trim().toUpperCase();
-      if (cs && !seen.has(cs)) {
-        seen.add(cs);
-        out.push(cs);
-      }
-    });
-    return out;
   }
 
   function unlockAudio() {
@@ -133,74 +141,168 @@
       .tm-alert-backdrop {
         position: fixed;
         inset: 0;
-        background: rgba(5, 9, 14, 0.40);
+        background: rgba(5, 9, 14, 0.55);
         display: none;
         align-items: center;
         justify-content: center;
         z-index: 2000;
         padding: 16px;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       }
       .tm-alert-backdrop.open { display: flex; }
       .tm-alert-modal {
         width: 100%;
-        max-width: 560px;
+        max-width: 520px;
         background: #111923;
         color: #e6edf3;
         border: 1px solid #243242;
-        border-radius: 8px;
+        border-radius: 12px;
         overflow: hidden;
         font-size: 13px;
+        box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
       }
       .tm-alert-hdr {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 10px 14px;
+        padding: 12px 16px;
         background: #0e1620;
         border-bottom: 1px solid #243242;
         font-weight: 700;
+        font-size: 14px;
       }
       .tm-alert-body {
-        padding: 14px;
+        padding: 14px 16px;
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        max-height: 60vh;
+        gap: 12px;
+        max-height: 68vh;
         overflow-y: auto;
       }
       .tm-alert-ftr {
         display: flex;
         justify-content: flex-end;
         gap: 8px;
-        padding: 10px 14px;
+        padding: 12px 16px;
         background: #0e1620;
         border-top: 1px solid #243242;
       }
-      .tm-alert-btn {
-        background: #0d151e;
-        color: #e6edf3;
-        border: 1px solid #243242;
-        border-radius: 5px;
-        padding: 5px 10px;
+      .tm-alert-label {
+        color: #8b9bb0;
+        display: block;
+        margin-bottom: 6px;
         font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
+        font-weight: 500;
       }
-      .tm-alert-btn:hover { border-color: #38bdf8; }
-      .tm-alert-btn.green { background: #0f3d2e; border-color: #10b981; color: #a7f3d0; }
-      .tm-alert-btn.amber { background: #3b2a0d; border-color: #f59e0b; color: #fde68a; }
-      .tm-alert-btn.red { background: #3f1515; border-color: #ef4444; color: #fecaca; }
+      .tm-alert-add-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
       .tm-alert-input, .tm-alert-select {
         width: 100%;
         background: #0d151e;
         color: #e6edf3;
         border: 1px solid #243242;
-        border-radius: 5px;
-        padding: 7px 10px;
+        border-radius: 7px;
+        padding: 8px 10px;
         font-size: 13px;
         box-sizing: border-box;
+        outline: none;
       }
+      .tm-alert-input:focus, .tm-alert-select:focus {
+        border-color: #10b981;
+      }
+      .tm-alert-input-cs {
+        text-transform: uppercase;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      .tm-alert-badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-height: 44px;
+        padding: 10px;
+        background: #0d151e;
+        border: 1px solid #1e2c3a;
+        border-radius: 8px;
+        align-items: center;
+      }
+      .tm-alert-badges-empty {
+        color: #64748b;
+        font-size: 12px;
+      }
+      .tm-alert-badge-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        user-select: none;
+        transition: all 0.14s ease;
+        border: 1px solid #10b981;
+        background: rgba(16, 185, 129, 0.16);
+        color: #ecfdf5;
+        box-shadow: 0 0 8px rgba(16, 185, 129, 0.25);
+      }
+      .tm-alert-badge-chip:hover {
+        filter: brightness(1.12);
+      }
+      .tm-alert-badge-chip.is-dim {
+        border-color: #334155;
+        background: rgba(30, 41, 59, 0.5);
+        color: #94a3b8;
+        opacity: 0.55;
+        box-shadow: none;
+      }
+      .tm-alert-badge-chip.is-dim:hover {
+        opacity: 0.85;
+      }
+      .tm-alert-badge-x {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        border-radius: 999px;
+        border: none;
+        background: transparent;
+        color: inherit;
+        font-size: 13px;
+        line-height: 1;
+        padding: 0;
+        cursor: pointer;
+        opacity: 0.75;
+      }
+      .tm-alert-badge-x:hover {
+        opacity: 1;
+        background: rgba(255, 255, 255, 0.12);
+      }
+      .tm-alert-btn {
+        background: #0d151e;
+        color: #e6edf3;
+        border: 1px solid #243242;
+        border-radius: 6px;
+        padding: 7px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .tm-alert-btn:hover { border-color: #38bdf8; }
+      .tm-alert-btn.green {
+        background: #10b981;
+        border-color: #10b981;
+        color: #052e16;
+        font-weight: 700;
+      }
+      .tm-alert-btn.green:hover { filter: brightness(1.08); }
+      .tm-alert-btn.amber { background: #3b2a0d; border-color: #f59e0b; color: #fde68a; }
+      .tm-alert-btn.red { background: #3f1515; border-color: #ef4444; color: #fecaca; }
       .tm-alert-row {
         display: flex;
         align-items: center;
@@ -258,6 +360,38 @@
     return attachedStore || window.__tmStoreV2 || null;
   }
 
+  function renderDraftBadges() {
+    if (!ui || !ui.badgesWrap) return;
+    if (!draftList.length) {
+      ui.badgesWrap.innerHTML = `<span class="tm-alert-badges-empty">No callsigns added yet.</span>`;
+      return;
+    }
+    ui.badgesWrap.innerHTML = draftList.map((item, idx) => `
+      <span class="tm-alert-badge-chip${item.enabled ? '' : ' is-dim'}" data-idx="${idx}" title="Click to ${item.enabled ? 'mute' : 'enable'} alerts for ${item.call}">
+        <span>${item.call}</span>
+        <button type="button" class="tm-alert-badge-x" data-remove="${idx}" title="Remove ${item.call}" aria-label="Remove ${item.call}">×</button>
+      </span>
+    `).join('');
+  }
+
+  function addFromInput() {
+    if (!ui || !ui.callIn) return;
+    const raw = ui.callIn.value;
+    const parts = String(raw || '').split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+    if (!parts.length) return;
+    parts.forEach(cs => {
+      const existing = draftList.find(item => item.call === cs);
+      if (existing) {
+        existing.enabled = true;
+      } else {
+        draftList.push({ call: cs, enabled: true });
+      }
+    });
+    ui.callIn.value = '';
+    renderDraftBadges();
+    ui.callIn.focus();
+  }
+
   function buildUI() {
     if (ui) return;
     injectStyles();
@@ -266,18 +400,22 @@
     cfgBackdrop.className = 'tm-alert-backdrop';
     cfgBackdrop.id = 'tmAlertCfgModal';
     cfgBackdrop.innerHTML = `
-      <div class="tm-alert-modal">
+      <div class="tm-alert-modal" role="dialog" aria-modal="true" aria-label="Callsign Alert Watchlist">
         <div class="tm-alert-hdr">
           <span>Callsign Alert Watchlist</span>
-          <button type="button" class="tm-alert-btn" id="tmAlertCfgClose">✕</button>
+          <button type="button" class="tm-alert-btn" id="tmAlertCfgClose" style="padding:4px 9px;">✕</button>
         </div>
         <div class="tm-alert-body">
-          <label>
-            <span style="color:#8b9bb0;display:block;margin-bottom:4px;">Callsigns to watch (comma-separated)</span>
-            <textarea id="tmAlertWatchlist" class="tm-alert-input" rows="3" placeholder="A65IV, YD1BCL, 9M2P/P"></textarea>
-          </label>
-          <label>
-            <span style="color:#8b9bb0;display:block;margin-bottom:4px;">Alert sound mode</span>
+          <div>
+            <span class="tm-alert-label">Callsigns to watch</span>
+            <div class="tm-alert-add-row">
+              <input type="text" id="tmAlertCallInput" class="tm-alert-input tm-alert-input-cs" placeholder="Enter callsign (e.g. A65IV)" autocomplete="off" />
+              <button type="button" class="tm-alert-btn green" id="tmAlertAddBtn">Add</button>
+            </div>
+          </div>
+          <div class="tm-alert-badges" id="tmAlertBadges"></div>
+          <div>
+            <span class="tm-alert-label">Alert sound mode</span>
             <select id="tmAlertMode" class="tm-alert-select">
               <option value="off">Off (visual pop-up only)</option>
               <option value="chime">Chime</option>
@@ -286,8 +424,8 @@
               <option value="voice_tg">Voice (callsign &amp; TG)</option>
               <option value="chime_voice_tg">Chime + Voice (callsign &amp; TG)</option>
             </select>
-          </label>
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
             <input type="checkbox" id="tmAlertEnable" />
             <span>Enable Alert</span>
           </label>
@@ -322,20 +460,57 @@
       popBackdrop,
       popList: popBackdrop.querySelector('#tmAlertPopList'),
       popCount: popBackdrop.querySelector('#tmAlertPopCount'),
-      watchIn: cfgBackdrop.querySelector('#tmAlertWatchlist'),
+      callIn: cfgBackdrop.querySelector('#tmAlertCallInput'),
+      addBtn: cfgBackdrop.querySelector('#tmAlertAddBtn'),
+      badgesWrap: cfgBackdrop.querySelector('#tmAlertBadges'),
       modeSel: cfgBackdrop.querySelector('#tmAlertMode'),
       enableChk: cfgBackdrop.querySelector('#tmAlertEnable')
     };
 
     cfgBackdrop.querySelector('#tmAlertCfgClose').onclick = closeConfigModal;
     cfgBackdrop.querySelector('#tmAlertCfgCancel').onclick = closeConfigModal;
+    cfgBackdrop.addEventListener('click', (e) => {
+      if (e.target === cfgBackdrop) closeConfigModal();
+    });
+
+    ui.addBtn.onclick = addFromInput;
+    ui.callIn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ',') {
+        e.preventDefault();
+        addFromInput();
+      }
+    });
+
+    ui.badgesWrap.addEventListener('click', (e) => {
+      const remBtn = e.target.closest('[data-remove]');
+      if (remBtn) {
+        e.stopPropagation();
+        const idx = Number(remBtn.getAttribute('data-remove'));
+        if (!Number.isNaN(idx)) {
+          draftList.splice(idx, 1);
+          renderDraftBadges();
+        }
+        return;
+      }
+      const chip = e.target.closest('[data-idx]');
+      if (chip) {
+        const idx = Number(chip.getAttribute('data-idx'));
+        if (!Number.isNaN(idx) && draftList[idx]) {
+          draftList[idx].enabled = !draftList[idx].enabled;
+          renderDraftBadges();
+        }
+      }
+    });
+
     cfgBackdrop.querySelector('#tmAlertTestBtn').onclick = () => {
       unlockAudio();
       triggerAlertAudio('A65IV', '91', ui.modeSel.value);
     };
+
     cfgBackdrop.querySelector('#tmAlertCfgSave').onclick = () => {
       unlockAudio();
-      cfg.watchlist = normalizeList(ui.watchIn.value);
+      if (ui.callIn.value.trim()) addFromInput();
+      cfg.watchlist = draftList.map(item => ({ call: item.call, enabled: Boolean(item.enabled) }));
       cfg.mode = ui.modeSel.value;
       cfg.enabled = ui.enableChk.checked;
       saveCfg();
@@ -355,7 +530,8 @@
       const dismissBtn = e.target.closest('[data-dismiss]');
       if (dismissBtn) {
         const dismissCall = dismissBtn.getAttribute('data-dismiss');
-        cfg.watchlist = cfg.watchlist.filter(c => c !== dismissCall);
+        const entry = cfg.watchlist.find(w => w.call === dismissCall);
+        if (entry) entry.enabled = false;
         saveCfg();
         activeAlerts.delete(dismissCall);
         renderPop();
@@ -373,10 +549,13 @@
   function openConfigModal() {
     if (!ui) buildUI();
     unlockAudio();
-    ui.watchIn.value = cfg.watchlist.join(', ');
+    draftList = cfg.watchlist.map(item => ({ call: item.call, enabled: Boolean(item.enabled) }));
+    ui.callIn.value = '';
+    renderDraftBadges();
     ui.modeSel.value = cfg.mode;
     ui.enableChk.checked = cfg.enabled;
     ui.cfgBackdrop.classList.add('open');
+    setTimeout(() => ui.callIn && ui.callIn.focus(), 50);
   }
 
   function closeConfigModal() {
@@ -416,7 +595,9 @@
   function handleTransmission({ call, name, location, tg, ts }) {
     if (!cfg.enabled) return;
     const cs = String(call || '').trim().toUpperCase();
-    if (!cs || !cfg.watchlist.includes(cs)) return;
+    if (!cs) return;
+    const watchItem = cfg.watchlist.find(w => w.call === cs);
+    if (!watchItem || !watchItem.enabled) return;
 
     const alreadyOpen = activeAlerts.has(cs);
     const svc = attachedSvc || window.__tmServicesV2 || null;
@@ -455,7 +636,11 @@
     init,
     openConfig: openConfigModal,
     handleTransmission,
-    getConfig: () => ({ ...cfg, watchlist: [...cfg.watchlist] })
+    getConfig: () => ({
+      ...cfg,
+      watchlist: cfg.watchlist.filter(w => w.enabled).map(w => w.call),
+      allWatchlist: cfg.watchlist.map(w => ({ ...w }))
+    })
   };
 
   if (document.readyState === 'loading') {
