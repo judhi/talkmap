@@ -1,4 +1,4 @@
-<!-- TalkMap v2 Layout: Blue Globe (world-map-v2 structure + 2x TX zoom orthographic globe) -->
+<!-- TalkMap v2 Layout: Blue Globe (world-map-v2 structure + 3x TX zoom orthographic globe + QRZ operator photo) -->
 <style>
   :host, .tm-root {
     position: relative;
@@ -217,6 +217,17 @@
   let state = api.getState();
   let worldRings = [];
   let palette = api.getPalette();
+
+  const photoCache = new Map();
+  function getOperatorPhoto(url) {
+    if (!url) return null;
+    if (photoCache.has(url)) return photoCache.get(url);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.src = url;
+    photoCache.set(url, img);
+    return img;
+  }
 
   function getHomeCoord(s) {
     const c = (s && (s.homeCoord || s.home)) || homeFallback;
@@ -497,6 +508,33 @@
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(pillText, x + lw / 2, y + boxH / 2);
+        }
+
+        if (a.image) {
+          const img = getOperatorPhoto(a.image);
+          if (img && img.complete && img.naturalWidth > 0) {
+            const maxDim = 200;
+            const scale = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight, 1);
+            const dw = Math.round(img.naturalWidth * scale);
+            const dh = Math.round(img.naturalHeight * scale);
+            const px = Math.max(8, Math.min(w - dw - 8, talkP.x - dw / 2));
+            const py = Math.max(8, talkP.y - 12 - dh);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(px, py, dw, dh, 8);
+            ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
+            ctx.fill();
+            ctx.clip();
+            ctx.drawImage(img, px, py, dw, dh);
+            ctx.restore();
+
+            ctx.strokeStyle = palette.live || '#34d399';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(px, py, dw, dh, 8);
+            ctx.stroke();
+          }
         }
       }
     }
