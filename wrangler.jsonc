@@ -2,5 +2,6 @@
   "name": "talkmap",
   "main": "worker.js",
   "compatibility_date": "2026-12-30",
-  "workers_dev": true
+  "workers_dev": true,
+  "vars": {}
 }
