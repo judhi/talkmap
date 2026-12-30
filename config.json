@@ -7,7 +7,7 @@
     ],
   "defaultLayout": "world-map-v2",
   "defaultTheme": "dark",
-  "themes": ["dark", "bright", "blue", "amber", "green", "slate", "grayscale", "colorful"],
+  "themes": ["dark",  "blue",  "slate", "amber", "green",  "light", "bright", "colorful"],
   "socketUrl": "https://api.brandmeister.network",
   "socketPath": "/lh/socket.io",
   "watchdogMs": 180000,
