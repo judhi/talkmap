@@ -113,7 +113,7 @@ canvas.tm-map-canvas {
 .tm-main { display: flex; align-items: flex-start; justify-content: flex-start; flex: 1; min-height: 0; padding-top: 2px; overflow: hidden; pointer-events: none; }
 .tm-main [data-tm="hero"] { width: 100%; max-width: 1120px; pointer-events: none; }
 .tm-talker-card {
-  pointer-events: auto; margin-top: 0; width: min(50%, 620px);
+  pointer-events: auto; margin-top: 0; width: min(50%, 800px);
   background: var(--tm-surface); border: 1px solid var(--tm-border); border-radius: 18px;
   padding: clamp(16px, 2vw, 28px) clamp(18px, 2.2vw, 32px);
   box-shadow: 0 12px 32px rgba(0,0,0,0.32); transition: border-color 0.18s ease, box-shadow 0.18s ease;
