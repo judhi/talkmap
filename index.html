@@ -63,5 +63,12 @@
     loadNext(0);
   })();
 </script>
+<script src="callsign-alert.js?v=v2"></script>
+<script>
+  // Attach to your existing store & services
+  if (window.TalkMapAlert) {
+    window.TalkMapAlert.init({ store, svc: window.__tmServicesV2 });
+  }
+</script>
 </body>
 </html>
