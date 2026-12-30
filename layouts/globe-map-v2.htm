@@ -174,8 +174,8 @@
     curLat += (target.lat - curLat) * 0.055;
 
     const isWide = w > 860;
-    const cx = (isWide ? w * 0.62 : w * 0.5) + 50;
-    const cy = (isWide ? h * 0.43 : h * 0.48) - 50;
+    const cx = (isWide ? w * 0.62 : w * 0.5) + 5;
+    const cy = (isWide ? h * 0.43 : h * 0.48) - 5;
     const baseR = Math.max(40, Math.min(w, h) * 0.31);
     const r = baseR * curZoom;
 
