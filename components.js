@@ -237,6 +237,18 @@
       color: #f6c945;
       line-height: 1.1;
     }
+    .wx-temps {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      line-height: 1;
+    }
+    .wx-f {
+      font-size: 0.33em;
+      color: #c49b2d;
+      opacity: 0.8;
+      margin-top: 2px;
+    }
     .time {
       margin-top: 6px;
       font-size: 1.15rem;
@@ -275,7 +287,7 @@
       </div>
       <div class="right">
         ${tgNum ? `<div class="tg">TG ${escHtml(tgNum)}${escHtml(slot)}</div>` : ''}
-        ${wx ? `<div class="wx"><span>${escHtml(wx.icon)}</span><span>${escHtml(wx.tempC)}°C</span></div>` : ''}
+        ${wx ? `<div class="wx"><span>${escHtml(wx.icon)}</span><div class="wx-temps"><span>${escHtml(wx.tempC)}°C</span><span class="wx-f">${escHtml(Math.round((wx.tempC * 9) / 5 + 32))}°F</span></div></div>` : ''}
         <div class="time">${escHtml(lt.time)}</div>
         <div class="date">${escHtml(lt.date)}</div>
       </div>
