@@ -18,7 +18,7 @@
 
   async function mountLayout(hostEl, layoutName, api) {
     const [themeCss, layoutHtml] = await Promise.all([
-      fetch('./themes.css?v=v2').then(r => (r.ok ? r.text() : '')),
+      fetch('./themes.css?v=${Date.now()').then(r => (r.ok ? r.text() : '')),
       fetch(`./layouts/${layoutName}.htm?v=v2`).then(r => {
         if (!r.ok) throw new Error(`Layout not found: ${layoutName}`);
         return r.text();
