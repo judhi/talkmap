@@ -244,8 +244,8 @@
       line-height: 1;
     }
     .wx-f {
-      font-size: 0.33em;
-      color: #c49b2d;
+      font-size: 1em;
+      color: #b48b1d;
       opacity: 0.8;
       margin-top: 2px;
     }
