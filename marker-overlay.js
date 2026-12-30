@@ -1,6 +1,7 @@
 /* TalkMap v2 Shared Marker Overlay
- * Landscape (w > h): photo centered above the callsign/distance pill (which sits 15px right of the dot).
- * Portrait (w <= h): photo 15px left of the dot, pill 15px right of the dot.
+ * Pill: always follows the dot (15px to the right, vertically centered).
+ * Photo (landscape): right of the hero card, same height & border as hero.
+ * Photo (portrait): below the hero card, filling the gap to the list with ample margin.
  * Exposes window.__tmOverlayV2 with attach(canvas) -> { draw, clearHit, detach }
  */
 (function () {
@@ -49,99 +50,117 @@
 
     function draw(ctx, talkP, state, palette, w, h, opts) {
       hitRect = null;
-      if (!talkP || (talkP.vis === false) || !state || !state.active) return;
+      if (!state || !state.active) return;
 
       const a = state.active;
       const isLandscape = w > h;
       const gap = (opts && Number.isFinite(opts.gap)) ? opts.gap : 15;
       const boxH = 24;
-      const photoGap = 10;
+      const margin = 16;
 
-      // Measure the hero card directly inside the Shadow DOM
+      // Measure hero card and bottom list directly inside the Shadow DOM
       const root = (canvas.getRootNode && canvas.getRootNode()) || document;
       const heroEl = (root.querySelector && root.querySelector('.tm-talker-card')) ||
                      (root.querySelector && root.querySelector('[data-tm="hero"]'));
+      const bottomEl = (root.getElementById && root.getElementById('tmBottom')) ||
+                       (root.querySelector && root.querySelector('.tm-bottom'));
+
       const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
+      const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
+      const heroStyle = heroEl ? window.getComputedStyle(heroEl) : null;
 
-      const distText = (typeof a.distKm === 'number' && Number.isFinite(a.distKm))
-        ? `${a.distKm.toLocaleString()} km`
-        : '';
-      const brgText = (typeof a.bearing === 'number' && Number.isFinite(a.bearing))
-        ? `${a.bearing}°`
-        : '';
-      const pillText = [a.cs || '', distText, brgText].filter(Boolean).join(' • ') || a.label || '';
+      // 1. Draw callsign/distance pill following the dot (right side, centered)
+      if (talkP && talkP.vis !== false) {
+        const distText = (typeof a.distKm === 'number' && Number.isFinite(a.distKm))
+          ? `${a.distKm.toLocaleString()} km`
+          : '';
+        const brgText = (typeof a.bearing === 'number' && Number.isFinite(a.bearing))
+          ? `${a.bearing}°`
+          : '';
+        const pillText = [a.cs || '', distText, brgText].filter(Boolean).join(' • ') || a.label || '';
 
-      let pillX = Math.max(8, Math.min(w - 8, talkP.x + gap));
-      let pillY = Math.max(8, Math.min(h - boxH - 8, talkP.y - boxH / 2));
-      let pillW = 0;
+        if (pillText) {
+          ctx.font = '500 12px "Segoe UI", sans-serif';
+          const pillW = ctx.measureText(pillText).width + 16;
+          const pillX = Math.max(margin, Math.min(w - pillW - margin, talkP.x + gap));
+          const pillY = Math.max(margin, Math.min(h - boxH - margin, talkP.y - boxH / 2));
 
-      if (pillText) {
-        ctx.font = '500 12px "Segoe UI", sans-serif';
-        pillW = ctx.measureText(pillText).width + 16;
-        pillX = Math.max(8, Math.min(w - pillW - 8, talkP.x + gap));
+          ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
+          ctx.strokeStyle = palette.live || '#34d399';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(pillX, pillY, pillW, boxH, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = palette.text || '#f1f5f9';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pillText, pillX + pillW / 2, pillY + boxH / 2);
+        }
       }
 
-      if (a.image) {
+      // 2. Draw QRZ photo anchored to the hero card (matches hero border)
+      if (a.image && heroRect && heroRect.width > 0 && heroRect.height > 0) {
         const img = getOperatorPhoto(a.image);
         if (img && img.complete && img.naturalWidth > 0) {
-          const maxDim = w > 860 ? 120 : 84;
-          const scale = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight, 1);
-          const dw = Math.round(img.naturalWidth * scale);
-          const dh = Math.round(img.naturalHeight * scale);
+          const borderColor = (heroStyle && heroStyle.borderTopColor) || palette.border || 'rgba(148, 163, 184, 0.35)';
+          const borderWidth = (heroStyle && parseFloat(heroStyle.borderTopWidth)) || 1;
+          const borderRadius = (heroStyle && parseFloat(heroStyle.borderTopLeftRadius)) || 14;
 
-          let px, py;
+          let px, py, dw, dh;
+          const aspect = img.naturalWidth / img.naturalHeight;
+
           if (isLandscape) {
-            // Landscape: top of photo matches top of hero card; centered over the pill
-            const targetTop = heroRect ? heroRect.top : 72;
-            py = Math.max(8, Math.min(h - dh - boxH - photoGap - 8, targetTop));
-            px = pillW > 0
-              ? Math.max(8, Math.min(w - dw - 8, pillX + pillW / 2 - dw / 2))
-              : Math.max(8, Math.min(w - dw - 8, talkP.x + gap));
-            // Keep the pill neatly tucked right below the photo
-            if (pillW > 0) {
-              pillY = py + dh + photoGap;
+            // Landscape: right of hero card, exact same height & top edge
+            dh = Math.round(heroRect.height);
+            dw = Math.round(dh * aspect);
+
+            const maxW = Math.max(40, w - (heroRect.right + margin) - margin);
+            if (dw > maxW) {
+              dw = Math.round(maxW);
+              dh = Math.round(dw / aspect);
             }
+
+            px = heroRect.right + margin;
+            py = heroRect.top + (heroRect.height - dh) / 2;
           } else {
-            // Portrait: top of photo is 20px below the hero card; left of the dot
-            const targetTop = heroRect ? (heroRect.bottom + 20) : (talkP.y - dh / 2);
-            py = Math.max(8, Math.min(h - dh - 8, targetTop));
-            px = Math.max(8, Math.min(w - dw - 8, talkP.x - gap - dw));
-            if (pillW > 0) {
-              pillY = Math.max(8, Math.min(h - boxH - 8, py + dh / 2 - boxH / 2));
+            // Portrait: below hero card, filling gap down to list with ample margin
+            const topEdge = heroRect.bottom + margin;
+            const listTop = bottomRect ? bottomRect.top : h;
+            const availH = Math.max(0, listTop - topEdge - margin);
+            const availW = Math.max(0, w - margin * 2);
+
+            if (availH < 30 || availW < 30) return;
+
+            dh = Math.round(availH);
+            dw = Math.round(dh * aspect);
+            if (dw > availW) {
+              dw = Math.round(availW);
+              dh = Math.round(dw / aspect);
             }
+
+            px = Math.round((w - dw) / 2);
+            py = Math.round(topEdge + (availH - dh) / 2);
           }
 
           ctx.save();
           ctx.beginPath();
-          ctx.roundRect(px, py, dw, dh, 8);
-          ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
+          ctx.roundRect(px, py, dw, dh, borderRadius);
+          ctx.fillStyle = palette.surface || palette.pillBg || 'rgba(9, 17, 32, 0.82)';
           ctx.fill();
           ctx.clip();
           ctx.drawImage(img, px, py, dw, dh);
           ctx.restore();
 
-          ctx.strokeStyle = palette.live || '#34d399';
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = borderColor;
+          ctx.lineWidth = borderWidth;
           ctx.beginPath();
-          ctx.roundRect(px, py, dw, dh, 8);
+          ctx.roundRect(px, py, dw, dh, borderRadius);
           ctx.stroke();
 
           hitRect = { x: px, y: py, w: dw, h: dh, call: a.cs || '' };
         }
-      }
-
-      if (pillText && pillW > 0) {
-        ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
-        ctx.strokeStyle = palette.live || '#34d399';
-        ctx.beginPath();
-        ctx.roundRect(pillX, pillY, pillW, boxH, 6);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = palette.text || '#f1f5f9';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(pillText, pillX + pillW / 2, pillY + boxH / 2);
       }
     }
 
