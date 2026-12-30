@@ -521,9 +521,12 @@
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
 
-    // Draw pill & QRZ photo outside globe clip so neither gets cut off at the rim
+    // Draw pill (right of dot) & QRZ photo (left of dot), 15px gap each side
     if (talkP.vis && state.active) {
       const a = state.active;
+      const gap = 15;
+      const boxH = 24;
+
       const distText = (typeof a.distKm === 'number' && Number.isFinite(a.distKm))
         ? `${a.distKm.toLocaleString()} km`
         : '';
@@ -532,16 +535,12 @@
         : '';
       const pillText = [a.cs || '', distText, brgText].filter(Boolean).join(' • ');
 
-      let pillX = talkP.x;
-      const boxH = 24;
-      let pillY = Math.min(h - boxH - 8, talkP.y + 10);
-
       if (pillText) {
         ctx.font = '500 12px "Segoe UI", sans-serif';
         const lw = ctx.measureText(pillText).width + 16;
 
-        pillX = Math.max(8, Math.min(w - lw - 8, talkP.x - lw / 2));
-        pillY = Math.min(h - boxH - 8, talkP.y + 10);
+        const pillX = Math.max(8, Math.min(w - lw - 8, talkP.x + gap));
+        const pillY = Math.max(8, Math.min(h - boxH - 8, talkP.y - boxH / 2));
 
         ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
         ctx.strokeStyle = palette.live || '#34d399';
@@ -560,11 +559,9 @@
           const scale = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight, 1);
           const dw = Math.round(img.naturalWidth * scale);
           const dh = Math.round(img.naturalHeight * scale);
-          const gap = 8;
 
-          // Position immediately to the left of the callsign pill, vertically centered with it
-          const px = Math.max(8, pillX - gap - dw);
-          const py = Math.max(8, Math.min(h - dh - 8, pillY + boxH / 2 - dh / 2));
+          const px = Math.max(8, Math.min(w - dw - 8, talkP.x - gap - dw));
+          const py = Math.max(8, Math.min(h - dh - 8, talkP.y - dh / 2));
 
           ctx.save();
           ctx.beginPath();
