@@ -104,6 +104,23 @@
             align-items: center;
             justify-content: space-between;
             gap: 8px;
+            border: none !important;
+            box-shadow: none !important;
+          }
+          .tm-btn,
+          .tm-select {
+            border: none !important;
+            outline: none !important;
+            background: transparent !important;
+            box-shadow: none !important;
+          }
+          .tm-select {
+            background: var(--tm-accent-bg) !important;
+            color: var(--tm-accent) !important;
+          }
+          .tm-btn:hover,
+          .tm-select:hover {
+            background: rgba(255, 255, 255, 0.08) !important;
           }
           .tm-top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
           .tm-top-center {
