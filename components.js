@@ -244,7 +244,7 @@
       line-height: 1;
     }
     .wx-f {
-      font-size: 1em;
+      font-size: 1rem;
       color: #b48b1d;
       opacity: 0.8;
       margin-top: 2px;
@@ -1017,7 +1017,7 @@
               `<span class="tm-wx-icon">${a.weather.icon}</span>` +
               `<span style="display:flex;flex-direction:column;align-items:flex-end;line-height:1;">` +
                 `<span class="tm-wx-temp">${a.weather.tempC}°C</span>` +
-                `<span style="font-size:0.33em;filter:brightness(0.72);margin-top:2px;">${tempF}°F</span>` +
+                `<span style="font-size:1rem;filter:brightness(0.72);margin-top:2px;font-weight:500;">${tempF}°F</span>` +
               `</span>`;
             wxEl.title = a.weather.desc || '';
           } else {
