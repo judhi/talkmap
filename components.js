@@ -1009,8 +1009,16 @@
         if (dateEl) dateEl.textContent = lt.date;
         if (wxEl) {
           if (a.weather) {
+            const tempF = Math.round((a.weather.tempC * 9) / 5 + 32);
             wxEl.style.display = 'inline-flex';
-            wxEl.innerHTML = `<span class="tm-wx-icon">${a.weather.icon}</span><span class="tm-wx-temp">${a.weather.tempC}°C</span>`;
+            wxEl.style.alignItems = 'center';
+            wxEl.style.gap = '6px';
+            wxEl.innerHTML =
+              `<span class="tm-wx-icon">${a.weather.icon}</span>` +
+              `<span style="display:flex;flex-direction:column;align-items:flex-end;line-height:1;">` +
+                `<span class="tm-wx-temp">${a.weather.tempC}°C</span>` +
+                `<span style="font-size:0.33em;filter:brightness(0.72);margin-top:2px;">${tempF}°F</span>` +
+              `</span>`;
             wxEl.title = a.weather.desc || '';
           } else {
             wxEl.style.display = 'none';
