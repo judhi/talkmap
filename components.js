@@ -771,7 +771,7 @@
         if (wxEl) {
           if (a.weather) {
             wxEl.style.display = 'inline-flex';
-            wxEl.textContent = `${a.weather.icon} ${a.weather.tempC}°C • ${a.weather.windKmh} km/h`;
+            wxEl.innerHTML = `<span class="tm-wx-icon">${a.weather.icon}</span><span class="tm-wx-temp">${a.weather.tempC}°C</span>`;
             wxEl.title = a.weather.desc || '';
           } else {
             wxEl.style.display = 'none';
