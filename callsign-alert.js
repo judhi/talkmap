@@ -4,10 +4,19 @@
 
   const LS_KEY = 'talkmap_callsign_alert_v1';
 
+  const VALID_MODES = [
+    'off',
+    'chime',
+    'voice',
+    'chime_voice',
+    'voice_tg',
+    'chime_voice_tg'
+  ];
+
   const defaultCfg = {
     enabled: false,
-    mode: 'chime_voice', // 'off' | 'chime' | 'voice' | 'chime_voice'
-    watchlist: []        // ['A65IV', 'YD1BCL', ...]
+    mode: 'chime_voice',
+    watchlist: [] // ['A65IV', 'YD1BCL', ...]
   };
 
   let cfg = loadCfg();
@@ -22,7 +31,7 @@
         if (parsed && typeof parsed === 'object') {
           return {
             enabled: Boolean(parsed.enabled),
-            mode: ['off', 'chime', 'voice', 'chime_voice'].includes(parsed.mode) ? parsed.mode : 'chime_voice',
+            mode: VALID_MODES.includes(parsed.mode) ? parsed.mode : 'chime_voice',
             watchlist: normalizeList(parsed.watchlist)
           };
         }
@@ -82,25 +91,33 @@
     } catch {}
   }
 
-  function speakCallsign(call) {
+  function speakAlert(call, tg, includeTg) {
     try {
       if (!('speechSynthesis' in window)) return;
-      const spaced = String(call || '').toUpperCase().split('').join(' ');
-      const utter = new SpeechSynthesisUtterance(spaced);
+      const spacedCall = String(call || '').toUpperCase().split('').join(' ');
+      const text = includeTg && tg
+        ? `${spacedCall} on T G ${String(tg)}`
+        : spacedCall;
+      const utter = new SpeechSynthesisUtterance(text);
       utter.rate = 0.95;
       utter.pitch = 1.0;
       window.speechSynthesis.speak(utter);
     } catch {}
   }
 
-  function triggerAlertAudio(call) {
-    if (!cfg.enabled || cfg.mode === 'off') return;
-    if (cfg.mode === 'chime' || cfg.mode === 'chime_voice') {
-      playChime();
-    }
-    if (cfg.mode === 'voice' || cfg.mode === 'chime_voice') {
-      const delay = cfg.mode === 'chime_voice' ? 320 : 0;
-      setTimeout(() => speakCallsign(call), delay);
+  function triggerAlertAudio(call, tg, modeOverride) {
+    const mode = modeOverride || cfg.mode;
+    if (!modeOverride && !cfg.enabled) return;
+    if (mode === 'off') return;
+
+    const withChime = mode === 'chime' || mode === 'chime_voice' || mode === 'chime_voice_tg';
+    const withVoice = mode === 'voice' || mode === 'chime_voice' || mode === 'voice_tg' || mode === 'chime_voice_tg';
+    const includeTg = mode === 'voice_tg' || mode === 'chime_voice_tg';
+
+    if (withChime) playChime();
+    if (withVoice) {
+      const delay = withChime ? 320 : 0;
+      setTimeout(() => speakAlert(call, tg, includeTg), delay);
     }
   }
 
@@ -257,6 +274,10 @@
   let attachedStore = null;
   let attachedSvc = null;
 
+  function getActiveStore() {
+    return attachedStore || window.__tmStoreV2 || null;
+  }
+
   function buildUI() {
     injectStyles();
 
@@ -289,6 +310,8 @@
               <option value="chime">Chime</option>
               <option value="voice">Voice (callsign only)</option>
               <option value="chime_voice">Chime + Voice (callsign only)</option>
+              <option value="voice_tg">Voice (callsign &amp; TG)</option>
+              <option value="chime_voice_tg">Chime + Voice (callsign &amp; TG)</option>
             </select>
           </label>
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
@@ -336,11 +359,7 @@
     cfgBackdrop.querySelector('#tmAlertCfgCancel').onclick = closeConfigModal;
     cfgBackdrop.querySelector('#tmAlertTestBtn').onclick = () => {
       unlockAudio();
-      const mode = ui.modeSel.value;
-      if (mode === 'chime' || mode === 'chime_voice') playChime();
-      if (mode === 'voice' || mode === 'chime_voice') {
-        setTimeout(() => speakCallsign('A65IV'), mode === 'chime_voice' ? 320 : 0);
-      }
+      triggerAlertAudio('A65IV', '91', ui.modeSel.value);
     };
     cfgBackdrop.querySelector('#tmAlertCfgSave').onclick = () => {
       unlockAudio();
@@ -353,15 +372,18 @@
     };
 
     ui.popList.addEventListener('click', (e) => {
-      const tg = e.target.getAttribute('data-switch-tg');
-      if (tg) {
-        if (attachedStore && typeof attachedStore.setPrimaryTg === 'function') {
-          attachedStore.setPrimaryTg(tg);
+      const tgBtn = e.target.closest('[data-switch-tg]');
+      if (tgBtn) {
+        const tg = tgBtn.getAttribute('data-switch-tg');
+        const store = getActiveStore();
+        if (store && typeof store.setPrimaryTg === 'function') {
+          store.setPrimaryTg(tg);
         }
         return;
       }
-      const dismissCall = e.target.getAttribute('data-dismiss');
-      if (dismissCall) {
+      const dismissBtn = e.target.closest('[data-dismiss]');
+      if (dismissBtn) {
+        const dismissCall = dismissBtn.getAttribute('data-dismiss');
         cfg.watchlist = cfg.watchlist.filter(c => c !== dismissCall);
         saveCfg();
         activeAlerts.delete(dismissCall);
@@ -369,8 +391,9 @@
         renderPop();
         return;
       }
-      const snoozeCall = e.target.getAttribute('data-snooze');
-      if (snoozeCall) {
+      const snoozeBtn = e.target.closest('[data-snooze]');
+      if (snoozeBtn) {
+        const snoozeCall = snoozeBtn.getAttribute('data-snooze');
         activeAlerts.delete(snoozeCall);
         renderPop();
       }
@@ -428,14 +451,14 @@
     ui.popBackdrop.classList.add('open');
   }
 
-  // Called directly from the raw BrandMeister hose listener in services.js
   function handleTransmission({ call, name, location, tg, ts }) {
     if (!cfg.enabled) return;
     const cs = String(call || '').trim().toUpperCase();
     if (!cs || !cfg.watchlist.includes(cs)) return;
 
     const alreadyOpen = activeAlerts.has(cs);
-    const geo = (!location && attachedSvc && attachedSvc.lookupGeo) ? attachedSvc.lookupGeo(cs) : null;
+    const svc = attachedSvc || window.__tmServicesV2 || null;
+    const geo = (!location && svc && svc.lookupGeo) ? svc.lookupGeo(cs) : null;
     const entry = {
       call: cs,
       name: name || (alreadyOpen ? activeAlerts.get(cs).name : ''),
@@ -446,13 +469,12 @@
     activeAlerts.set(cs, entry);
     renderPop();
 
-    // Only play chime/speech when newly added to the alert list
     if (!alreadyOpen) {
-      triggerAlertAudio(cs);
+      triggerAlertAudio(cs, entry.tg);
     }
 
-    if (attachedSvc && typeof attachedSvc.resolveCallsignGeo === 'function') {
-      attachedSvc.resolveCallsignGeo(cs, (exact) => {
+    if (svc && typeof svc.resolveCallsignGeo === 'function') {
+      svc.resolveCallsignGeo(cs, (exact) => {
         if (exact && exact.city && activeAlerts.has(cs)) {
           activeAlerts.get(cs).location = exact.city;
           renderPop();
@@ -461,7 +483,6 @@
     }
   }
 
-  // Stores references only — NO store.subscribe() so primary TG packets don't double-fire
   function init({ store, svc }) {
     attachedStore = store || null;
     attachedSvc = svc || window.__tmServicesV2 || null;
