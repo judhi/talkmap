@@ -1160,8 +1160,6 @@
     }
 
     function ingest(raw) {
-      if (!state.primaryTg && state.secondaryTgs.length === 0) return;
-
       let payload = raw;
       if (typeof payload === 'string') {
         try { payload = JSON.parse(payload); } catch { return; }
@@ -1178,10 +1176,6 @@
       const tgNum = normalizeTg(payload.DestinationID ?? payload.destinationID ?? payload.tg ?? '');
       if (!tgNum) return;
 
-      const isPrimary = state.primaryTg === tgNum;
-      const isSecondary = state.secondaryTgs.includes(tgNum);
-      if (!isPrimary && !isSecondary) return;
-
       const evt = String(payload.Event || payload.event || '').toLowerCase();
       const isStop = evt.includes('stop') || evt.includes('end') || evt.includes('session-stop');
       const id = String(payload.SourceID || payload.sourceID || payload.id || '').trim();
@@ -1191,15 +1185,29 @@
       const master = String(payload.LinkName || payload.master || payload.Master || '--').replace(/^Homebrew\s*/i, 'HB ');
       const dur = Number(payload.Duration || payload.duration || 0);
 
+      if (!isValidCallsign(cs) && id && idCache[id]) {
+        cs = idCache[id].callsign;
+        if (!name) name = idCache[id].name;
+      }
+
+      // Global watchlist alert across ALL talkgroups (before primary/secondary filter)
+      if (!isStop && isValidCallsign(cs) && window.TalkMapAlert && typeof window.TalkMapAlert.handleTransmission === 'function') {
+        window.TalkMapAlert.handleTransmission({
+          call: cs,
+          name: name || '',
+          tg: tgNum,
+          ts: Date.now()
+        });
+      }
+
+      const isPrimary = state.primaryTg === tgNum;
+      const isSecondary = state.secondaryTgs.includes(tgNum);
+      if (!isPrimary && !isSecondary) return;
+
       if (isStop) {
         if (isPrimary) endPrimaryCall(cs, id, tgNum, dur);
         if (isSecondary && cs) handleSecondaryEvent({ cs, tgNum }, true);
         return;
-      }
-
-      if (!isValidCallsign(cs) && id && idCache[id]) {
-        cs = idCache[id].callsign;
-        if (!name) name = idCache[id].name;
       }
 
       if (!isValidCallsign(cs)) {
