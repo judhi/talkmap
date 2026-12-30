@@ -334,13 +334,16 @@
             <div class="tm-card-left">
               <div class="tm-flag-row">
                 <img class="tm-flag" data-ref="flag" alt="" style="visibility:hidden">
-                <div class="tm-dmrid" data-ref="dmrId" style="display:none">DMR ID: —</div>
+                <div class="tm-dmrid" data-ref="dmrId" style="display:none">
+                  <div data-ref="dmrIdText">DMR ID: —</div>
+                  <div class="tm-dmrid-sub" data-ref="dmrMaster" style="display:none"></div>
+                </div>
               </div>
               <div class="tm-callsign" data-ref="callsign">—</div>
               <div class="tm-name" data-ref="name">Select a primary TG</div>
             </div>
             <div class="tm-card-right">
-               <div class="tm-tg-pill" data-ref="tg">TG —</div>
+              <div class="tm-tg-pill" data-ref="tg">TG —</div>
               <div class="tm-wx-inline" data-ref="wxPill" style="display:none">—</div>
               <div class="tm-talker-time" data-ref="talkerTime">--:--</div>
               <div class="tm-talker-date" data-ref="talkerDate">—</div>
@@ -348,7 +351,6 @@
           </div>
           <div class="tm-card-bottom">
             <span class="tm-location" data-ref="location">No active TG filter selected.</span>
-            <span class="tm-dist-inline" data-ref="distBar" style="display:none"> • <span data-ref="distText">—</span></span>
           </div>
         </section>
       `;
@@ -740,6 +742,8 @@
 
       const flagEl = r('flag');
       const dmrIdEl = r('dmrId');
+      const dmrIdTextEl = r('dmrIdText');
+      const dmrMasterEl = r('dmrMaster');
       const callEl = r('callsign');
       const nameEl = r('name');
       const locEl = r('location');
@@ -804,8 +808,19 @@
         }
         if (dmrIdEl) {
           if (a.id && a.id !== '0') {
-            dmrIdEl.style.display = 'inline-block';
-            dmrIdEl.textContent = `DMR ID: ${a.id}`;
+            dmrIdEl.style.display = 'flex';
+            if (dmrIdTextEl) dmrIdTextEl.textContent = `DMR ID: ${a.id}`;
+
+            const masterText = a.master || a.linkName || '';
+            if (dmrMasterEl) {
+              if (masterText) {
+                dmrMasterEl.textContent = `M: ${masterText}`;
+                dmrMasterEl.title = masterText;
+                dmrMasterEl.style.display = '';
+              } else {
+                dmrMasterEl.style.display = 'none';
+              }
+            }
           } else {
             dmrIdEl.style.display = 'none';
           }
