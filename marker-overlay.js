@@ -1,4 +1,6 @@
-/* TalkMap v2 Shared Marker Overlay (QRZ photo left of dot + pill right of dot)
+/* TalkMap v2 Shared Marker Overlay
+ * Landscape (w > h): photo centered above the callsign/distance pill (which sits 15px right of the dot).
+ * Portrait (w <= h): photo 15px left of the dot, pill 15px right of the dot.
  * Exposes window.__tmOverlayV2 with attach(canvas) -> { draw, clearHit, detach }
  */
 (function () {
@@ -50,6 +52,7 @@
       if (!talkP || (talkP.vis === false) || !state || !state.active) return;
 
       const a = state.active;
+      const isLandscape = w > h;
       const gap = (opts && Number.isFinite(opts.gap)) ? opts.gap : 15;
       const boxH = 24;
 
@@ -61,24 +64,28 @@
         : '';
       const pillText = [a.cs || '', distText, brgText].filter(Boolean).join(' • ') || a.label || '';
 
+      let pillX = Math.max(8, Math.min(w - 8, talkP.x + gap));
+      let pillY = Math.max(8, Math.min(h - boxH - 8, talkP.y - boxH / 2));
+      let pillW = 0;
+
       if (pillText) {
         ctx.font = '500 12px "Segoe UI", sans-serif';
-        const lw = ctx.measureText(pillText).width + 16;
+        pillW = ctx.measureText(pillText).width + 16;
 
-        const pillX = Math.max(8, Math.min(w - lw - 8, talkP.x + gap));
-        const pillY = Math.max(8, Math.min(h - boxH - 8, talkP.y - boxH / 2));
+        pillX = Math.max(8, Math.min(w - pillW - 8, talkP.x + gap));
+        pillY = Math.max(8, Math.min(h - boxH - 8, talkP.y - boxH / 2));
 
         ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
         ctx.strokeStyle = palette.live || '#34d399';
         ctx.beginPath();
-        ctx.roundRect(pillX, pillY, lw, boxH, 6);
+        ctx.roundRect(pillX, pillY, pillW, boxH, 6);
         ctx.fill();
         ctx.stroke();
 
         ctx.fillStyle = palette.text || '#f1f5f9';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(pillText, pillX + lw / 2, pillY + boxH / 2);
+        ctx.fillText(pillText, pillX + pillW / 2, pillY + boxH / 2);
       }
 
       if (a.image) {
@@ -89,8 +96,17 @@
           const dw = Math.round(img.naturalWidth * scale);
           const dh = Math.round(img.naturalHeight * scale);
 
-          const px = Math.max(8, Math.min(w - dw - 8, talkP.x - gap - dw));
-          const py = Math.max(8, Math.min(h - dh - 8, talkP.y - dh / 2));
+          let px, py;
+          if (isLandscape && pillW > 0) {
+            // Landscape: centered directly above the callsign/distance pill
+            const photoGap = 10;
+            px = Math.max(8, Math.min(w - dw - 8, pillX + pillW / 2 - dw / 2));
+            py = Math.max(8, pillY - photoGap - dh);
+          } else {
+            // Vertical/Portrait (or no pill): left of the dot, vertically centered
+            px = Math.max(8, Math.min(w - dw - 8, talkP.x - gap - dw));
+            py = Math.max(8, Math.min(h - dh - 8, talkP.y - dh / 2));
+          }
 
           ctx.save();
           ctx.beginPath();
