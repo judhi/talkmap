@@ -71,14 +71,17 @@
     return ((b - a + 540) % 360) - 180;
   }
 
+  const heroEl = shadow.querySelector('.tm-talker-card');
+  const bottomEl = shadow.getElementById('tmBottom');
+  let focusX = window.innerWidth * 0.62;
+  let focusY = window.innerHeight * 0.36;
+
   function project(lon, lat, w, h, z = 1) {
-    const mob = w <= 860;
-    const fx = mob ? w * 0.5 : w * 0.62;
-    const fy = mob ? h * 0.38 : h * 0.36;
-    const sx = ((w * (mob ? 1.55 : 1.05)) / 360) * z;
+    const vert = w <= h;
+    const sx = ((w * (vert ? 1.55 : 1.05)) / 360) * z;
     return {
-      x: fx + shortestLonDelta(centerLon, lon) * sx,
-      y: fy - (lat - centerLat) * (sx * 1.15),
+      x: focusX + shortestLonDelta(centerLon, lon) * sx,
+      y: focusY - (lat - centerLat) * (sx * 1.15),
       sx
     };
   }
@@ -102,6 +105,23 @@
 
   function draw(now) {
     const w = window.innerWidth, h = window.innerHeight;
+    const vert = w <= h;
+    const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
+    if (vert) {
+      const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
+      const topBound = heroRect ? heroRect.bottom : h * 0.25;
+      const bottomBound = (bottomRect && bottomRect.top > topBound) ? bottomRect.top : h * 0.55;
+      focusX = w * 0.5;
+      focusY = (topBound + bottomBound) / 2;
+    } else {
+      focusX = (heroRect && heroRect.width > 0)
+        ? heroRect.right + (w - heroRect.right) / 2
+        : w * 0.62;
+      focusY = (heroRect && heroRect.height > 0)
+        ? heroRect.top + heroRect.height / 2
+        : h * 0.36;
+    }
+
     zoom += ((state.isTx && state.active ? 3.0 : 1.0) - zoom) * 0.06;
     const target = state.active ? state.active.coord : state.homeCoord;
     const focus = { lon: target.lon, lat: Math.max(-55, Math.min(65, target.lat)) };

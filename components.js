@@ -430,6 +430,18 @@
           .tm-tg-badge.secondary.has-active {
             border-color: var(--tm-live); background: var(--tm-live-bg); color: var(--tm-live);
           }
+          .tm-tg-badge.tm-sec-add-btn {
+            display: none;
+          }
+          .tm-bottom.no-secondary .tm-tg-badge.tm-sec-add-btn {
+            display: inline-flex;
+          }
+          @media (orientation: portrait) {
+            .tm-tg-badge.tm-sec-add-btn,
+            .tm-bottom.no-secondary .tm-tg-badge.tm-sec-add-btn {
+              display: none;
+            }
+          }
 
           .tm-tg-popover {
             display: none; position: fixed; z-index: 9995;
@@ -578,17 +590,8 @@
           <div class="tm-head-left">
             <span>● PRIMARY</span>
             <button class="tm-tg-badge" data-ref="primaryBadge" type="button" title="Click to pick TG">TG —</button>
-            <span class="tm-head-sep">|</span>
-            <button class="tm-tg-badge secondary" data-ref="secondaryBadge" type="button" title="Click to toggle secondary TGs">Secondary</button>
+            <button class="tm-tg-badge secondary tm-sec-add-btn" data-ref="secondaryAddBtn" type="button" title="Click to monitor secondary TGs">+ TG(s)</button>
           </div>
-          <span class="tm-head-cols">CALLSIGN / NAME / TG / DUR / HEARD</span>
-        </div>
-        <div class="tm-tg-popover" data-ref="tgPopover">
-          <div class="tm-tg-pop-meta">
-            <span data-ref="tgPopTitle">Select Primary TG</span>
-            <span>Click: select • Dbl-click: edit</span>
-          </div>
-          <div class="tm-tg-grid-3x4" data-ref="tgPopGrid"></div>
         </div>
         <div class="tm-list" data-ref="primaryList">
           <div class="tm-empty">Select a primary TG badge to start monitoring.</div>
@@ -599,11 +602,29 @@
     if (slotSecondary) {
       slotSecondary.innerHTML = `
         <div class="tm-panel-head">
-          <span>● SECONDARY MONITOR</span>
+          <div class="tm-head-left">
+            <span>● SECONDARY</span>
+            <button class="tm-tg-badge secondary" data-ref="secondaryBadge" type="button" title="Click to toggle secondary TGs">TG(s)</button>
+          </div>
         </div>
         <div class="tm-list" data-ref="secondaryList"></div>
       `;
     }
+
+    const tmRoot = root.querySelector('.tm-root');
+    const tmBottom = root.querySelector('.tm-bottom');
+
+    const tgPopover = document.createElement('div');
+    tgPopover.className = 'tm-tg-popover';
+    tgPopover.setAttribute('data-ref', 'tgPopover');
+    tgPopover.innerHTML = `
+      <div class="tm-tg-pop-meta">
+        <span data-ref="tgPopTitle">Select Primary TG</span>
+        <span>Click: select • Dbl-click: edit</span>
+      </div>
+      <div class="tm-tg-grid-3x4" data-ref="tgPopGrid"></div>
+    `;
+    (tmBottom || slotPrimary || root).appendChild(tgPopover);
 
     const r = (name) => root.querySelector(`[data-ref="${name}"]`);
     const themeSel = r('themeSelect');
@@ -622,11 +643,46 @@
     const cfgLayout = r('cfgLayout');
     const primaryBadge = r('primaryBadge');
     const secondaryBadge = r('secondaryBadge');
-    const tgPopover = r('tgPopover');
-    const tgPopTitle = r('tgPopTitle');
-    const tgPopGrid = r('tgPopGrid');
-    const tmRoot = root.querySelector('.tm-root');
-    const tmBottom = root.querySelector('.tm-bottom');
+    const secondaryAddBtn = r('secondaryAddBtn');
+    const tgPopTitle = tgPopover.querySelector('[data-ref="tgPopTitle"]');
+    const tgPopGrid = tgPopover.querySelector('[data-ref="tgPopGrid"]');
+    let lastSecAnchor = secondaryBadge;
+
+    let activePanelTab = 'primary';
+    let panelTabsEl = null;
+    let tabPrimaryBtn = null;
+    let tabSecondaryBtn = null;
+
+    function syncPanelTabs() {
+      if (!tmBottom) return;
+      tmBottom.setAttribute('data-active-tab', activePanelTab);
+      if (tabPrimaryBtn) tabPrimaryBtn.classList.toggle('active', activePanelTab === 'primary');
+      if (tabSecondaryBtn) tabSecondaryBtn.classList.toggle('active', activePanelTab === 'secondary');
+    }
+
+    const onPanelTabClick = (e) => {
+      const btn = e.target.closest('[data-tab]');
+      if (!btn) return;
+      const next = btn.getAttribute('data-tab');
+      if (next === 'primary' || next === 'secondary') {
+        activePanelTab = next;
+        syncPanelTabs();
+      }
+    };
+
+    if (tmBottom) {
+      panelTabsEl = document.createElement('div');
+      panelTabsEl.className = 'tm-panel-tabs';
+      panelTabsEl.setAttribute('data-ref', 'panelTabs');
+      panelTabsEl.innerHTML =
+        `<button type="button" class="tm-panel-tab active" data-tab="primary">● PRIMARY</button>` +
+        `<button type="button" class="tm-panel-tab" data-tab="secondary">● SECONDARY</button>`;
+      tmBottom.prepend(panelTabsEl);
+      tabPrimaryBtn = panelTabsEl.querySelector('[data-tab="primary"]');
+      tabSecondaryBtn = panelTabsEl.querySelector('[data-tab="secondary"]');
+      panelTabsEl.addEventListener('click', onPanelTabClick);
+      syncPanelTabs();
+    }
 
     function syncTopAlertBadge() {
       if (!alertTopBadge) return;
@@ -644,13 +700,24 @@
       cfgGeoStatus.classList.toggle('is-error', Boolean(isErr));
     }
 
+    function getVisibleAnchor(mode) {
+      if (mode !== 'secondary') return primaryBadge;
+      if (lastSecAnchor && lastSecAnchor.offsetParent !== null) return lastSecAnchor;
+      if (secondaryBadge && secondaryBadge.offsetParent !== null) return secondaryBadge;
+      if (secondaryAddBtn && secondaryAddBtn.offsetParent !== null) return secondaryAddBtn;
+      return secondaryBadge || secondaryAddBtn;
+    }
+
     function positionPopover(anchorEl) {
       if (!anchorEl || !tgPopover) return;
       const rect = anchorEl.getBoundingClientRect();
       const popWidth = Math.min(468, window.innerWidth - 24);
       const popHeight = tgPopover.offsetHeight || 166;
       const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, Math.round(rect.left)));
-      const top = Math.max(12, Math.round(rect.top - popHeight - 8));
+      const aboveTop = rect.top - popHeight - 8;
+      const top = aboveTop >= 12
+        ? Math.round(aboveTop)
+        : Math.max(12, Math.min(window.innerHeight - popHeight - 12, Math.round(rect.bottom + 8)));
       tgPopover.style.left = `${left}px`;
       tgPopover.style.top = `${top}px`;
     }
@@ -741,7 +808,7 @@
       });
 
       requestAnimationFrame(() => {
-        positionPopover(isSecMode ? secondaryBadge : primaryBadge);
+        positionPopover(getVisibleAnchor(isSecMode ? 'secondary' : 'primary'));
       });
     }
 
@@ -762,6 +829,7 @@
     const onSecondaryBadgeClick = (e) => {
       e.stopPropagation();
       if (!tgPopover) return;
+      lastSecAnchor = e.currentTarget;
       if (openPicker === 'secondary') {
         openPicker = null;
         tgPopover.classList.remove('open');
@@ -778,7 +846,8 @@
       const path = e.composedPath();
       const inside = path.includes(tgPopover) ||
         (primaryBadge && path.includes(primaryBadge)) ||
-        (secondaryBadge && path.includes(secondaryBadge));
+        (secondaryBadge && path.includes(secondaryBadge)) ||
+        (secondaryAddBtn && path.includes(secondaryAddBtn));
       if (!inside && !editingSlot) {
         openPicker = null;
         tgPopover.classList.remove('open');
@@ -889,12 +958,13 @@
     };
     const onResize = () => {
       if (openPicker) {
-        positionPopover(openPicker === 'secondary' ? secondaryBadge : primaryBadge);
+        positionPopover(getVisibleAnchor(openPicker));
       }
     };
 
     if (primaryBadge) primaryBadge.addEventListener('click', onPrimaryBadgeClick);
     if (secondaryBadge) secondaryBadge.addEventListener('click', onSecondaryBadgeClick);
+    if (secondaryAddBtn) secondaryAddBtn.addEventListener('click', onSecondaryBadgeClick);
     if (listenBtn) listenBtn.addEventListener('click', onListen);
     if (alertTopBtn) alertTopBtn.addEventListener('click', onAlertTopClick);
     if (themeSel) themeSel.addEventListener('change', onThemeChange);
@@ -940,7 +1010,7 @@
 
       if (secondaryBadge) {
         const count = (s.secondaryTgs || []).length;
-        secondaryBadge.textContent = count > 0 ? `Secondary (${count})` : 'Secondary';
+        secondaryBadge.textContent = count > 0 ? `TG(s) (${count})` : 'TG(s)';
         secondaryBadge.classList.toggle('has-active', count > 0);
       }
 
@@ -955,6 +1025,13 @@
       const hasSecondary = Array.isArray(s.secondaryTgs) && s.secondaryTgs.length > 0;
       if (tmRoot) tmRoot.setAttribute('data-state', s.isTx ? 'tx' : 'idle');
       if (tmBottom) tmBottom.classList.toggle('no-secondary', !hasSecondary);
+      if (tabSecondaryBtn) {
+        const secCount = (s.secondaryTgs || []).length;
+        const secHasLive = (s.secondaryHistory || []).some(row => row && row.isLive);
+        tabSecondaryBtn.textContent = secCount > 0 ? `● SECONDARY (${secCount})` : '● SECONDARY';
+        tabSecondaryBtn.classList.toggle('has-live', secHasLive);
+      }
+      syncPanelTabs();
 
       const flagEl = r('flag');
       const dmrIdEl = r('dmrId');
@@ -1081,8 +1158,10 @@
         });
       }
 
-      if (sList && hasSecondary) {
-        if (s.secondaryHistory.length === 0) {
+      if (sList) {
+        if (!hasSecondary) {
+          sList.innerHTML = `<div class="tm-empty">No secondary TGs selected. Click TG(s) above to monitor more TGs.</div>`;
+        } else if (s.secondaryHistory.length === 0) {
           sList.innerHTML = `<div class="tm-empty">Waiting on TG ${s.secondaryTgs.join(', ')}…</div>`;
         } else {
           sList.innerHTML = s.secondaryHistory.map(row => `
@@ -1122,6 +1201,7 @@
       if (clockIv) clearInterval(clockIv);
       if (primaryBadge) primaryBadge.removeEventListener('click', onPrimaryBadgeClick);
       if (secondaryBadge) secondaryBadge.removeEventListener('click', onSecondaryBadgeClick);
+      if (secondaryAddBtn) secondaryAddBtn.removeEventListener('click', onSecondaryBadgeClick);
       if (listenBtn) listenBtn.removeEventListener('click', onListen);
       if (alertTopBtn) alertTopBtn.removeEventListener('click', onAlertTopClick);
       if (themeSel) themeSel.removeEventListener('change', onThemeChange);
@@ -1131,6 +1211,11 @@
       if (cfgSaveBtn) cfgSaveBtn.removeEventListener('click', saveCfg);
       if (cfgDetectBtn) cfgDetectBtn.removeEventListener('click', onDetectGrid);
       if (cfgBackdrop) cfgBackdrop.removeEventListener('click', onBackdropClick);
+      if (tgPopover) tgPopover.remove();
+      if (panelTabsEl) {
+        panelTabsEl.removeEventListener('click', onPanelTabClick);
+        panelTabsEl.remove();
+      }
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', onResize);

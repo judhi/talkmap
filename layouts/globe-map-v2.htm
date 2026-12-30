@@ -58,6 +58,9 @@
     if (Array.isArray(rings)) worldRings = rings;
   }).catch(() => {});
 
+  const heroEl = shadow.querySelector('.tm-talker-card');
+  const bottomEl = shadow.getElementById('tmBottom');
+
   const unsub = api.onUpdate((s) => {
     state = s;
     palette = api.getPalette();
@@ -173,9 +176,24 @@
     curLon = ((curLon + shortestLonDelta(curLon, target.lon) * 0.055 + 540) % 360) - 180;
     curLat += (target.lat - curLat) * 0.055;
 
-    const isWide = w > 860;
-    const cx = (isWide ? w * 0.62 : w * 0.5) + 5;
-    const cy = (isWide ? h * 0.43 : h * 0.48) - 5;
+    const vert = w <= h;
+    const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
+    let cx;
+    let cy;
+    if (vert) {
+      const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
+      const topBound = heroRect ? heroRect.bottom : h * 0.25;
+      const bottomBound = (bottomRect && bottomRect.top > topBound) ? bottomRect.top : h * 0.55;
+      cx = w * 0.5;
+      cy = (topBound + bottomBound) / 2;
+    } else {
+      cx = (heroRect && heroRect.width > 0)
+        ? heroRect.right + (w - heroRect.right) / 2
+        : w * 0.62;
+      cy = (heroRect && heroRect.height > 0)
+        ? heroRect.top + heroRect.height / 2
+        : h * 0.43;
+    }
     const baseR = Math.max(40, Math.min(w, h) * 0.31);
     const r = baseR * curZoom;
 

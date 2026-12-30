@@ -606,7 +606,6 @@
 .tm-list {
   display: flex;
   flex-direction: column;
-  max-height: 220px;
   overflow-y: auto;
 }
 
@@ -704,7 +703,7 @@
 .tm-right { text-align: right; }
 .tm-live-txt { color: var(--tm-live); font-weight: 700; }
 
-@media (max-width: 900px) {
+@media (orientation: portrait) {
   .tm-bottom {
     grid-template-columns: minmax(0, 1fr);
   }
