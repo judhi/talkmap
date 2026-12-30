@@ -55,6 +55,13 @@
       const isLandscape = w > h;
       const gap = (opts && Number.isFinite(opts.gap)) ? opts.gap : 15;
       const boxH = 24;
+      const photoGap = 10;
+
+      // Measure the hero card directly inside the Shadow DOM
+      const root = (canvas.getRootNode && canvas.getRootNode()) || document;
+      const heroEl = (root.querySelector && root.querySelector('.tm-talker-card')) ||
+                     (root.querySelector && root.querySelector('[data-tm="hero"]'));
+      const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
 
       const distText = (typeof a.distKm === 'number' && Number.isFinite(a.distKm))
         ? `${a.distKm.toLocaleString()} km`
@@ -71,41 +78,37 @@
       if (pillText) {
         ctx.font = '500 12px "Segoe UI", sans-serif';
         pillW = ctx.measureText(pillText).width + 16;
-
         pillX = Math.max(8, Math.min(w - pillW - 8, talkP.x + gap));
-        pillY = Math.max(8, Math.min(h - boxH - 8, talkP.y - boxH / 2));
-
-        ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
-        ctx.strokeStyle = palette.live || '#34d399';
-        ctx.beginPath();
-        ctx.roundRect(pillX, pillY, pillW, boxH, 6);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = palette.text || '#f1f5f9';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(pillText, pillX + pillW / 2, pillY + boxH / 2);
       }
 
       if (a.image) {
         const img = getOperatorPhoto(a.image);
         if (img && img.complete && img.naturalWidth > 0) {
-          const maxDim = w > 860 ? 180 : 120;
+          const maxDim = w > 860 ? 120 : 84;
           const scale = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight, 1);
           const dw = Math.round(img.naturalWidth * scale);
           const dh = Math.round(img.naturalHeight * scale);
 
           let px, py;
-          if (isLandscape && pillW > 0) {
-            // Landscape: centered directly above the callsign/distance pill
-            const photoGap = 10;
-            px = Math.max(8, Math.min(w - dw - 8, pillX + pillW / 2 - dw / 2));
-            py = Math.max(8, pillY - photoGap - dh);
+          if (isLandscape) {
+            // Landscape: top of photo matches top of hero card; centered over the pill
+            const targetTop = heroRect ? heroRect.top : 72;
+            py = Math.max(8, Math.min(h - dh - boxH - photoGap - 8, targetTop));
+            px = pillW > 0
+              ? Math.max(8, Math.min(w - dw - 8, pillX + pillW / 2 - dw / 2))
+              : Math.max(8, Math.min(w - dw - 8, talkP.x + gap));
+            // Keep the pill neatly tucked right below the photo
+            if (pillW > 0) {
+              pillY = py + dh + photoGap;
+            }
           } else {
-            // Vertical/Portrait (or no pill): left of the dot, vertically centered
+            // Portrait: top of photo is 20px below the hero card; left of the dot
+            const targetTop = heroRect ? (heroRect.bottom + 20) : (talkP.y - dh / 2);
+            py = Math.max(8, Math.min(h - dh - 8, targetTop));
             px = Math.max(8, Math.min(w - dw - 8, talkP.x - gap - dw));
-            py = Math.max(8, Math.min(h - dh - 8, talkP.y - dh / 2));
+            if (pillW > 0) {
+              pillY = Math.max(8, Math.min(h - boxH - 8, py + dh / 2 - boxH / 2));
+            }
           }
 
           ctx.save();
@@ -125,6 +128,20 @@
 
           hitRect = { x: px, y: py, w: dw, h: dh, call: a.cs || '' };
         }
+      }
+
+      if (pillText && pillW > 0) {
+        ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
+        ctx.strokeStyle = palette.live || '#34d399';
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, boxH, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = palette.text || '#f1f5f9';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pillText, pillX + pillW / 2, pillY + boxH / 2);
       }
     }
 
