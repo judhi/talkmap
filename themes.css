@@ -716,10 +716,8 @@
     display: none;
   }
   .tm-p-row {
-    grid-template-columns: minmax(82px, 1fr) minmax(60px, 1fr) 48px 48px;
-  }
-  .tm-master {
-    display: none;
+    grid-template-columns: minmax(82px, 1fr) minmax(52px, 1fr) minmax(48px, auto) 40px 40px;
+    gap: 6px;
   }
 }
 

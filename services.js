@@ -791,7 +791,7 @@
     }
   }
 
-  const QRZ_PROXY_URL = 'https://talkmap.judhi.workers.dev';
+  const QRZ_PROXY_URL = '/api/qrz';
   const qrzCache = new Map();
   const qrzInFlight = new Set();
 

@@ -1,0 +1,16 @@
+{
+  "name": "talkmap",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TalkMap — BrandMeister DMR Monitor",
+  "scripts": {
+    "dev": "node server.js",
+    "build": "node --check server.js",
+    "start": "node server.js",
+    "lint": "node --check server.js && node --check services.js && node --check components.js && node --check marker-overlay.js && node --check core-v2.js && node --check callsign-alert.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}
