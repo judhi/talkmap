@@ -404,17 +404,26 @@
 }
 
 .tm-dmrid {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: rgba(15, 23, 42, 0.35);
-  border: 1px solid var(--tm-border);
-  font-size: clamp(0.6rem, 1.6vw, 0.68rem);
-  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  max-width: 190px; /* tweak as needed */
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.25;
   color: var(--tm-muted);
-  font-family: var(--tm-mono);
+  border: 1px solid var(--tm-border);
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--tm-pill-bg);
+}
+
+.tm-dmrid-sub {
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tm-callsign {
