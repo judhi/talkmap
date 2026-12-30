@@ -1,186 +1,17 @@
+<!-- TalkMap v2 Layout: Flat World Map (consolidated with layout-base.css + marker-overlay.js) -->
+<link rel="stylesheet" href="./layout-base.css?v=v6" />
+
+<!-- Optional layout-specific override (uncomment to restore 55dvh bottom panel on mobile)
 <style>
-  :host, .tm-root {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    width: 100vw;
-    height: 100vh;
-    background: var(--tm-bg);
-    color: var(--tm-text);
-    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
-    overflow: hidden;
-    user-select: none;
-    box-sizing: border-box;
-  }
-  .tm-root *, .tm-root *::before, .tm-root *::after { box-sizing: border-box; }
-  .tm-root[data-state="tx"] 
-  .tm-talker-card { border: 2px solid var(--tm-tx-border); 
-                    box-shadow: 0 0 18px var(--tm-tx-glow); }
-
-  canvas.tm-map-canvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 1;
-    pointer-events: none;
-  }
-
-  .tm-overlay {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    width: 100%;
-    height: 100%;
-    padding: 12px 16px 14px;
-    gap: 8px;
-  }
-
-  .tm-topbar-wrap { position: relative; flex-shrink: 0; z-index: 20; }
-  .tm-topbar {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: var(--tm-topbar-bg);
-    border: 1px solid var(--tm-border);
-    border-radius: 12px;
-    padding: 8px 14px;
-    gap: 10px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    scroll-behavior: smooth;
-  }
-  .tm-topbar::-webkit-scrollbar { display: none; }
-
-  .tm-bar-arrow {
-    position: absolute; top: 1px; bottom: 1px; width: 34px; border: none;
-    color: var(--tm-accent); font-size: 1rem; font-weight: 700; cursor: pointer;
-    display: none; align-items: center; justify-content: center; z-index: 25; padding: 0;
-  }
-  .tm-bar-arrow.show { display: flex; }
-  .tm-bar-arrow.left { left: 1px; background: linear-gradient(90deg, var(--tm-topbar-bg) 60%, transparent); border-radius: 11px 0 0 11px; }
-  .tm-bar-arrow.right { right: 1px; background: linear-gradient(270deg, var(--tm-topbar-bg) 60%, transparent); border-radius: 0 11px 11px 0; }
-  .tm-bar-arrow:hover { color: var(--tm-text); }
-
-  .tm-top-left, .tm-top-right { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; flex-shrink: 0; }
-  .tm-brand { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 1.05rem; color: var(--tm-text); padding-right: 10px; border-right: 1px solid var(--tm-border); white-space: nowrap; }
-  .tm-brand-accent { color: var(--tm-accent); }
-  .tm-channels { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
-
-  .tm-btn {
-    padding: 5px 10px; border-radius: 6px; font-size: 0.72rem; font-weight: 600;
-    letter-spacing: 0.04em; border: 1px solid var(--tm-border); background: transparent;
-    color: var(--tm-muted); cursor: pointer; white-space: nowrap; transition: 0.15s ease;
-  }
-  .tm-btn:hover { color: var(--tm-text); border-color: var(--tm-accent); }
-  .tm-btn.active { background: var(--tm-accent-bg); color: var(--tm-accent); border-color: var(--tm-accent); }
-  .tm-btn.sec-active { background: var(--tm-live-bg); color: var(--tm-live); border-color: var(--tm-live); }
-
-  .tm-ch-select { background: var(--tm-popover-bg); color: var(--tm-text); border: 1px solid var(--tm-accent); border-radius: 6px; padding: 4px 6px; font-size: 0.72rem; font-weight: 600; outline: none; cursor: pointer; }
-  .tm-sec-wrap { position: relative; z-index: 40; flex-shrink: 0; }
-  .tm-sec-popover {
-    display: none; position: fixed; min-width: 220px; max-width: min(320px, calc(100vw - 20px));
-    background: var(--tm-popover-bg); border: 1px solid var(--tm-border); border-radius: 10px;
-    padding: 10px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45); z-index: 9999;
-  }
-  .tm-sec-popover.open { display: block; }
-  .tm-sec-pop-title { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--tm-muted); margin-bottom: 8px; }
-  .tm-sec-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-
-  .tm-select { background: var(--tm-surface); color: var(--tm-text); border: 1px solid var(--tm-border); border-radius: 6px; padding: 4px 8px; font-size: 0.72rem; outline: none; cursor: pointer; }
-  .tm-home-meta { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--tm-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .tm-grid-badge { color: #fbbf24; border-bottom: 1px dashed rgba(251, 191, 36, 0.7); padding: 1px 5px; border-radius: 4px; cursor: pointer; font-weight: 600; }
-  .tm-grid-badge:hover { background: rgba(251, 191, 36, 0.14); color: #fde68a; }
-  .tm-grid-input { width: 78px; background: rgba(2, 6, 23, 0.85); color: #fde68a; border: 1px solid #fbbf24; border-radius: 4px; padding: 1px 6px; font-size: 0.78rem; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; text-transform: uppercase; outline: none; }
-  .tm-conn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tm-muted); display: inline-block; }
-  .tm-conn-dot.live { background: var(--tm-live); box-shadow: 0 0 8px var(--tm-live); }
-  .tm-conn-dot.err { background: var(--tm-tx-border); }
-
-  .tm-main { display: flex; align-items: flex-start; justify-content: flex-start; flex: 1; min-height: 0; padding-top: 2px; overflow: hidden; pointer-events: none; }
-  .tm-talker-card {
-    pointer-events: auto; margin-top: 0; width: min(50%, 620px);
-    background: var(--tm-surface); border: 1px solid var(--tm-border); border-radius: 18px;
-    padding: clamp(16px, 2vw, 28px) clamp(18px, 2.2vw, 32px);
-    box-shadow: 0 12px 32px rgba(0,0,0,0.32); transition: border-color 0.18s ease, box-shadow 0.18s ease;
-  }
-  .tm-root[data-state="tx"] .tm-talker-card { border: 2px solid var(--tm-tx-border); box-shadow: 0 0 18px var(--tm-tx-glow); }
-  .tm-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-  .tm-card-left { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-  .tm-flag-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; min-height: 38px; }
-  .tm-flag { width: 58px; height: 38px; object-fit: cover; border-radius: 5px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
-  .tm-dmrid { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.78rem; color: var(--tm-muted); border: 1px solid var(--tm-border); padding: 3px 8px; border-radius: 5px; background: var(--tm-pill-bg); }
-  .tm-callsign { font-size: clamp(2.2rem, 4vw, 4.2rem); font-weight: 600; line-height: 1; color: var(--tm-callsign); letter-spacing: 0.01em; }
-  .tm-name { font-size: clamp(1.05rem, 1.5vw, 1.65rem); font-weight: 500; color: var(--tm-text); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tm-location { font-size: clamp(0.82rem, 1.1vw, 1.15rem); color: var(--tm-muted); margin-top: 4px; }
-  .tm-card-right { display: flex; flex-direction: column; align-items: flex-end; text-align: right; flex-shrink: 0; }
-  .tm-tg-pill { background: var(--tm-accent-bg); border: 1px solid var(--tm-accent); color: var(--tm-accent); padding: 4px 12px; border-radius: 6px; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
-  .tm-talker-time { margin-top: 12px; font-size: clamp(1.1rem, 1.5vw, 1.7rem); font-weight: 500; font-variant-numeric: tabular-nums; }
-  .tm-talker-date { font-size: 0.8rem; color: var(--tm-muted); }
-  .tm-wx-pill { margin-top: 8px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--tm-border); background: var(--tm-pill-bg); font-size: 0.78rem; color: var(--tm-text); white-space: nowrap; }
-  .tm-dist-bar { margin-top: 8px; font-size: 0.86rem; font-weight: 600; color: var(--tm-live); white-space: nowrap; }
-
-  .tm-bottom { display: grid; grid-template-columns: 7fr 3fr; gap: 12px; flex: 0 0 40vh; height: 40vh; min-height: 0; }
-  .tm-bottom.no-secondary { grid-template-columns: 1fr; }
-  .tm-bottom.no-secondary .tm-sec-panel { display: none; }
-  .tm-panel { background: var(--tm-surface); border: 1px solid var(--tm-border); border-radius: 14px; padding: 8px 12px; display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
-  .tm-panel-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; color: var(--tm-muted); padding-bottom: 6px; border-bottom: 1px solid var(--tm-row-border); margin-bottom: 4px; flex-shrink: 0; }
-  .tm-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; display: flex; flex-direction: column; }
-  .tm-list::-webkit-scrollbar { display: none; }
-  .tm-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; font-size: 0.85rem; color: var(--tm-muted); }
-  .tm-p-row { display: grid; grid-template-columns: 135px minmax(90px, 1fr) minmax(110px, 1fr) 64px 56px; align-items: center; gap: 10px; padding: 5px 8px; border-bottom: 1px solid var(--tm-row-border); font-size: 0.92rem; }
-  .tm-s-row { display: grid; grid-template-columns: 1fr 54px 48px; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: 1px solid var(--tm-row-border); font-size: 0.88rem; cursor: pointer; }
-  .tm-s-row:hover { background: var(--tm-accent-bg); }
-  .tm-p-row:last-child, .tm-s-row:last-child { border-bottom: none; }
-  .tm-p-row.is-live, .tm-s-row.is-live { background: var(--tm-live-bg); border-left: 3px solid var(--tm-live); border-radius: 4px; padding-left: 5px; }
-  .tm-call-cell { display: flex; align-items: center; gap: 8px; color: var(--tm-callsign); font-weight: 600; white-space: nowrap; }
-  .tm-row-flag { width: 22px; height: 14px; object-fit: cover; border-radius: 2px; flex-shrink: 0; }
-  .tm-truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tm-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
-  .tm-right { text-align: right; }
-  .tm-live-txt { color: var(--tm-live); font-weight: 600; }
-
   @media (max-width: 860px), (orientation: portrait) {
-    :host, .tm-root { height: 100dvh; overflow: hidden; }
-    .tm-overlay { height: 100dvh; overflow: hidden; padding: 8px 10px; gap: 8px; }
-    .tm-topbar { flex-wrap: nowrap; align-items: center; padding: 6px 8px; gap: 6px; }
-    .tm-top-left, .tm-top-right { flex-wrap: nowrap; flex-shrink: 0; width: auto; gap: 4px; }
-    .tm-brand { padding-right: 6px; font-size: 0.9rem; }
-    .tm-channels { flex-wrap: nowrap; gap: 4px; }
-    .tm-btn { padding: 4px 7px; font-size: 0.66rem; }
-    .tm-select { padding: 3px 5px; font-size: 0.66rem; }
-    .tm-home-meta { margin-left: 0; font-size: 0.7rem; gap: 4px; }
-    .tm-main { flex: 1 1 auto; min-height: 0; align-items: flex-start; overflow: hidden; }
-    .tm-talker-card { width: 100%; padding: 12px 14px; border-radius: 14px; }
-    .tm-callsign { font-size: clamp(1.8rem, 7vw, 2.6rem); }
     .tm-bottom {
       flex: 0 0 55dvh;
       height: 55dvh;
       max-height: 55dvh;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
     }
-    .tm-bottom > .tm-panel {
-      min-height: 0;
-      overflow: hidden;
-    }
-    .tm-bottom.no-secondary > .tm-panel {
-      flex: 1 1 100%;
-      height: 100%;
-    }
-    .tm-bottom:not(.no-secondary) > .tm-panel {
-      flex: 1 1 0;
-      height: calc(50% - 4px);
-    }
-    .tm-p-row { grid-template-columns: 98px 1fr 52px 48px; gap: 6px; font-size: 0.82rem; }
-    .tm-p-row .tm-master { display: none; }
   }
 </style>
+-->
 
 <div class="tm-root" id="tmRoot" data-state="idle">
   <canvas class="tm-map-canvas" id="tmCanvas"></canvas>
@@ -198,14 +29,17 @@
 
 <script>
 (function () {
-  const shadow = window.__talkmapRoot;
+  const shadow = window.__talkmapRoot || document;
   const api = window.__talkmap;
   const comps = window.__tmComponentsV2;
   if (!shadow || !api || !comps) return;
 
   const unmountUi = comps.mount(shadow, api);
   const canvas = shadow.getElementById('tmCanvas');
+  if (!canvas) return;
   const ctx = canvas.getContext('2d');
+
+  const overlay = window.__tmOverlayV2 ? window.__tmOverlayV2.attach(canvas) : null;
 
   let state = api.getState();
   let worldRings = [];
@@ -215,8 +49,14 @@
   let zoom = 1.0;
   let rafId = null;
 
-  api.loadWorldRings().then(rings => { worldRings = rings; });
-  const unsub = api.onUpdate((s) => { state = s; palette = api.getPalette(); });
+  api.loadWorldRings().then(rings => {
+    if (Array.isArray(rings)) worldRings = rings;
+  }).catch(() => {});
+
+  const unsub = api.onUpdate((s) => {
+    state = s;
+    palette = api.getPalette();
+  });
 
   function resize() {
     const dpr = window.devicePixelRatio || 1;
@@ -227,23 +67,37 @@
   window.addEventListener('resize', resize);
   resize();
 
-  function shortestLonDelta(a, b) { return ((b - a + 540) % 360) - 180; }
+  function shortestLonDelta(a, b) {
+    return ((b - a + 540) % 360) - 180;
+  }
+
   function project(lon, lat, w, h, z = 1) {
     const mob = w <= 860;
     const fx = mob ? w * 0.5 : w * 0.62;
     const fy = mob ? h * 0.38 : h * 0.36;
     const sx = ((w * (mob ? 1.55 : 1.05)) / 360) * z;
-    return { x: fx + shortestLonDelta(centerLon, lon) * sx, y: fy - (lat - centerLat) * (sx * 1.15), sx };
+    return {
+      x: fx + shortestLonDelta(centerLon, lon) * sx,
+      y: fy - (lat - centerLat) * (sx * 1.15),
+      sx
+    };
   }
+
   function gcPoint(a, b, t) {
     const rad = Math.PI / 180, deg = 180 / Math.PI;
-    const lat1 = a.lat * rad, lon1 = a.lon * rad, lat2 = b.lat * rad, lon2 = b.lon * rad;
-    const x1 = Math.cos(lat1)*Math.cos(lon1), y1 = Math.cos(lat1)*Math.sin(lon1), z1 = Math.sin(lat1);
-    const x2 = Math.cos(lat2)*Math.cos(lon2), y2 = Math.cos(lat2)*Math.sin(lon2), z2 = Math.sin(lat2);
-    const omega = Math.acos(Math.max(-1, Math.min(1, x1*x2 + y1*y2 + z1*z2)));
+    const lat1 = a.lat * rad, lon1 = a.lon * rad;
+    const lat2 = b.lat * rad, lon2 = b.lon * rad;
+    const x1 = Math.cos(lat1) * Math.cos(lon1), y1 = Math.cos(lat1) * Math.sin(lon1), z1 = Math.sin(lat1);
+    const x2 = Math.cos(lat2) * Math.cos(lon2), y2 = Math.cos(lat2) * Math.sin(lon2), z2 = Math.sin(lat2);
+    const omega = Math.acos(Math.max(-1, Math.min(1, x1 * x2 + y1 * y2 + z1 * z2)));
     if (omega < 1e-4) return a;
-    const sO = Math.sin(omega), k1 = Math.sin((1-t)*omega)/sO, k2 = Math.sin(t*omega)/sO;
-    return { lat: Math.atan2(k1*z1+k2*z2, Math.hypot(k1*x1+k2*x2, k1*y1+k2*y2))*deg, lon: Math.atan2(k1*y1+k2*y2, k1*x1+k2*x2)*deg };
+    const sO = Math.sin(omega);
+    const k1 = Math.sin((1 - t) * omega) / sO;
+    const k2 = Math.sin(t * omega) / sO;
+    return {
+      lat: Math.atan2(k1 * z1 + k2 * z2, Math.hypot(k1 * x1 + k2 * x2, k1 * y1 + k2 * y2)) * deg,
+      lon: Math.atan2(k1 * y1 + k2 * y2, k1 * x1 + k2 * x2) * deg
+    };
   }
 
   function draw(now) {
@@ -256,98 +110,4 @@
 
     const bg = ctx.createRadialGradient(w * 0.55, h * 0.38, 80, w * 0.55, h * 0.38, Math.max(w, h) * 0.9);
     bg.addColorStop(0, palette.bgGrad);
-    bg.addColorStop(1, palette.bg);
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.strokeStyle = palette.grid;
-    ctx.lineWidth = 0.7;
-    for (let lat = -60; lat <= 60; lat += 30) {
-      const y = project(centerLon, lat, w, h, zoom).y;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    }
-    for (let lon = -180; lon < 180; lon += 30) {
-      const x = project(lon, 0, w, h, zoom).x;
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-    }
-
-    const worldW = project(0, 0, w, h, zoom).sx * 360;
-    ctx.fillStyle = palette.land;
-    ctx.strokeStyle = palette.stroke;
-    ctx.lineWidth = 0.85;
-    for (const shift of [-worldW, 0, worldW]) {
-      for (const ring of worldRings) {
-        ctx.beginPath();
-        let prevX = null, prevLon = null;
-        for (let i = 0; i < ring.length; i++) {
-          const [lon, lat] = ring[i];
-          const p = project(lon, lat, w, h, zoom);
-          const x = p.x + shift;
-          if (i === 0 || (prevLon !== null && Math.abs(lon - prevLon) > 180) || (prevX !== null && Math.abs(x - prevX) > worldW * 0.45)) ctx.moveTo(x, p.y);
-          else ctx.lineTo(x, p.y);
-          prevX = x; prevLon = lon;
-        }
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
-    }
-
-    const homeP = project(state.homeCoord.lon, state.homeCoord.lat, w, h, zoom);
-    const talkP = project(target.lon, target.lat, w, h, zoom);
-
-    if (state.isTx && state.active) {
-      const { km } = api.haversine(state.homeCoord, target);
-      if (km > 15) {
-        ctx.save();
-        ctx.setLineDash([6, 6]);
-        ctx.lineDashOffset = -(now * 0.025);
-        ctx.strokeStyle = palette.arc;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        let prevX = null;
-        for (let i = 0; i <= 60; i++) {
-          const pt = gcPoint(target, state.homeCoord, i / 60);
-          const p = project(pt.lon, pt.lat, w, h, zoom);
-          if (i === 0 || (prevX !== null && Math.abs(p.x - prevX) > worldW * 0.45)) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
-          prevX = p.x;
-        }
-        ctx.stroke();
-        ctx.restore();
-        ctx.fillStyle = palette.accent;
-        ctx.beginPath(); ctx.arc(homeP.x, homeP.y, 4, 0, Math.PI * 2); ctx.fill();
-      }
-      const base = (now % 2400) / 2400;
-      for (let i = 0; i < 3; i++) {
-        const t = (base + i / 3) % 1;
-        ctx.strokeStyle = `rgba(${palette.pulse}, ${((1 - t) * 0.65).toFixed(3)})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(talkP.x, talkP.y, 10 + t * 68, 0, Math.PI * 2); ctx.stroke();
-      }
-    }
-
-    ctx.fillStyle = palette.live;
-    ctx.beginPath(); ctx.arc(talkP.x, talkP.y, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(talkP.x, talkP.y, 2, 0, Math.PI * 2); ctx.fill();
-
-    if (state.active && state.active.label) {
-      ctx.font = '500 12px "Segoe UI", sans-serif';
-      const lw = ctx.measureText(state.active.label).width + 16;
-      ctx.fillStyle = palette.pillBg;
-      ctx.strokeStyle = palette.live;
-      ctx.beginPath(); ctx.roundRect(talkP.x + 16, talkP.y - 12, lw, 24, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = palette.text; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(state.active.label, talkP.x + 24, talkP.y);
-    }
-
-    rafId = requestAnimationFrame(draw);
-  }
-  rafId = requestAnimationFrame(draw);
-
-  window.__talkmapCleanup = function () {
-    unsub();
-    if (rafId) cancelAnimationFrame(rafId);
-    window.removeEventListener('resize', resize);
-    if (typeof unmountUi === 'function') unmountUi();
-  };
-})();
-</script>
+    bg.addColorStop(
