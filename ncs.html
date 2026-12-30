@@ -1,4 +1,15 @@
 <!doctype html>
+<!--
+  ==============================================================================
+  TalkMap NCS Mode (ncs.html)
+  Version:   v2.2
+  Date:      2026-12-30
+  Author:    Judhi Prasetyo (A65IV)
+  Co-Author: Gemini
+  Notes:     - Added Start/End Net session timer reset & live stream gating
+             - Fixed box-sizing CSS selector
+  ==============================================================================
+-->
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -466,7 +477,6 @@
     .top-note { color: var(--ncs-muted); font-size: 12px; flex: 1; }
     .top-btns { display: flex; gap: 6px; flex-shrink: 0; }
 
-    /* VU Meter LED Signal Report */
     /* Compact Inline VU Meter LED Signal Report */
     .rst-row {
       display: flex;
@@ -613,7 +623,7 @@
           <div class="ncs-utc"><span class="ncs-dot warn" id="connDot"></span><span id="utcClock">--:--:-- UTC</span></div>
           <div class="ncs-elapsed">Session: <span id="sessionTimer">00:00:00</span></div>
         </div>
-        <button class="btn-red btn-sm" id="btnToggleSession">Start Net</button>
+        <button class="btn-green btn-sm" id="btnToggleSession">Start Net</button>
       </div>
     </header>
 
@@ -677,7 +687,7 @@
 
     <footer class="ncs-footer">
       <span>[★] Toggle Priority &nbsp;•&nbsp; Top row: Log / No copy &nbsp;•&nbsp; Click callsign to open QRZ.com</span>
-      <span>TalkMap NCS Mode v2.1 (2026-12-30) • Auto-saved locally</span>
+      <span>TalkMap NCS Mode v2.2 (2026-12-30) • Auto-saved locally</span>
     </footer>
   </div>
 
@@ -950,22 +960,27 @@
         }
       }, 1000);
 
-      // Session start/end toggle
+      // Session start/end toggle (gates auto-queuing & resets timer cleanly)
       const btnToggleSession = document.getElementById('btnToggleSession');
       function syncSessionBtn() {
         btnToggleSession.textContent = ncs.running ? 'End Net' : 'Start Net';
         btnToggleSession.className = ncs.running ? 'btn-red btn-sm' : 'btn-green btn-sm';
+        if (!ncs.running && !ncs.startedAt) {
+          document.getElementById('sessionTimer').textContent = '00:00:00';
+        }
       }
       syncSessionBtn();
+      // Session start/end toggle (keeps elapsed time when paused; resets on Clear Queue)
       btnToggleSession.addEventListener('click', () => {
         if (!ncs.running) {
           ncs.running = true;
-          ncs.startedAt = ncs.startedAt || Date.now();
+          if (!ncs.startedAt) ncs.startedAt = Date.now();
         } else {
           ncs.running = false;
         }
         saveNcs();
         syncSessionBtn();
+        render();
       });
 
       // Automatic callsign name lookup (strips /P, /M, /MM etc.)
@@ -1045,7 +1060,7 @@
         return out;
       }
 
-      // Live BrandMeister feed + live talker highlight
+      // Live BrandMeister feed + live talker highlight (new auto-check-ins gated by ncs.running)
       let liveCall = '';
       let lastLiveKey = '';
       store.subscribe((s) => {
@@ -1078,7 +1093,7 @@
 
         const confHit = ncs.confirmed.find(x => x.call === call);
         if (confHit) {
-          if (latest.isLive) {
+          if (latest.isLive && ncs.running) {
             confHit.rekeyCount = (confHit.rekeyCount || 0) + 1;
             if (durSec > 0) confHit.lastDur = durSec;
             saveNcs();
@@ -1089,23 +1104,25 @@
 
         const qHit = ncs.queue.find(x => x.call === call);
         if (qHit) {
-          const isTop = ncs.queue.length > 0 && ncs.queue[0].call === call;
-          if (latest.isLive) {
-            qHit.txCount = (qHit.txCount || 1) + 1;
-            qHit.lastHeard = now;
-            if (!isTop) {
-              qHit.queueAt = now;
-              qHit.noCopy = false;
+          if (ncs.running) {
+            const isTop = ncs.queue.length > 0 && ncs.queue[0].call === call;
+            if (latest.isLive) {
+              qHit.txCount = (qHit.txCount || 1) + 1;
+              qHit.lastHeard = now;
+              if (!isTop) {
+                qHit.queueAt = now;
+                qHit.noCopy = false;
+              }
             }
+            if (durSec > 0) qHit.lastDur = durSec;
+            if (!qHit.name && latest.name) qHit.name = latest.name;
+            saveNcs();
           }
-          if (durSec > 0) qHit.lastDur = durSec;
-          if (!qHit.name && latest.name) qHit.name = latest.name;
-          saveNcs();
           render();
           return;
         }
 
-        if (latest.isLive) {
+        if (latest.isLive && ncs.running) {
           const geo = svc.lookupGeo(call);
           ncs.queue.push({
             call,
@@ -1227,7 +1244,7 @@
 
         const qList = document.getElementById('queueList');
         if (!ncs.queue.length) {
-          qList.innerHTML = `<div class="ncs-empty">Waiting for check-ins on TG ${store.getSnapshot().primaryTg || '--'}...</div>`;
+          qList.innerHTML = `<div class="ncs-empty">Waiting for check-ins on TG ${store.getSnapshot().primaryTg || '--'}${ncs.running ? '' : ' (Net stopped — click Start Net to auto-log)'}...</div>`;
         } else {
           qList.innerHTML = ncs.queue.map((item, idx) => {
             const isTop = idx === 0;
@@ -1333,7 +1350,10 @@
       doClearQueueBtn.onclick = () => {
         if (!chkClearQueue.checked) return;
         ncs.queue = [];
+        ncs.startedAt = ncs.running ? Date.now() : null;
+        document.getElementById('sessionTimer').textContent = '00:00:00';
         saveNcs();
+        syncSessionBtn();
         render();
         closeClearQueue();
       };
