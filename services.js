@@ -704,9 +704,26 @@
   async function resolveCallsignGeo(callsign, cb) {
     const cs = String(callsign || '').trim().toUpperCase().split(/[/-]/)[0];
     if (!cs) return;
-    if (geoCache[cs]) { cb(geoCache[cs]); return; }
+
+    const applyEntry = (entry) => {
+      if (typeof cb === 'function') cb(entry);
+      if (entry && Number.isFinite(entry.lat) && Number.isFinite(entry.lon)) {
+        // Re-fetch weather using the exact city coordinates (instead of keeping the DXCC fallback)
+        if (typeof resolveWeather === 'function') {
+          resolveWeather(entry.lat, entry.lon, (wx) => {
+            if (typeof cb === 'function') cb({ ...entry, weather: wx });
+          });
+        }
+      }
+    };
+
+    if (geoCache[cs]) {
+      applyEntry(geoCache[cs]);
+      return;
+    }
     if (geoInFlight.has(cs)) return;
     geoInFlight.add(cs);
+
     try {
       const res = await fetch(`https://api.hamdb.org/v1/${encodeURIComponent(cs)}/json/talkmap`);
       if (res.ok) {
@@ -718,7 +735,7 @@
           const city = [u.addr2, u.state, u.country].filter(Boolean).join(', ');
           const entry = { lat, lon, grid: u.grid || '', city };
           cacheSetGeo(cs, entry);
-          cb(entry);
+          applyEntry(entry);
         }
       }
     } catch {} finally {
