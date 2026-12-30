@@ -110,4 +110,101 @@
 
     const bg = ctx.createRadialGradient(w * 0.55, h * 0.38, 80, w * 0.55, h * 0.38, Math.max(w, h) * 0.9);
     bg.addColorStop(0, palette.bgGrad);
-    bg.addColorStop(
+    bg.addColorStop(1, palette.bg);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = palette.grid;
+    ctx.lineWidth = 0.7;
+    for (let lat = -60; lat <= 60; lat += 30) {
+      const y = project(centerLon, lat, w, h, zoom).y;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    for (let lon = -180; lon < 180; lon += 30) {
+      const x = project(lon, 0, w, h, zoom).x;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+
+    const worldW = project(0, 0, w, h, zoom).sx * 360;
+    ctx.fillStyle = palette.land;
+    ctx.strokeStyle = palette.stroke;
+    ctx.lineWidth = 0.85;
+    for (const shift of [-worldW, 0, worldW]) {
+      for (const ring of worldRings) {
+        ctx.beginPath();
+        let prevX = null, prevLon = null;
+        for (let i = 0; i < ring.length; i++) {
+          const [lon, lat] = ring[i];
+          const p = project(lon, lat, w, h, zoom);
+          const x = p.x + shift;
+          if (i === 0 || (prevLon !== null && Math.abs(lon - prevLon) > 180) || (prevX !== null && Math.abs(x - prevX) > worldW * 0.45)) {
+            ctx.moveTo(x, p.y);
+          } else {
+            ctx.lineTo(x, p.y);
+          }
+          prevX = x; prevLon = lon;
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    }
+
+    const homeP = project(state.homeCoord.lon, state.homeCoord.lat, w, h, zoom);
+    const talkP = project(target.lon, target.lat, w, h, zoom);
+
+    if (state.isTx && state.active) {
+      const { km } = api.haversine(state.homeCoord, target);
+      if (km > 15) {
+        ctx.save();
+        ctx.setLineDash([6, 6]);
+        ctx.lineDashOffset = -(now * 0.025);
+        ctx.strokeStyle = palette.arc;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        let prevX = null;
+        for (let i = 0; i <= 60; i++) {
+          const pt = gcPoint(target, state.homeCoord, i / 60);
+          const p = project(pt.lon, pt.lat, w, h, zoom);
+          if (i === 0 || (prevX !== null && Math.abs(p.x - prevX) > worldW * 0.45)) {
+            ctx.moveTo(p.x, p.y);
+          } else {
+            ctx.lineTo(p.x, p.y);
+          }
+          prevX = p.x;
+        }
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = palette.accent;
+        ctx.beginPath(); ctx.arc(homeP.x, homeP.y, 4, 0, Math.PI * 2); ctx.fill();
+      }
+      const base = (now % 2400) / 2400;
+      for (let i = 0; i < 3; i++) {
+        const t = (base + i / 3) % 1;
+        ctx.strokeStyle = `rgba(${palette.pulse}, ${((1 - t) * 0.65).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(talkP.x, talkP.y, 10 + t * 68, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+
+    ctx.fillStyle = palette.live;
+    ctx.beginPath(); ctx.arc(talkP.x, talkP.y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(talkP.x, talkP.y, 2, 0, Math.PI * 2); ctx.fill();
+
+    // Shared pill (15px right of dot) + clickable QRZ photo (15px left of dot)
+    if (overlay) {
+      overlay.draw(ctx, { x: talkP.x, y: talkP.y, vis: true }, state, palette, w, h, { gap: 15 });
+    }
+
+    rafId = requestAnimationFrame(draw);
+  }
+  rafId = requestAnimationFrame(draw);
+
+  window.__talkmapCleanup = function () {
+    unsub();
+    if (rafId) cancelAnimationFrame(rafId);
+    window.removeEventListener('resize', resize);
+    if (overlay) overlay.detach();
+    if (typeof unmountUi === 'function') unmountUi();
+  };
+})();
+</script>
