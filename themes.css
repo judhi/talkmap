@@ -349,7 +349,7 @@
   color: var(--tm-accent);
 }
 
-/* Hero talker card — consistent layout in portrait & landscape, fluid fonts */
+/* Hero talker card — compact, matches reference layout with inline dist/bearing */
 [data-tm="hero"] {
   width: 100%;
   max-width: 1120px;
@@ -357,8 +357,8 @@
 
 .tm-talker-card {
   width: 100%;
-  max-width: 460px;
-  padding: clamp(9px, 1.8vw, 12px) clamp(11px, 2.2vw, 14px);
+  max-width: 440px;
+  padding: 10px 12px;
   border-radius: 12px;
   background: var(--tm-surface);
   border: 1px solid var(--tm-border);
@@ -391,28 +391,36 @@
 .tm-flag-row {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-height: 18px;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-bottom: 2px;
 }
 
 .tm-flag {
-  width: clamp(24px, 5vw, 30px);
+  width: clamp(26px, 5vw, 34px);
   height: auto;
   border-radius: 3px;
   flex: 0 0 auto;
 }
 
 .tm-dmrid {
-  font-size: clamp(0.62rem, 1.8vw, 0.7rem);
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.35);
+  border: 1px solid var(--tm-border);
+  font-size: clamp(0.6rem, 1.6vw, 0.68rem);
+  font-weight: 600;
   color: var(--tm-muted);
   font-family: var(--tm-mono);
+  white-space: nowrap;
 }
 
 .tm-callsign {
-  font-size: clamp(1.3rem, 5.2vw, 1.7rem);
+  font-size: clamp(1.5rem, 6vw, 2.05rem);
   font-weight: 800;
-  line-height: 1.08;
+  line-height: 1.02;
   letter-spacing: 0.02em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -423,7 +431,7 @@
   .tm-callsign {
     width: fit-content;
     max-width: 100%;
-    padding-bottom: 0.05em;
+    padding-bottom: 0.03em;
     background-image: var(--tm-call-grad);
     -webkit-background-clip: text;
     background-clip: text;
@@ -433,8 +441,9 @@
 }
 
 .tm-name {
-  font-size: clamp(0.82rem, 2.6vw, 0.94rem);
-  font-weight: 600;
+  font-size: clamp(0.84rem, 2.6vw, 0.96rem);
+  font-weight: 700;
+  line-height: 1.15;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -444,56 +453,59 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 1px;
+  gap: 2px;
   flex: 0 0 auto;
   text-align: right;
   white-space: nowrap;
 }
 
-/* Unshaded weather right above clock */
-.tm-wx-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: clamp(0.86rem, 3vw, 1.04rem);
-  font-weight: 700;
-  color: var(--tm-text);
-  line-height: 1.15;
-}
-
 .tm-tg-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   font-size: clamp(0.6rem, 1.6vw, 0.68rem);
   font-weight: 600;
   background: var(--tm-accent-bg);
   color: var(--tm-accent);
   border: 1px solid var(--tm-border);
+  margin-bottom: 4px;
+}
+
+/* Unshaded weather right above clock */
+.tm-wx-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: clamp(1rem, 3.4vw, 1.25rem);
+  font-weight: 800;
+  color: var(--tm-text);
+  line-height: 1.05;
 }
 
 .tm-talker-time {
-  font-size: clamp(0.95rem, 3.2vw, 1.12rem);
+  font-size: clamp(0.92rem, 3vw, 1.08rem);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.08;
+}
+
+.tm-talker-date {
+  font-size: clamp(0.62rem, 1.7vw, 0.7rem);
+  color: var(--tm-muted);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 
-.tm-talker-date {
-  font-size: clamp(0.64rem, 1.8vw, 0.72rem);
-  color: var(--tm-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Single bottom line: location • distance • bearing */
+/* Full-width single bottom line: Address • Distance • Bearing */
 .tm-card-bottom {
-  margin-top: 4px;
+  margin-top: 3px;
   font-size: clamp(0.68rem, 2vw, 0.76rem);
   color: var(--tm-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.2;
 }
 
 .tm-dist-inline {
