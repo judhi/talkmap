@@ -213,6 +213,30 @@
   --tm-call-grad: linear-gradient(90deg, #1d4ed8, #7c3aed, #c2410c);
 }
 
+:host([data-theme="grayscale"]) {
+  color-scheme: dark;
+  --tm-tx-border: #ffffff;
+  --tm-tx-glow: rgba(255, 255, 255, 0.45);
+  --tm-bg: #0c0c0c;
+  --tm-bg-grad: #222222;
+  --tm-surface: rgba(28, 28, 28, 0.62);
+  --tm-popover-bg: #1a1a1a;
+  --tm-pill-bg: rgba(18, 18, 18, 0.9);
+  --tm-border: rgba(200, 200, 200, 0.22);
+  --tm-text: #f2f2f2;
+  --tm-muted: #9e9e9e;
+  --tm-accent: #d4d4d4;
+  --tm-accent-bg: rgba(212, 212, 212, 0.14);
+  --tm-live: #ffffff;
+  --tm-live-bg: rgba(255, 255, 255, 0.12);
+  --tm-map-land: rgba(82, 82, 82, 0.68);
+  --tm-map-stroke: rgba(220, 220, 220, 0.28);
+  --tm-map-grid: rgba(255, 255, 255, 0.07);
+  --tm-map-arc: rgba(240, 240, 240, 0.9);
+  --tm-map-pulse: 230, 230, 230;
+  --tm-call-grad: linear-gradient(90deg, #ffffff, #d4d4d4, #8c8c8c);
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
 }
