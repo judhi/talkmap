@@ -175,9 +175,7 @@
 
     const isWide = w > 860;
     const cx = (isWide ? w * 0.62 : w * 0.5) + 50;
-    const bottomEl = shadow.getElementById('tmBottom');
-    const listTop = bottomEl ? bottomEl.getBoundingClientRect().top : (isWide ? h * 0.60 : h * 0.55);
-    const cy = listTop - 30;
+    const cy = (isWide ? h * 0.43 : h * 0.48) - 50;
     const baseR = Math.max(40, Math.min(w, h) * 0.31);
     const r = baseR * curZoom;
 
