@@ -130,26 +130,6 @@
     const style = document.createElement('style');
     style.id = 'tm-alert-styles';
     style.textContent = `
-      .tm-alert-fab {
-        position: fixed;
-        right: 16px;
-        bottom: 16px;
-        z-index: 1900;
-        background: #111923;
-        color: #e6edf3;
-        border: 1px solid #243242;
-        border-radius: 6px;
-        padding: 7px 12px;
-        font-size: 12px;
-        font-weight: 700;
-        cursor: pointer;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      }
-      .tm-alert-fab.on {
-        border-color: #10b981;
-        color: #6ee7b7;
-        background: #0f2f2b;
-      }
       .tm-alert-backdrop {
         position: fixed;
         inset: 0;
@@ -270,7 +250,7 @@
     document.head.appendChild(style);
   }
 
-  let ui = {};
+  let ui = null;
   let attachedStore = null;
   let attachedSvc = null;
 
@@ -279,7 +259,9 @@
   }
 
   function buildUI() {
+    if (ui) return;
     injectStyles();
+
     const cfgBackdrop = document.createElement('div');
     cfgBackdrop.className = 'tm-alert-backdrop';
     cfgBackdrop.id = 'tmAlertCfgModal';
@@ -336,7 +318,6 @@
     document.body.appendChild(popBackdrop);
 
     ui = {
-      fab,
       cfgBackdrop,
       popBackdrop,
       popList: popBackdrop.querySelector('#tmAlertPopList'),
@@ -358,7 +339,6 @@
       cfg.mode = ui.modeSel.value;
       cfg.enabled = ui.enableChk.checked;
       saveCfg();
-      syncFab();
       closeConfigModal();
     };
 
@@ -378,7 +358,6 @@
         cfg.watchlist = cfg.watchlist.filter(c => c !== dismissCall);
         saveCfg();
         activeAlerts.delete(dismissCall);
-        syncFab();
         renderPop();
         return;
       }
@@ -389,18 +368,10 @@
         renderPop();
       }
     });
-
-    syncFab();
-  }
-
-  function syncFab() {
-    if (!ui.fab) return;
-    const count = cfg.watchlist.length;
-    ui.fab.textContent = cfg.enabled ? `🔔 Alerts ON (${count})` : `🔕 Alerts (${count})`;
-    ui.fab.classList.toggle('on', cfg.enabled && count > 0);
   }
 
   function openConfigModal() {
+    if (!ui) buildUI();
     unlockAudio();
     ui.watchIn.value = cfg.watchlist.join(', ');
     ui.modeSel.value = cfg.mode;
@@ -409,11 +380,11 @@
   }
 
   function closeConfigModal() {
-    ui.cfgBackdrop.classList.remove('open');
+    if (ui) ui.cfgBackdrop.classList.remove('open');
   }
 
   function renderPop() {
-    if (!ui.popBackdrop) return;
+    if (!ui || !ui.popBackdrop) return;
     const items = Array.from(activeAlerts.values());
     if (!items.length) {
       ui.popBackdrop.classList.remove('open');
@@ -477,7 +448,7 @@
   function init({ store, svc }) {
     attachedStore = store || null;
     attachedSvc = svc || window.__tmServicesV2 || null;
-    if (!ui.fab) buildUI();
+    buildUI();
   }
 
   window.TalkMapAlert = {
@@ -488,9 +459,7 @@
   };
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-      if (!ui.fab) buildUI();
-    });
+    document.addEventListener('DOMContentLoaded', buildUI);
   } else {
     buildUI();
   }
