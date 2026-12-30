@@ -106,8 +106,14 @@
     const name = src.name || '—';
     const iso = src.iso || '';
     const flagUrl = iso ? `https://flagcdn.com/w160/${iso}.png` : '';
-    const dmrId = src.id || src.dmrId || '';
-    const master = src.master || src.linkName || '';
+    const dmrId =
+      (row.id && row.id !== '0' ? row.id : '') ||
+      (row.dmrId && row.dmrId !== '0' ? row.dmrId : '') ||
+      (isSameAsActive && activeFallback.id && activeFallback.id !== '0' ? activeFallback.id : '');
+    const master =
+      (row.master && row.master !== '--' ? row.master : '') ||
+      (isSameAsActive && (activeFallback.master || activeFallback.linkName)) ||
+      '';
     const tgNum = src.tgNum || '';
     const slot = src.slot ? ` • TS${src.slot}` : '';
     const location = src.location || src.address || '';
@@ -260,7 +266,7 @@
         <div class="flag-row">
           ${flagUrl ? `<img class="flag" src="${escHtml(flagUrl)}" alt="">` : ''}
           <div class="dmr-box">
-            <span>${escHtml(dmrId && dmrId !== '0' ? `DMR ID: ${dmrId}` : 'DMR ID: —')}</span>
+            <span>${escHtml(dmrId ? `DMR ID: ${dmrId}` : 'DMR ID: —')}</span>
             ${master ? `<span>M: ${escHtml(master)}</span>` : ''}
           </div>
         </div>
@@ -563,7 +569,7 @@
             <span class="tm-head-sep">|</span>
             <button class="tm-tg-badge secondary" data-ref="secondaryBadge" type="button" title="Click to toggle secondary TGs">Secondary</button>
           </div>
-          <span class="tm-head-cols">CALLSIGN / NAME / M: / DUR / HEARD</span>
+          <span class="tm-head-cols">CALLSIGN / NAME / TG / DUR / HEARD</span>
         </div>
         <div class="tm-tg-popover" data-ref="tgPopover">
           <div class="tm-tg-pop-meta">
@@ -977,7 +983,9 @@
         if (dateEl) dateEl.textContent = '—';
         if (wxEl) wxEl.style.display = 'none';
         if (distBar) distBar.style.display = 'none';
-        if (pList) pList.innerHTML = `<div class="tm-empty">Waiting for activity on TG ${s.primaryTg}…</div>`;
+        if (pList && !s.primaryHistory.length) {
+          pList.innerHTML = `<div class="tm-empty">Waiting for activity on TG ${s.primaryTg}…</div>`;
+        }
       } else {
         const a = s.active;
         const lt = formatLocalTime(a.timezone);
@@ -1027,29 +1035,30 @@
           distBar.style.display = 'inline';
           distText.textContent = `${a.distKm.toLocaleString()} km • ${a.bearing}°`;
         }
-        if (pList) {
-          pList.innerHTML = s.primaryHistory.map((row, idx) => {
-            const durTxt = row.isLive ? `${Math.max(0, Math.floor((Date.now() - row.ts) / 1000))}s` : row.dur;
-            return `<div class="tm-p-row${row.isLive ? ' is-live' : ''}">
-              <div class="tm-call-cell">
-                ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="">` : '<span class="tm-row-flag"></span>'}
-                <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${row.call} on QRZ.com" onclick="event.stopPropagation()">${row.call}</a>
-              </div>
-              <div class="tm-truncate tm-p-name" data-pidx="${idx}" style="cursor:pointer;" title="Open ${row.call} card">${row.name}</div>
-              <div class="tm-truncate tm-mono tm-master">M: ${row.master}</div>
-              <div class="tm-right tm-mono">${durTxt}</div>
-              <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}">${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
-            </div>`;
-          }).join('');
+      }
 
-          pList.querySelectorAll('.tm-p-name').forEach(el => {
-            el.addEventListener('click', (e) => {
-              e.stopPropagation();
-              const idx = Number(el.getAttribute('data-pidx'));
-              openTalkerPopup(s.primaryHistory[idx], s.active);
-            });
+      if (pList && s.primaryHistory.length > 0) {
+        pList.innerHTML = s.primaryHistory.map((row, idx) => {
+          const durTxt = row.isLive ? `${Math.max(0, Math.floor((Date.now() - row.ts) / 1000))}s` : row.dur;
+          return `<div class="tm-p-row${row.isLive ? ' is-live' : ''}">
+            <div class="tm-call-cell">
+              ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="">` : '<span class="tm-row-flag"></span>'}
+              <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${row.call} on QRZ.com" onclick="event.stopPropagation()">${row.call}</a>
+            </div>
+            <div class="tm-truncate tm-p-name" data-pidx="${idx}" style="cursor:pointer;" title="Open ${row.call} card">${row.name}</div>
+            <div class="tm-truncate tm-mono tm-master">TG ${row.tgNum}</div>
+            <div class="tm-right tm-mono">${durTxt}</div>
+            <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}">${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
+          </div>`;
+        }).join('');
+
+        pList.querySelectorAll('.tm-p-name').forEach(el => {
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const idx = Number(el.getAttribute('data-pidx'));
+            openTalkerPopup(s.primaryHistory[idx], s.active);
           });
-        }
+        });
       }
 
       if (sList && hasSecondary) {
