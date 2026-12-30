@@ -349,7 +349,7 @@
     const activeCoord = getActiveCoord(state);
     const target = activeCoord || home;
 
-    const targetZoom = (state.isTx && activeCoord) ? 2 : 1.0;
+    const targetZoom = (state.isTx && activeCoord) ? 3 : 1.0;
     curZoom += (targetZoom - curZoom) * 0.06;
     curLon = ((curLon + shortestLonDelta(curLon, target.lon) * 0.055 + 540) % 360) - 180;
     curLat += (target.lat - curLat) * 0.055;
