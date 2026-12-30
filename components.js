@@ -88,6 +88,200 @@
     );
   }
 
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function openTalkerPopup(row, activeFallback) {
+    if (!row) return;
+    const isSameAsActive = activeFallback &&
+      String(activeFallback.cs || '').toUpperCase() === String(row.call || '').toUpperCase();
+    const src = isSameAsActive ? { ...activeFallback, ...row } : row;
+
+    const call = String(src.call || src.cs || '').toUpperCase();
+    const name = src.name || '—';
+    const iso = src.iso || '';
+    const flagUrl = iso ? `https://flagcdn.com/w160/${iso}.png` : '';
+    const dmrId = src.id || src.dmrId || '';
+    const master = src.master || src.linkName || '';
+    const tgNum = src.tgNum || '';
+    const slot = src.slot ? ` • TS${src.slot}` : '';
+    const location = src.location || src.address || '';
+    const wx = src.weather || null;
+    const lt = formatLocalTime(src.timezone);
+
+    const w = 600;
+    const h = 400;
+    const left = Math.max(0, Math.round((screen.width - w) / 2));
+    const top = Math.max(0, Math.round((screen.height - h) / 2));
+
+    const win = window.open(
+      '',
+      `tm_card_${call || 'info'}`,
+      `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=no`
+    );
+    if (!win) return;
+
+    win.document.open();
+    win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>${escHtml(call)} — TalkMap</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 25%, #0a1628, #050a14 75%);
+      color: #f1f5f9;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      padding: 20px;
+      overflow: hidden;
+    }
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: rgba(13, 24, 44, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 16px;
+      padding: 22px 24px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+    .left { min-width: 0; flex: 1; }
+    .flag-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .flag {
+      width: 52px;
+      height: 34px;
+      object-fit: cover;
+      border-radius: 4px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.35);
+    }
+    .dmr-box {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem;
+      line-height: 1.25;
+      color: #94a3b8;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(9, 17, 32, 0.82);
+    }
+    .call {
+      font-size: 3rem;
+      font-weight: 800;
+      line-height: 1.02;
+      background: linear-gradient(90deg, #7dd3fc, #38bdf8, #34d399);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: #38bdf8;
+    }
+    .name {
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin-top: 8px;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .tg {
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #38bdf8;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+    .wx {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 1.85rem;
+      color: #f6c945;
+      line-height: 1.1;
+    }
+    .time {
+      margin-top: 6px;
+      font-size: 1.15rem;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+    .date {
+      font-size: 0.78rem;
+      color: #94a3b8;
+    }
+    .bottom {
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+      font-size: 0.92rem;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <div class="left">
+        <div class="flag-row">
+          ${flagUrl ? `<img class="flag" src="${escHtml(flagUrl)}" alt="">` : ''}
+          <div class="dmr-box">
+            <span>${escHtml(dmrId && dmrId !== '0' ? `DMR ID: ${dmrId}` : 'DMR ID: —')}</span>
+            ${master ? `<span>M: ${escHtml(master)}</span>` : ''}
+          </div>
+        </div>
+        <div class="call">${escHtml(call)}</div>
+        <div class="name">${escHtml(name)}</div>
+      </div>
+      <div class="right">
+        ${tgNum ? `<div class="tg">TG ${escHtml(tgNum)}${escHtml(slot)}</div>` : ''}
+        ${wx ? `<div class="wx"><span>${escHtml(wx.icon)}</span><span>${escHtml(wx.tempC)}°C</span></div>` : ''}
+        <div class="time">${escHtml(lt.time)}</div>
+        <div class="date">${escHtml(lt.date)}</div>
+      </div>
+    </div>
+    <div class="bottom">${escHtml(location || '—')}</div>
+  </div>
+</body>
+</html>`);
+    win.document.close();
+    win.focus();
+  }
+
   function mount(root, api) {
     const q = (slot) => root.querySelector(`[data-tm="${slot}"]`);
     const slotTopbar = q('topbar');
@@ -834,19 +1028,27 @@
           distText.textContent = `${a.distKm.toLocaleString()} km • ${a.bearing}°`;
         }
         if (pList) {
-          pList.innerHTML = s.primaryHistory.map(row => {
+          pList.innerHTML = s.primaryHistory.map((row, idx) => {
             const durTxt = row.isLive ? `${Math.max(0, Math.floor((Date.now() - row.ts) / 1000))}s` : row.dur;
             return `<div class="tm-p-row${row.isLive ? ' is-live' : ''}">
               <div class="tm-call-cell">
                 ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="">` : '<span class="tm-row-flag"></span>'}
                 <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${row.call} on QRZ.com" onclick="event.stopPropagation()">${row.call}</a>
               </div>
-              <div class="tm-truncate">${row.name}</div>
+              <div class="tm-truncate tm-p-name" data-pidx="${idx}" style="cursor:pointer;" title="Open ${row.call} card">${row.name}</div>
               <div class="tm-truncate tm-mono tm-master">M: ${row.master}</div>
               <div class="tm-right tm-mono">${durTxt}</div>
               <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}">${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
             </div>`;
           }).join('');
+
+          pList.querySelectorAll('.tm-p-name').forEach(el => {
+            el.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const idx = Number(el.getAttribute('data-pidx'));
+              openTalkerPopup(s.primaryHistory[idx], s.active);
+            });
+          });
         }
       }
 
