@@ -467,30 +467,40 @@
     .top-btns { display: flex; gap: 6px; flex-shrink: 0; }
 
     /* VU Meter LED Signal Report */
-    .vu-meter {
+    /* Compact Inline VU Meter LED Signal Report */
+    .rst-row {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 0;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .vu-meter {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px;
+      background: #0d151e;
+      border: 1px solid var(--ncs-border);
+      border-radius: 5px;
     }
     .vu-bar {
-      flex: 1;
-      height: 14px;
-      border-radius: 3px;
+      width: 18px;
+      height: 8px;
+      border-radius: 2px;
       border: 1px solid #243242;
       background: rgba(148, 163, 184, 0.16);
       padding: 0;
       cursor: pointer;
     }
-    .vu-bar.lit.yellow {
-      background: #facc15;
-      border-color: #fde047;
-      box-shadow: 0 0 8px rgba(250, 204, 21, 0.45);
+    .vu-bar.lit.green {
+      background: #10b981;
+      border-color: #6ee7b7;
+      box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
     }
     .vu-bar.lit.red {
       background: #ef4444;
       border-color: #fca5a5;
-      box-shadow: 0 0 8px rgba(239, 68, 68, 0.45);
+      box-shadow: 0 0 6px rgba(239, 68, 68, 0.5);
     }
 
     /* Modal (lighter backdrop so main window is only slightly darkened) */
@@ -690,12 +700,12 @@
           <span>Date / Time</span><span id="logTime">--</span>
           <span>Last Duration</span><span id="logDur">0s</span>
         </div>
-        <div>
-          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Signal Report (RST)</span>
+        <div class="rst-row">
+          <span style="color:var(--ncs-muted);">Signal Report (RST)</span>
           <div class="vu-meter" id="logRstMeter" aria-label="Signal Report RST">
-            <button type="button" class="vu-bar yellow lit" data-rst="51" title="51"></button>
-            <button type="button" class="vu-bar yellow lit" data-rst="53" title="53"></button>
-            <button type="button" class="vu-bar yellow lit" data-rst="55" title="55"></button>
+            <button type="button" class="vu-bar green lit" data-rst="51" title="51"></button>
+            <button type="button" class="vu-bar green lit" data-rst="53" title="53"></button>
+            <button type="button" class="vu-bar green lit" data-rst="55" title="55"></button>
             <button type="button" class="vu-bar red lit" data-rst="57" title="57"></button>
             <button type="button" class="vu-bar red lit" data-rst="59" title="59"></button>
           </div>
