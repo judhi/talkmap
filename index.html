@@ -76,7 +76,13 @@
   </script>
   <script>
     (function () {
-      const files = ['./services.js?v=v6', './components.js?v=v6', './core-v2.js?v=v6', './callsign-alert.js?v=v6'];
+      const files = [
+        './services.js?v=v6',
+        './components.js?v=v6',
+        './marker-overlay.js?v=v6',
+        './core-v2.js?v=v6',
+        './callsign-alert.js?v=v6'
+      ];
       function loadNext(i) {
         if (i >= files.length) return;
         const s = document.createElement('script');
