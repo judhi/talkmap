@@ -112,7 +112,7 @@
           const sy = Math.floor((nh - sSize) / 2);
 
           const px = Math.max(screenMargin, Math.min(w - size - screenMargin, talkP.x - photoMargin - size));
-          const py = Math.max(screenMargin, Math.min(h - size - screenMargin, talkP.y - photoMargin - size));
+          const py = Math.max(screenMargin, Math.min(h - size - screenMargin, talkP.y - size / 2));
 
           const borderColor = (rootStyle && rootStyle.getPropertyValue('--tm-border').trim()) ||
                               palette.border ||
