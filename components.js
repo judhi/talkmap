@@ -38,8 +38,12 @@
         month: 'short',
         day: 'numeric'
       }).format(now);
-      const shortTz = tz.split('/').pop().replace(/_/g, ' ');
-      return { time, date: `${date} • ${shortTz}` };
+      const rawOffset = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        timeZoneName: 'shortOffset'
+      }).formatToParts(now).find(p => p.type === 'timeZoneName')?.value || '';
+      const utcLabel = rawOffset.replace(/^GMT/, 'UTC');
+      return { time, date: utcLabel ? `${date} • ${utcLabel}` : date };
     } catch {
       return {
         time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
