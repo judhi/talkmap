@@ -470,15 +470,31 @@
       ctx.fillStyle = '#fff';
       ctx.beginPath(); ctx.arc(talkP.x, talkP.y, 2, 0, Math.PI * 2); ctx.fill();
 
-      if (state.active && state.active.label) {
-        ctx.font = '500 12px "Segoe UI", sans-serif';
-        const lw = ctx.measureText(state.active.label).width + 16;
-        ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
-        ctx.strokeStyle = palette.live || '#34d399';
-        ctx.beginPath(); ctx.roundRect(talkP.x + 16, talkP.y - 12, lw, 24, 6); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = palette.text || '#f1f5f9';
-        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillText(state.active.label, talkP.x + 24, talkP.y);
+      if (state.active) {
+        const a = state.active;
+        const distText = (typeof a.distKm === 'number' && Number.isFinite(a.distKm))
+          ? `${a.distKm.toLocaleString()} km`
+          : '';
+        const brgText = (typeof a.bearing === 'number' && Number.isFinite(a.bearing))
+          ? `${a.bearing}°`
+          : '';
+        const pillText = [a.cs || '', distText, brgText].filter(Boolean).join(' • ');
+
+        if (pillText) {
+          ctx.font = '500 12px "Segoe UI", sans-serif';
+          const lw = ctx.measureText(pillText).width + 16;
+          const boxH = 24;
+          const x = w - lw - 14;
+          const y = Math.min(h - boxH - 10, talkP.y + 18);
+
+          ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
+          ctx.strokeStyle = palette.live || '#34d399';
+          ctx.beginPath(); ctx.roundRect(x, y, lw, boxH, 6); ctx.fill(); ctx.stroke();
+
+          ctx.fillStyle = palette.text || '#f1f5f9';
+          ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText(pillText, x + 8, y + boxH / 2);
+        }
       }
     }
 
