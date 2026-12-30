@@ -1,7 +1,7 @@
 /* TalkMap v2 Shared Marker Overlay
  * Pill: always follows the dot (15px to the right, vertically centered).
- * Photo (landscape): right of the hero card, same height as hero.
- * Photo (portrait): below the hero card, left-aligned, max 40% screen width (capped to gap above list).
+ * Photo: 120x120 center-cropped square (shortest side scaled to 120px),
+ *        anchored to the bottom-right of the dot with ample margin.
  * Border: always uses the standard neutral --tm-border (1px), never changes color on TX.
  * Exposes window.__tmOverlayV2 with attach(canvas) -> { draw, clearHit, detach }
  */
@@ -51,121 +51,91 @@
 
     function draw(ctx, talkP, state, palette, w, h, opts) {
       hitRect = null;
-      if (!state || !state.active) return;
+      if (!talkP || (talkP.vis === false) || !state || !state.active) return;
 
       const a = state.active;
-      const isLandscape = w > h;
       const gap = (opts && Number.isFinite(opts.gap)) ? opts.gap : 15;
       const boxH = 24;
-      const margin = 16;
+      const screenMargin = 16;
+      const photoMargin = 20;
+      const size = 120;
 
-      // Measure hero card and bottom list directly inside the Shadow DOM
+      // Measure neutral border style from root/hero inside Shadow DOM
       const root = (canvas.getRootNode && canvas.getRootNode()) || document;
       const rootEl = (root.getElementById && root.getElementById('tmRoot')) ||
                      (root.querySelector && root.querySelector('.tm-root'));
       const heroEl = (root.querySelector && root.querySelector('.tm-talker-card')) ||
                      (root.querySelector && root.querySelector('[data-tm="hero"]'));
-      const bottomEl = (root.getElementById && root.getElementById('tmBottom')) ||
-                       (root.querySelector && root.querySelector('.tm-bottom'));
-
-      const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
-      const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
-      const heroStyle = heroEl ? window.getComputedStyle(heroEl) : null;
       const rootStyle = rootEl ? window.getComputedStyle(rootEl) : null;
+      const heroStyle = heroEl ? window.getComputedStyle(heroEl) : null;
 
       // 1. Draw callsign/distance pill following the dot (right side, centered)
-      if (talkP && talkP.vis !== false) {
-        const distText = (typeof a.distKm === 'number' && Number.isFinite(a.distKm))
-          ? `${a.distKm.toLocaleString()} km`
-          : '';
-        const brgText = (typeof a.bearing === 'number' && Number.isFinite(a.bearing))
-          ? `${a.bearing}°`
-          : '';
-        const pillText = [a.cs || '', distText, brgText].filter(Boolean).join(' • ') || a.label || '';
+      const distText = (typeof a.distKm === 'number' && Number.isFinite(a.distKm))
+        ? `${a.distKm.toLocaleString()} km`
+        : '';
+      const brgText = (typeof a.bearing === 'number' && Number.isFinite(a.bearing))
+        ? `${a.bearing}°`
+        : '';
+      const pillText = [a.cs || '', distText, brgText].filter(Boolean).join(' • ') || a.label || '';
 
-        if (pillText) {
-          ctx.font = '500 12px "Segoe UI", sans-serif';
-          const pillW = ctx.measureText(pillText).width + 16;
-          const pillX = Math.max(margin, Math.min(w - pillW - margin, talkP.x + gap));
-          const pillY = Math.max(margin, Math.min(h - boxH - margin, talkP.y - boxH / 2));
+      if (pillText) {
+        ctx.font = '500 12px "Segoe UI", sans-serif';
+        const pillW = ctx.measureText(pillText).width + 16;
+        const pillX = Math.max(screenMargin, Math.min(w - pillW - screenMargin, talkP.x + gap));
+        const pillY = Math.max(screenMargin, Math.min(h - boxH - screenMargin, talkP.y - boxH / 2));
 
-          ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
-          ctx.strokeStyle = palette.live || '#34d399';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.roundRect(pillX, pillY, pillW, boxH, 6);
-          ctx.fill();
-          ctx.stroke();
+        ctx.fillStyle = palette.pillBg || 'rgba(9, 17, 32, 0.82)';
+        ctx.strokeStyle = palette.live || '#34d399';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, boxH, 6);
+        ctx.fill();
+        ctx.stroke();
 
-          ctx.fillStyle = palette.text || '#f1f5f9';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(pillText, pillX + pillW / 2, pillY + boxH / 2);
-        }
+        ctx.fillStyle = palette.text || '#f1f5f9';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pillText, pillX + pillW / 2, pillY + boxH / 2);
       }
 
-      // 2. Draw QRZ photo anchored to the hero card (static idle border color on TX)
-      if (a.image && heroRect && heroRect.width > 0 && heroRect.height > 0) {
+      // 2. Draw 120x120 center-cropped QRZ photo anchored to bottom-right of the dot
+      if (a.image) {
         const img = getOperatorPhoto(a.image);
-        if (img && img.complete && img.naturalWidth > 0) {
+        if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+          const nw = img.naturalWidth;
+          const nh = img.naturalHeight;
+
+          // Crop a square from the center using the shortest natural side
+          // (equivalent to scaling shortest side to 120px and center-cropping the long side)
+          const sSize = Math.min(nw, nh);
+          const sx = Math.floor((nw - sSize) / 2);
+          const sy = Math.floor((nh - sSize) / 2);
+
+          const px = Math.max(screenMargin, Math.min(w - size - screenMargin, talkP.x + photoMargin));
+          const py = Math.max(screenMargin, Math.min(h - size - screenMargin, talkP.y + photoMargin));
+
           const borderColor = (rootStyle && rootStyle.getPropertyValue('--tm-border').trim()) ||
                               palette.border ||
                               'rgba(148, 163, 184, 0.35)';
           const borderWidth = 1;
-          const borderRadius = (heroStyle && parseFloat(heroStyle.borderTopLeftRadius)) || 14;
-
-          let px, py, dw, dh;
-          const aspect = img.naturalWidth / img.naturalHeight;
-
-          if (isLandscape) {
-            // Landscape: right of hero card, exact same height & top edge
-            dh = Math.round(heroRect.height);
-            dw = Math.round(dh * aspect);
-
-            const maxW = Math.max(40, w - (heroRect.right + margin) - margin);
-            if (dw > maxW) {
-              dw = Math.round(maxW);
-              dh = Math.round(dw / aspect);
-            }
-
-            px = heroRect.right + margin;
-            py = heroRect.top + (heroRect.height - dh) / 2;
-          } else {
-            // Portrait: below hero card, left-aligned, max 40% of screen width
-            const topEdge = heroRect.bottom + 12;
-            const listTop = bottomRect ? bottomRect.top : h;
-            const availH = Math.max(0, listTop - topEdge - 12);
-            const maxW = Math.round(w * 0.40);
-
-            if (availH < 30 || maxW < 30) return;
-
-            dw = maxW;
-            dh = Math.round(dw / aspect);
-            if (dh > availH) {
-              dh = Math.round(availH);
-              dw = Math.round(dh * aspect);
-            }
-
-            px = heroRect.left; // aligns neatly with left edge of hero card
-            py = topEdge;
-          }
+          const borderRadius = (heroStyle && parseFloat(heroStyle.borderTopLeftRadius)) || 12;
 
           ctx.save();
           ctx.beginPath();
-          ctx.roundRect(px, py, dw, dh, borderRadius);
+          ctx.roundRect(px, py, size, size, borderRadius);
           ctx.fillStyle = palette.surface || palette.pillBg || 'rgba(9, 17, 32, 0.82)';
           ctx.fill();
           ctx.clip();
-          ctx.drawImage(img, px, py, dw, dh);
+          ctx.drawImage(img, sx, sy, sSize, sSize, px, py, size, size);
           ctx.restore();
 
           ctx.strokeStyle = borderColor;
           ctx.lineWidth = borderWidth;
           ctx.beginPath();
-          ctx.roundRect(px, py, dw, dh, borderRadius);
+          ctx.roundRect(px, py, size, size, borderRadius);
           ctx.stroke();
 
-          hitRect = { x: px, y: py, w: dw, h: dh, call: a.cs || '' };
+          hitRect = { x: px, y: py, w: size, h: size, call: a.cs || '' };
         }
       }
     }
