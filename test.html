@@ -184,7 +184,9 @@
   </main>
 
   <script>
-    const PROXY_URL = "/api/qrz";
+    const PROXY_URL = (location.hostname === "judhi.github.io")
+      ? "https://talkmap.judhi.workers.dev"
+      : "/api/qrz";
 
     const form = document.getElementById("lookup-form");
     const input = document.getElementById("callsign-input");

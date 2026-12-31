@@ -829,7 +829,9 @@
     }
   }
 
-  const QRZ_PROXY_URL = '/api/qrz';
+  const QRZ_PROXY_URL = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+    ? 'https://talkmap.judhi.workers.dev'
+    : '/api/qrz';
   const qrzCache = new Map();
   const qrzInFlight = new Set();
 
