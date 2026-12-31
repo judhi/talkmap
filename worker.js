@@ -176,32 +176,34 @@ function readLogbookKey(request) {
   return key;
 }
 
-const QRZ_KNOWN_KEYS = "RESULT|STATUS|REASON|COUNT|CONFIRMED|CONFIRM|DXCC_COUNT|DXCC|LOGID|LOGIDS|DATA|EXTENDED|CALLSIGN|CALL|USER|BOOKID|BOOK|LOGBOOK|MODE|SUBMODE|OPTION|NAME|START_DATE|END_DATE|OWNER|TOTAL|ACTION|MESSAGE|ERROR|ADIF";
-const QRZ_KV_SPLIT_RE = new RegExp(`[\\r\\n]*&(?=(?:${QRZ_KNOWN_KEYS})=)|[\\r\\n]+(?=[A-Za-z0-9_]+=)`, "i");
+const QRZ_KNOWN_KEYS = "RESULT|STATUS|REASON|COUNT|CONFIRMED|CONFIRM|DXCC_COUNT|DXCC|LOGID|LOGIDS|DATA|EXTENDED|CALLSIGN|CALL|USER|BOOKID|BOOK_NAME|BOOK|LOGBOOK|MODE|SUBMODE|OPTION|NAME|START_DATE|END_DATE|OWNER|TOTAL|ACTION|MESSAGE|ERROR|ADIF";
+const QRZ_KV_SPLIT_RE = /[\r\n]*&(?=[A-Za-z][A-Za-z0-9_]*=)|[\r\n]+(?=[A-Za-z][A-Za-z0-9_]*=)/;
 
 function parseQrzKvResponse(rawText) {
   const out = {};
-  let text = String(rawText || "").replace(/^\uFEFF/, "").trim();
+  const text = String(rawText || "").replace(/^\uFEFF/, "").trim();
   if (!text) return out;
-  // Normalize HTML-escaped ampersands only before known field keys (preserves &lt;/&amp; inside ADIF)
-  text = text.replace(new RegExp(`&amp;(?=(?:${QRZ_KNOWN_KEYS})=)`, "gi"), "&");
 
   // Separate ADIF payload first so its contents are never split or decoded as URL params
   let head = text;
-  const adifMatch = text.match(/(?:^|[&\r\n])ADIF=/i);
+  const adifMatch = text.match(/(?:^|[&\r\n]|&amp;)ADIF=/i);
   if (adifMatch) {
     const idx = adifMatch.index;
-    const prefixLen = /^adif=/i.test(adifMatch[0]) ? 5 : 6;
+    const prefixLen = adifMatch[0].length;
     head = text.slice(0, idx);
     let adifVal = text.slice(idx + prefixLen);
-    const tailMatch = adifVal.match(/&(?=(?:RESULT|STATUS|REASON|EXTENDED|LOGID|LOGIDS|COUNT)=)/i);
+    const tailMatch = adifVal.match(/(?:&amp;|&)(?=(?:RESULT|STATUS|REASON|EXTENDED|LOGID|LOGIDS|COUNT)=)/i);
     if (tailMatch && tailMatch.index > 0) {
-      const tail = adifVal.slice(tailMatch.index + 1);
+      const sepLen = /^&amp;/i.test(tailMatch[0]) ? 5 : 1;
+      const tail = adifVal.slice(tailMatch.index + sepLen);
       adifVal = adifVal.slice(0, tailMatch.index);
       head = head ? `${head}&${tail}` : tail;
     }
     out.ADIF = adifVal;
   }
+
+  // Normalize HTML-escaped ampersands only in non-ADIF header fields
+  head = head.replace(/&amp;(?=[A-Za-z][A-Za-z0-9_]*=)/gi, "&");
 
   const parts = head.split(QRZ_KV_SPLIT_RE);
   for (const part of parts) {
@@ -632,7 +634,9 @@ export default {
             upstream.kv.CONFIRMED !== undefined ||
             upstream.kv.DXCC_COUNT !== undefined ||
             upstream.kv.CALLSIGN ||
-            upstream.kv.BOOKID
+            upstream.kv.OWNER ||
+            upstream.kv.BOOKID ||
+            upstream.kv.BOOK_NAME
           );
           const isOk = st === "OK" || (!st && upstream.status === 200 && hasMeta && !upstream.kv.REASON && !upstream.kv.ERROR);
           if (!isOk) {
@@ -656,7 +660,9 @@ export default {
             JSON.stringify({
               ok: true,
               status: "OK",
-              callsign: String(upstream.kv.CALLSIGN || upstream.kv.CALL || "").trim().toUpperCase(),
+              callsign: String(upstream.kv.CALLSIGN || upstream.kv.CALL || upstream.kv.OWNER || "").trim().toUpperCase(),
+              bookName: String(upstream.kv.BOOK_NAME || "").trim(),
+              bookId: String(upstream.kv.BOOKID || "").trim(),
               count,
               confirmed: Number(String(upstream.kv.CONFIRMED || "0").replace(/\D/g, "")) || 0,
               dxccCount: Number(String(upstream.kv.DXCC_COUNT || "0").replace(/\D/g, "")) || 0,

@@ -1181,8 +1181,9 @@
       lsSet(LS.pinnedStation, JSON.stringify(p));
     }
 
-    const savedLbRemember = lsGet(LS.logbookRemember, '0') === '1';
-    let logbookApiKey = savedLbRemember ? String(lsGet(LS.logbookKey, '') || '').trim() : '';
+    const disableLogbook = Boolean(cfg && cfg.disableLogbook);
+    const savedLbRemember = disableLogbook ? false : (lsGet(LS.logbookRemember, '0') === '1');
+    let logbookApiKey = (!disableLogbook && savedLbRemember) ? String(lsGet(LS.logbookKey, '') || '').trim() : '';
     let savedLbCfg = {};
     try {
       const rawLb = lsGet(LS.logbookCfg, '');
@@ -1229,6 +1230,7 @@
         verified: false, // STRICT: only true after live STATUS=OK!
         checking: false,
         callsign: '',
+        bookName: '',
         qsoCount: 0,
         confirmedCount: 0,
         dxccCount: 0,
@@ -1889,6 +1891,7 @@
       state.logbook.verified = false;
       state.logbook.checking = false;
       state.logbook.callsign = '';
+      state.logbook.bookName = '';
       state.logbook.qsoCount = 0;
       state.logbook.confirmedCount = 0;
       state.logbook.dxccCount = 0;
@@ -1996,6 +1999,7 @@
         state.logbook.verified = true;
         state.logbook.remember = shouldRemember;
         state.logbook.callsign = nextCall;
+        state.logbook.bookName = String(result.bookName || '').trim();
         state.logbook.qsoCount = Number(result.count) || 0;
         state.logbook.confirmedCount = Number(result.confirmed) || 0;
         state.logbook.dxccCount = Number(result.dxccCount) || 0;
@@ -2038,7 +2042,7 @@
     }
 
     // Silently re-verify a remembered key on startup; log UI stays hidden until STATUS=OK
-    if (logbookApiKey && savedLbRemember) {
+    if (!disableLogbook && logbookApiKey && savedLbRemember) {
       setTimeout(() => {
         if (logbookApiKey && !state.logbook.verified && !state.logbook.checking) {
           testLogbookKey(logbookApiKey, true);

@@ -2,12 +2,15 @@
 <!--
   ==============================================================================
   TalkMap NCS Mode (ncs.html)
-  Version:   v2.2
-  Date:      2026-12-30
+  Version:   v2.3
+  Date:      2026-12-31
   Author:    Judhi Prasetyo (A65IV)
   Co-Author: Gemini
-  Notes:     - Added Start/End Net session timer reset & live stream gating
-             - Fixed box-sizing CSS selector
+  Notes:     - Integrated isolated BYOAK QRZ Logbook API key (separate from TalkMap)
+             - Added configurable Auto-log vs. Manual batch upload & per-row retry
+             - Added 24-hour same-comment net duplicate check (no lifetime badges)
+             - Added cog icon on settings badge, local time next to UTC, session timer under weather
+             - Upgraded ADIF/CSV export & escaped dynamic row fields
   ==============================================================================
 -->
 <html lang="en">
@@ -15,7 +18,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>TalkMap NCS Mode</title>
-  <link rel="stylesheet" href="themes.css?v=v2" />
+  <link rel="stylesheet" href="themes.css?v=v37" />
   <style>
     :root {
       --ncs-bg: #0b1117;
@@ -282,6 +285,10 @@
     }
 
     .ncs-center-call {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 15px;
       font-weight: 700;
@@ -297,21 +304,34 @@
     .ncs-center-call:hover {
       border-color: var(--ncs-accent);
     }
+    .ncs-cfg-cog {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      opacity: 0.9;
+    }
     .ncs-right-bar {
       display: flex;
       align-items: center;
       justify-content: flex-end;
-      gap: 12px;
+      gap: 14px;
       flex-wrap: wrap;
     }
-    /* Borderless Local Weather */
+    /* Borderless Local Weather + Session Timer stack */
+    .ncs-wx-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      line-height: 1.25;
+      gap: 1px;
+    }
     .ncs-wx {
       font-size: 12px;
       color: var(--ncs-text);
       background: transparent;
       border: none !important;
       box-shadow: none !important;
-      padding: 4px 2px;
+      padding: 0;
       white-space: nowrap;
     }
     .ncs-clock-box {
@@ -319,8 +339,123 @@
       line-height: 1.25;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    .ncs-utc { font-size: 13px; font-weight: 700; }
-    .ncs-elapsed { font-size: 11px; color: var(--ncs-muted); }
+    .ncs-clocks {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .ncs-utc { font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .ncs-loc { font-size: 13px; font-weight: 600; color: var(--ncs-accent); white-space: nowrap; }
+    .ncs-clock-sep { color: var(--ncs-border); font-size: 12px; }
+    .ncs-elapsed {
+      font-size: 11px;
+      color: var(--ncs-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: nowrap;
+    }
+    body[data-ncs-qrz="0"] .qrz-only { display: none !important; }
+    .ncs-pill.clickable { cursor: pointer; }
+    .ncs-pill.blue { background: #1e3a5f; color: #7dd3fc; border-color: #2563eb; }
+    .ncs-man-warn {
+      display: none;
+      width: 100%;
+      font-size: 11px;
+      color: #fcd34d;
+      background: #2f230b;
+      border: 1px solid #92400e;
+      border-radius: 5px;
+      padding: 4px 8px;
+    }
+    .ncs-man-warn.show { display: block; }
+    .ncs-banner {
+      display: none;
+      font-size: 11px;
+      padding: 6px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--ncs-border);
+      background: #0d151e;
+      color: var(--ncs-muted);
+    }
+    .ncs-banner.show { display: block; }
+    .ncs-banner.is-warn {
+      color: #fcd34d;
+      background: #2f230b;
+      border-color: #b45309;
+    }
+    .ncs-banner.is-info {
+      color: #6ee7b7;
+      background: #0c261d;
+      border-color: #059669;
+    }
+    .ncs-divider {
+      height: 1px;
+      background: var(--ncs-border);
+      margin: 4px 0;
+    }
+    .ncs-sec-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--ncs-text);
+    }
+    .ncs-hint {
+      font-size: 11px;
+      color: var(--ncs-muted);
+      line-height: 1.35;
+    }
+    .ncs-qrz-key-row {
+      display: flex;
+      gap: 6px;
+      align-items: stretch;
+    }
+    .ncs-qrz-key-row input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .ncs-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .ncs-qrz-status {
+      font-size: 11px;
+      min-height: 1em;
+      color: var(--ncs-muted);
+    }
+    .ncs-qrz-status.is-ok { color: #34d399; font-weight: 600; }
+    .ncs-qrz-status.is-warn { color: #fbbf24; font-weight: 600; }
+    .ncs-qrz-status.is-err { color: #f87171; font-weight: 600; }
+    .ncs-inline-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .ncs-prefix-tag {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--ncs-accent);
+      background: #0d1c2b;
+      border: 1px solid #1e4b6e;
+      border-radius: 4px;
+      padding: 2px 6px;
+      margin-bottom: 4px;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ncs-ftr-msg {
+      color: var(--ncs-accent);
+      font-weight: 600;
+    }
     .ncs-dot {
       display: inline-block;
       width: 7px;
@@ -640,7 +775,10 @@
     .ncs-backdrop.open { display: flex; }
     .ncs-modal {
       width: 100%;
-      max-width: 440px;
+      max-width: 470px;
+      max-height: 92dvh;
+      display: flex;
+      flex-direction: column;
       background: var(--ncs-panel);
       border: 1px solid var(--ncs-border);
       border-radius: 8px;
@@ -660,6 +798,7 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      overflow-y: auto;
     }
     .ncs-kv {
       display: grid;
@@ -698,6 +837,9 @@
       }
       .ncs-brand { align-items: center; }
       .ncs-brand-top, .ncs-right-bar { justify-content: center; }
+      .ncs-wx-stack { align-items: center; }
+      .ncs-clock-box { text-align: center; }
+      .ncs-clocks { justify-content: center; }
       #btnSwap { display: none; }
       .ncs-tabs { display: flex; }
       .ncs-grid, .ncs-grid.swapped {
@@ -710,7 +852,7 @@
     }
   </style>
 </head>
-<body data-theme="dark">
+<body data-theme="dark" data-ncs-qrz="0">
   <!-- Upgrade Banner (toggled by SHOW_MAINTENANCE_BANNER at bottom of file) -->
   <div class="ncs-maint-banner" id="maintBanner">TalkMap NCS is upgrading</div>
 
@@ -728,13 +870,25 @@
         </div>
       </div>
 
-      <div class="ncs-center-call" id="ncsCallBadge" title="Click to configure Net Control settings">A65IV • Net Session</div>
+      <div class="ncs-center-call" id="ncsCallBadge" role="button" tabindex="0" title="Click to configure Net Control settings">
+        <svg class="ncs-cfg-cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span id="ncsCallBadgeText">A65IV • Net Session</span>
+      </div>
 
       <div class="ncs-right-bar">
-        <div class="ncs-wx" id="localWx">🌡️ --°C</div>
-        <div class="ncs-clock-box">
-          <div class="ncs-utc"><span class="ncs-dot warn" id="connDot"></span><span id="utcClock">--:--:-- UTC</span></div>
+        <div class="ncs-wx-stack">
+          <div class="ncs-wx" id="localWx">🌡️ --°C</div>
           <div class="ncs-elapsed">Session: <span id="sessionTimer">00:00:00</span></div>
+        </div>
+        <div class="ncs-clock-box">
+          <div class="ncs-clocks">
+            <span class="ncs-utc"><span class="ncs-dot warn" id="connDot"></span><span id="utcClock">--:--:-- UTC</span></span>
+            <span class="ncs-clock-sep">|</span>
+            <span class="ncs-loc" id="locClock">--:--:-- LOC</span>
+          </div>
         </div>
         <button class="btn-green btn-sm" id="btnToggleSession">Start Net</button>
       </div>
@@ -755,6 +909,7 @@
         <input type="text" id="manNote" class="note-in" placeholder="Notes / Traffic" />
         <label class="ncs-check-lbl"><input type="checkbox" id="manPrio" /> Priority</label>
         <button type="submit" class="btn-green btn-sm">+ Check In</button>
+        <div class="ncs-man-warn" id="manDupWarn"></div>
       </form>
     </div>
 
@@ -774,6 +929,7 @@
             <span class="ncs-pill" id="pillQueue">0</span>
           </div>
           <div class="ncs-panel-actions">
+            <button class="btn-sm qrz-only" id="btnRefresh24h" title="Refresh 24-hour QRZ net check for queued stations">24h Check</button>
             <button class="btn-red btn-sm" id="btnOpenClearQueue" title="Clear all stations from Queue">Clear Queue</button>
             <button class="btn-amber btn-sm" id="btnClearNoCopy" title="Remove all NO COPY stations from queue">Clear No-copy</button>
           </div>
@@ -789,6 +945,7 @@
             <span class="ncs-pill green" id="pillConf">0</span>
           </div>
           <div class="ncs-panel-actions">
+            <button class="btn-green btn-sm qrz-only" id="btnBatchUploadQrz" title="Upload pending or failed confirmed QSOs to QRZ Logbook">Upload QRZ (0)</button>
             <button class="btn-sm" id="btnSwap" title="Swap Check-ins & Confirmed Panels">⇄ Swap Panels</button>
             <button class="btn-green btn-sm" id="btnOpenExport">Export</button>
             <button class="btn-red btn-sm" id="btnOpenClear">CLEAR</button>
@@ -799,8 +956,8 @@
     </main>
 
     <footer class="ncs-footer">
-      <span>[★] Toggle Priority &nbsp;•&nbsp; Top row: Log / No copy &nbsp;•&nbsp; Click callsign to open QRZ.com</span>
-      <span>TalkMap NCS Mode v2.2 (2026-12-30) • Auto-saved locally</span>
+      <span id="ncsFooterLeft">[★] Toggle Priority &nbsp;•&nbsp; Top row: Log / No copy &nbsp;•&nbsp; Click callsign to open QRZ.com</span>
+      <span>TalkMap NCS Mode v2.3 (2026-12-31) • Auto-saved locally</span>
     </footer>
   </div>
 
@@ -812,6 +969,7 @@
         <button class="btn-sm" id="closeLogModal">✕</button>
       </div>
       <div class="ncs-modal-body">
+        <div class="ncs-banner" id="logDupBanner"></div>
         <div class="ncs-kv">
           <span>Callsign</span>
           <span style="display:flex;align-items:center;gap:6px;">
@@ -822,6 +980,31 @@
           <span>Address</span><span id="logAddr">--</span>
           <span>Date / Time</span><span id="logTime">--</span>
           <span>Last Duration</span><span id="logDur">0s</span>
+          <span class="qrz-only">Band / Mode</span>
+          <div class="ncs-inline-2 qrz-only">
+            <select id="logBand" aria-label="Band">
+              <option value="70cm">70cm</option>
+              <option value="2m">2m</option>
+              <option value="23cm">23cm</option>
+              <option value="1.25m">1.25m</option>
+              <option value="6m">6m</option>
+              <option value="10m">10m</option>
+              <option value="20m">20m</option>
+              <option value="40m">40m</option>
+              <option value="">(Blank)</option>
+            </select>
+            <select id="logMode" aria-label="Mode">
+              <option value="DIGITALVOICE:DMR">DIGV / DMR</option>
+              <option value="DIGITALVOICE:DSTAR">DIGV / D-STAR</option>
+              <option value="DMR">DMR</option>
+              <option value="DSTAR">DSTAR</option>
+            </select>
+          </div>
+          <span class="qrz-only">Freq / Power</span>
+          <div class="ncs-inline-2 qrz-only">
+            <input type="text" id="logFreq" inputmode="decimal" maxlength="14" placeholder="MHz (opt)" />
+            <input type="text" id="logPwr" inputmode="decimal" maxlength="10" placeholder="Watts (opt)" />
+          </div>
           <span>RST Report</span>
           <div>
             <div class="vu-meter" id="logRstMeter" aria-label="Signal Report RST">
@@ -834,11 +1017,13 @@
             <input type="hidden" id="logRst" value="59" />
           </div>
         </div>
-        
+
         <label>
-          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Comments / Remarks</span>
-          <textarea id="logComments" rows="3" style="width:100%;resize:vertical;"></textarea>
+          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Remarks (appended after Net Event prefix)</span>
+          <span class="ncs-prefix-tag" id="logPrefixPreview" style="display:none;"></span>
+          <textarea id="logComments" rows="2" style="width:100%;resize:vertical;" placeholder="Optional remarks / traffic"></textarea>
         </label>
+        <div class="ncs-qrz-status" id="logQrzStatus"></div>
       </div>
       <div class="ncs-modal-ftr">
         <button id="cancelLogModal">Cancel</button>
@@ -894,6 +1079,7 @@
       </div>
       <div class="ncs-modal-body">
         <p style="margin:0;color:var(--ncs-muted);">This will permanently remove all entries from the Confirmed Log for the current session. Export first if you need a backup.</p>
+        <div class="ncs-banner is-warn" id="clearUnsentWarn"></div>
         <label class="ncs-check-lbl" style="margin-top:6px;">
           <input type="checkbox" id="chkConfirmClear" /> I confirm I want to clear the Confirmed Log
         </label>
@@ -930,9 +1116,82 @@
           <input type="text" id="cfgFreq" style="width:100%;" placeholder="e.g. 434.500" />
         </label>
         <label>
-          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Net Event Info (pre-fills Log Comments)</span>
+          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Net Event Info (default comment prefix for 24h match)</span>
           <input type="text" id="cfgEvent" style="width:100%;" placeholder="e.g. WW91 Weekend Net" />
         </label>
+        <div class="ncs-divider"></div>
+        <div class="ncs-sec-title">
+          <span>QRZ Logbook (Optional)</span>
+          <span class="ncs-pill green qrz-only" id="cfgQrzBadge">Verified</span>
+        </div>
+        <div class="ncs-hint">Separate from main TalkMap settings. Connect your QRZ Logbook key to detect stations already logged for this net in the past 24 hours, upload confirmed check-ins automatically or in batches, retry failed uploads, and export matching ADIF files.</div>
+        <label>
+          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">NCS Logbook API Key</span>
+          <div class="ncs-qrz-key-row">
+            <input type="password" id="cfgQrzKey" maxlength="64" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" />
+            <button type="button" class="btn-sm" id="cfgQrzEyeBtn">Show</button>
+            <button type="button" class="btn-sm" id="cfgQrzTestBtn">Test &amp; Connect</button>
+          </div>
+        </label>
+        <label class="ncs-check-lbl">
+          <input type="checkbox" id="cfgQrzRemember" /> Remember NCS key on this device
+        </label>
+        <div class="ncs-hint">Sent only to your stateless QRZ Logbook relay and never stored on the server. Leave unchecked on shared devices.</div>
+        <div class="ncs-qrz-status" id="cfgQrzStatus"></div>
+        <div class="qrz-only" id="cfgQrzVerifiedBox" style="display:flex;flex-direction:column;gap:8px;margin-top:2px;">
+          <div class="ncs-grid-2">
+            <label>
+              <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Upload Mode</span>
+              <select id="cfgQrzUploadMode" style="width:100%;">
+                <option value="auto">Auto-log on Confirm</option>
+                <option value="manual">Manual batch upload</option>
+              </select>
+            </label>
+            <label>
+              <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Default Band</span>
+              <select id="cfgQrzBand" style="width:100%;">
+                <option value="70cm">70cm</option>
+                <option value="2m">2m</option>
+                <option value="23cm">23cm</option>
+                <option value="1.25m">1.25m</option>
+                <option value="6m">6m</option>
+                <option value="10m">10m</option>
+                <option value="20m">20m</option>
+                <option value="40m">40m</option>
+                <option value="">(Blank)</option>
+              </select>
+            </label>
+          </div>
+          <div class="ncs-grid-2">
+            <label>
+              <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Mode</span>
+              <select id="cfgQrzMode" style="width:100%;">
+                <option value="auto">Auto (DMR / D-STAR)</option>
+                <option value="DIGITALVOICE:DMR">DIGITALVOICE / DMR</option>
+                <option value="DIGITALVOICE:DSTAR">DIGITALVOICE / DSTAR</option>
+                <option value="DMR">DMR (Legacy)</option>
+                <option value="DSTAR">DSTAR (Legacy)</option>
+              </select>
+            </label>
+            <label>
+              <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">TX Power (W)</span>
+              <input type="text" id="cfgQrzPwr" inputmode="decimal" maxlength="10" style="width:100%;" placeholder="e.g. 5" />
+            </label>
+          </div>
+          <div class="ncs-grid-2">
+            <label>
+              <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Default RST Sent</span>
+              <input type="text" id="cfgQrzRstSent" maxlength="8" style="width:100%;" placeholder="59" />
+            </label>
+            <label>
+              <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Default RST Rcvd</span>
+              <input type="text" id="cfgQrzRstRcvd" maxlength="8" style="width:100%;" placeholder="59" />
+            </label>
+          </div>
+          <div style="display:flex;justify-content:flex-start;">
+            <button type="button" class="btn-red btn-sm" id="cfgQrzDisconnectBtn">Disconnect &amp; Clear NCS Key</button>
+          </div>
+        </div>
       </div>
       <div class="ncs-modal-ftr">
         <button id="cancelNcsCfg">Cancel</button>
@@ -942,7 +1201,7 @@
   </div>
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script src="services.js?v=v35"></script>
+  <script src="services.js?v=v37"></script>
   <script>
     (function () {
       'use strict';
@@ -954,7 +1213,18 @@
       }
 
       const LS_NCS = 'talkmap_ncs_state_v1';
-      const store = svc.createStore(svc.DEFAULT_CONFIG);
+      const LS_NCS_QRZ_REMEMBER = 'talkmap_ncs_qrz_remember_v1';
+      const LS_NCS_QRZ_KEY = 'talkmap_ncs_qrz_key_v1';
+      const LS_NCS_QRZ_CFG = 'talkmap_ncs_qrz_cfg_v1';
+      const LS_NCS_QRZ_24H = 'talkmap_ncs_qrz_24h_cache_v1';
+      const NCS_QRZ_PROXY_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+        ? 'https://talkmap.judhi.workers.dev/logbook'
+        : '/logbook';
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      const CHECK_TTL_MS = 5 * 60 * 1000;
+
+      // Isolate NCS store completely from main TalkMap QRZ key/cache
+      const store = svc.createStore({ ...svc.DEFAULT_CONFIG, disableLogbook: true });
       const baseSnap = store.getSnapshot();
 
       const defaultNcs = {
@@ -1194,12 +1464,13 @@
         const s = store.getSnapshot();
         const call = s.myCallsign || myCall;
         const netInfo = ncs.netName ? ` • ${ncs.netName}` : '';
-        document.getElementById('ncsCallBadge').textContent = `${call}${netInfo}`;
+        const badgeTxt = document.getElementById('ncsCallBadgeText');
+        if (badgeTxt) badgeTxt.textContent = `${call}${netInfo}`;
         renderTgMenu();
       }
       updateHeaderMeta();
 
-      // Local weather widget next to UTC clock
+      // Local weather widget (session timer directly underneath)
       function refreshLocalWeather() {
         const s = store.getSnapshot();
         if (s.homeCoord) {
@@ -1210,12 +1481,17 @@
       }
       refreshLocalWeather();
 
-      // UTC clock & session timer
+      // UTC + Local clocks & session timer
       function fmtUtcTime(ts) {
         return new Date(ts).toISOString().slice(11, 19);
       }
       function fmtUtcDate(ts) {
         return new Date(ts).toISOString().slice(0, 10);
+      }
+      function fmtLocalTime(ts) {
+        const d = new Date(ts);
+        const p2 = (n) => String(n).padStart(2, '0');
+        return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
       }
       function fmtElapsed(ms) {
         const total = Math.max(0, Math.floor(ms / 1000));
@@ -1225,13 +1501,414 @@
         return `${h}:${m}:${s}`;
       }
 
-      setInterval(() => {
+      function tickClocks() {
         const now = Date.now();
         document.getElementById('utcClock').textContent = `${fmtUtcTime(now)} UTC`;
+        const locEl = document.getElementById('locClock');
+        if (locEl) locEl.textContent = `${fmtLocalTime(now)} LOC`;
         if (ncs.running && ncs.startedAt) {
           document.getElementById('sessionTimer').textContent = fmtElapsed(now - ncs.startedAt);
         }
-      }, 1000);
+      }
+      tickClocks();
+      setInterval(tickClocks, 1000);
+
+      // --- Isolated NCS QRZ Logbook State & 24h Same-Net Duplicate Checker ---
+      const DEFAULT_QRZ_CFG = {
+        uploadMode: 'auto',
+        band: '70cm',
+        modeOverride: 'auto',
+        txPwr: '',
+        rstSent: '59',
+        rstRcvd: '59'
+      };
+      let ncsQrzRemember = false;
+      let ncsQrzKey = '';
+      let ncsQrzCfg = { ...DEFAULT_QRZ_CFG };
+      try {
+        ncsQrzRemember = localStorage.getItem(LS_NCS_QRZ_REMEMBER) === '1';
+        if (ncsQrzRemember) ncsQrzKey = String(localStorage.getItem(LS_NCS_QRZ_KEY) || '').trim();
+        const rawCfg = localStorage.getItem(LS_NCS_QRZ_CFG);
+        if (rawCfg) ncsQrzCfg = { ...DEFAULT_QRZ_CFG, ...(JSON.parse(rawCfg) || {}) };
+      } catch {}
+
+      let qrz24hCache = {};
+      try {
+        const raw24 = localStorage.getItem(LS_NCS_QRZ_24H);
+        if (raw24) qrz24hCache = JSON.parse(raw24) || {};
+      } catch { qrz24hCache = {}; }
+
+      const ncsQrz = {
+        verified: false,
+        checking: false,
+        callsign: '',
+        bookName: '',
+        qsoCount: 0,
+        confirmedCount: 0,
+        dxccCount: 0,
+        error: '',
+        uploading: false
+      };
+
+      let footerResetTimer = null;
+      function setFooterNote(msg) {
+        const el = document.getElementById('ncsFooterLeft');
+        if (!el) return;
+        if (footerResetTimer) clearTimeout(footerResetTimer);
+        if (!msg) {
+          el.innerHTML = '[★] Toggle Priority &nbsp;•&nbsp; Top row: Log / No copy &nbsp;•&nbsp; Click callsign to open QRZ.com';
+          return;
+        }
+        el.innerHTML = `<span class="ncs-ftr-msg">${escHtml(msg)}</span>`;
+        footerResetTimer = setTimeout(() => {
+          el.innerHTML = '[★] Toggle Priority &nbsp;•&nbsp; Top row: Log / No copy &nbsp;•&nbsp; Click callsign to open QRZ.com';
+          footerResetTimer = null;
+        }, 4200);
+      }
+
+      function saveNcsQrzCfg() {
+        try { localStorage.setItem(LS_NCS_QRZ_CFG, JSON.stringify(ncsQrzCfg)); } catch {}
+      }
+      function saveQrz24hCache() {
+        try { localStorage.setItem(LS_NCS_QRZ_24H, JSON.stringify(qrz24hCache)); } catch {}
+      }
+      function stripBaseCall(call) {
+        return String(call || '').trim().toUpperCase().split('/')[0].replace(/[^A-Z0-9]/g, '');
+      }
+      function normPrefix(str) {
+        return String(str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      }
+      function getNetCommentPrefix() {
+        return String(ncs.netName || '').trim();
+      }
+      function parseQrzUtcMs(qsoDate, timeOn) {
+        const d = String(qsoDate || '').replace(/\D/g, '');
+        const t = String(timeOn || '').replace(/\D/g, '');
+        if (d.length !== 8) return 0;
+        const y = Number(d.slice(0, 4));
+        const mo = Number(d.slice(4, 6)) - 1;
+        const da = Number(d.slice(6, 8));
+        const hh = t.length >= 2 ? Number(t.slice(0, 2)) : 0;
+        const mm = t.length >= 4 ? Number(t.slice(2, 4)) : 0;
+        const ss = t.length >= 6 ? Number(t.slice(4, 6)) : 0;
+        return Date.UTC(y, mo, da, hh, mm, ss);
+      }
+      function commentMatchesPrefix(comment, prefixNorm) {
+        if (!prefixNorm) return false;
+        const c = normPrefix(comment);
+        return c === prefixNorm || c.startsWith(`${prefixNorm} -`) || c.startsWith(`${prefixNorm} `) || c.startsWith(prefixNorm);
+      }
+      function getSuggestedNcsMode() {
+        const ov = ncsQrzCfg.modeOverride || 'auto';
+        if (ov !== 'auto') {
+          if (ov.includes(':')) {
+            const [mode, submode] = ov.split(':');
+            return { mode, submode };
+          }
+          return { mode: ov, submode: '' };
+        }
+        const tg = String(store.getSnapshot().primaryTg || '').trim().toUpperCase();
+        return tg.startsWith('REF')
+          ? { mode: 'DIGITALVOICE', submode: 'DSTAR' }
+          : { mode: 'DIGITALVOICE', submode: 'DMR' };
+      }
+
+      async function callNcsQrzProxy(path, payload, keyOverride) {
+        const key = String(keyOverride !== undefined ? keyOverride : ncsQrzKey || '').trim();
+        if (!key) return { ok: false, error: 'Enter your NCS QRZ Logbook API key first.' };
+        let res;
+        try {
+          res = await fetch(`${NCS_QRZ_PROXY_BASE}${path}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-QRZ-Logbook-Key': key
+            },
+            body: JSON.stringify(payload || {})
+          });
+        } catch (err) {
+          return {
+            ok: false,
+            status: 'NETWORK',
+            error: err instanceof Error ? err.message : 'Unable to reach QRZ Logbook relay.'
+          };
+        }
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.ok) {
+          return { ok: false, status: json.status || 'FAIL', error: String(json.error || `Request failed (${res.status})`) };
+        }
+        return json;
+      }
+
+      function get24hCacheKey(call) {
+        return `${stripBaseCall(call)}|${normPrefix(getNetCommentPrefix())}`;
+      }
+
+      function check24hLocalOnly(call) {
+        const base = stripBaseCall(call);
+        if (!base) return null;
+        const pNorm = normPrefix(getNetCommentPrefix());
+        const now = Date.now();
+        for (let i = ncs.confirmed.length - 1; i >= 0; i--) {
+          const row = ncs.confirmed[i];
+          if (stripBaseCall(row.call) !== base) continue;
+          const ts = Number(row.confirmedAt) || 0;
+          if (!ts || now - ts > DAY_MS) continue;
+          const rowComment = row.comments || row.commentPrefix || '';
+          if (!pNorm || commentMatchesPrefix(rowComment, pNorm) || normPrefix(row.commentPrefix) === pNorm) {
+            return { matched: true, source: 'local', lastUtcMs: ts, lastComment: rowComment };
+          }
+        }
+        return null;
+      }
+
+      function get24hMatch(call) {
+        const localHit = check24hLocalOnly(call);
+        if (localHit) return localHit;
+        if (!ncsQrz.verified) return null;
+        const pNorm = normPrefix(getNetCommentPrefix());
+        if (!pNorm) return null;
+        const entry = qrz24hCache[get24hCacheKey(call)];
+        if (!entry || !entry.matched) return null;
+        if (Date.now() - (entry.lastUtcMs || 0) > DAY_MS) return null;
+        return { matched: true, source: 'qrz', lastUtcMs: entry.lastUtcMs, lastComment: entry.lastComment || '' };
+      }
+
+      const checkQueue = [];
+      const checkQueuedSet = new Set();
+      let checkWorkerRunning = false;
+
+      async function runCheckWorker() {
+        if (checkWorkerRunning) return;
+        checkWorkerRunning = true;
+        try {
+          while (checkQueue.length && ncsQrz.verified && ncsQrzKey) {
+            const job = checkQueue.shift();
+            const key = `${job.base}|${job.pNorm}`;
+            checkQueuedSet.delete(key);
+            if (!job.pNorm) continue;
+            const existing = qrz24hCache[key];
+            if (!job.force && existing && (Date.now() - (existing.checkedAt || 0)) < CHECK_TTL_MS) {
+              continue;
+            }
+            const res = await callNcsQrzProxy('/fetch', { call: job.base, max: 50 });
+            if (res.ok && Array.isArray(res.records)) {
+              const now = Date.now();
+              let best = null;
+              for (const rec of res.records) {
+                const ts = parseQrzUtcMs(rec.qso_date, rec.time_on);
+                if (!ts) continue;
+                if (now - ts > DAY_MS || ts > now + 3600000) continue;
+                if (commentMatchesPrefix(rec.comment, job.pNorm)) {
+                  if (!best || ts > best.lastUtcMs) {
+                    best = { matched: true, lastUtcMs: ts, lastComment: rec.comment || '', checkedAt: now };
+                  }
+                }
+              }
+              qrz24hCache[key] = best || { matched: false, lastUtcMs: 0, lastComment: '', checkedAt: now };
+              saveQrz24hCache();
+              render();
+              updateManualDupWarn();
+              if (activeLogCall && stripBaseCall(activeLogCall) === job.base) {
+                updateLogDupBanner(activeLogCall);
+              }
+            }
+            await new Promise(r => setTimeout(r, 200));
+          }
+        } finally {
+          checkWorkerRunning = false;
+        }
+      }
+
+      function enqueue24hCheck(rawCall, force = false) {
+        if (!ncsQrz.verified || !ncsQrzKey) return;
+        const base = stripBaseCall(rawCall);
+        const pNorm = normPrefix(getNetCommentPrefix());
+        if (!base || base.length < 3 || !pNorm) return;
+        const key = `${base}|${pNorm}`;
+        const existing = qrz24hCache[key];
+        if (!force && existing && (Date.now() - (existing.checkedAt || 0)) < CHECK_TTL_MS) return;
+        if (checkQueuedSet.has(key)) return;
+        checkQueuedSet.add(key);
+        checkQueue.push({ base, pNorm, force });
+        runCheckWorker();
+      }
+
+      function syncNcsQrzUi() {
+        document.body.setAttribute('data-ncs-qrz', ncsQrz.verified ? '1' : '0');
+        const statusEl = document.getElementById('cfgQrzStatus');
+        const testBtn = document.getElementById('cfgQrzTestBtn');
+        if (testBtn) {
+          testBtn.disabled = ncsQrz.checking;
+          testBtn.textContent = ncsQrz.checking ? 'Testing…' : (ncsQrz.verified ? 'Re-test' : 'Test & Connect');
+        }
+        if (statusEl) {
+          if (ncsQrz.checking) {
+            statusEl.textContent = 'Testing NCS QRZ Logbook key…';
+            statusEl.className = 'ncs-qrz-status';
+          } else if (ncsQrz.error) {
+            statusEl.textContent = ncsQrz.error;
+            statusEl.className = 'ncs-qrz-status is-err';
+          } else if (ncsQrz.verified) {
+            const cLabel = ncsQrz.callsign ? ` (${ncsQrz.callsign})` : '';
+            const parts = [`Connected${cLabel}`];
+            if (ncsQrz.bookName) parts.push(ncsQrz.bookName);
+            const qCnt = Number(ncsQrz.qsoCount || 0);
+            const cfCnt = Number(ncsQrz.confirmedCount || 0);
+            const dxCnt = Number(ncsQrz.dxccCount || 0);
+            if (qCnt > 0) {
+              parts.push(`${qCnt.toLocaleString()} QSOs`);
+            } else {
+              if (cfCnt > 0) parts.push(`${cfCnt.toLocaleString()} confirmed`);
+              if (dxCnt > 0) parts.push(`${dxCnt.toLocaleString()} DXCC`);
+              if (cfCnt === 0 && dxCnt === 0) parts.push('0 QSOs');
+            }
+            statusEl.textContent = parts.join(' • ');
+            statusEl.className = 'ncs-qrz-status is-ok';
+          } else {
+            statusEl.textContent = '';
+            statusEl.className = 'ncs-qrz-status';
+          }
+        }
+        const pendingCnt = ncs.confirmed.filter(r => ['pending', 'queued', 'failed'].includes(r.qrzStatus)).length;
+        const batchBtn = document.getElementById('btnBatchUploadQrz');
+        if (batchBtn) {
+          batchBtn.textContent = ncsQrz.uploading ? 'Uploading…' : `Upload QRZ (${pendingCnt})`;
+          batchBtn.disabled = ncsQrz.uploading || pendingCnt === 0;
+        }
+      }
+
+      async function testNcsQrzKey(rawKey, rememberFlag) {
+        const k = String(rawKey !== undefined ? rawKey : ncsQrzKey || '').trim();
+        if (!k) {
+          ncsQrz.error = 'Please enter your NCS QRZ Logbook API key.';
+          ncsQrz.verified = false;
+          syncNcsQrzUi();
+          return { ok: false };
+        }
+        if (!/^[A-Za-z0-9-]{6,64}$/.test(k)) {
+          ncsQrz.error = 'Key format looks invalid (use letters, digits, and hyphens).';
+          ncsQrz.verified = false;
+          syncNcsQrzUi();
+          return { ok: false };
+        }
+        ncsQrz.checking = true;
+        ncsQrz.error = '';
+        syncNcsQrzUi();
+        const res = await callNcsQrzProxy('/status', {}, k);
+        ncsQrz.checking = false;
+        if (!res.ok) {
+          if (k === ncsQrzKey) ncsQrz.verified = false;
+          ncsQrz.error = res.error || 'Key verification failed.';
+          syncNcsQrzUi();
+          return res;
+        }
+        ncsQrzKey = k;
+        ncsQrzRemember = Boolean(rememberFlag);
+        ncsQrz.verified = true;
+        ncsQrz.callsign = String(res.callsign || '').trim().toUpperCase();
+        ncsQrz.bookName = String(res.bookName || '').trim();
+        ncsQrz.qsoCount = Number(res.count) || 0;
+        ncsQrz.confirmedCount = Number(res.confirmed) || 0;
+        ncsQrz.dxccCount = Number(res.dxccCount) || 0;
+        ncsQrz.error = '';
+        try {
+          localStorage.setItem(LS_NCS_QRZ_REMEMBER, ncsQrzRemember ? '1' : '0');
+          if (ncsQrzRemember) localStorage.setItem(LS_NCS_QRZ_KEY, k);
+          else localStorage.removeItem(LS_NCS_QRZ_KEY);
+        } catch {}
+        syncNcsQrzUi();
+        render();
+        ncs.queue.forEach(item => enqueue24hCheck(item.call, false));
+        return res;
+      }
+
+      function buildQrzPayloadFromRow(row) {
+        const s = store.getSnapshot();
+        const d = fmtUtcDate(row.confirmedAt).replace(/-/g, '');
+        const t = fmtUtcTime(row.confirmedAt).replace(/:/g, '').slice(0, 4);
+        const sug = getSuggestedNcsMode();
+        return {
+          call: String(row.call || '').trim().toUpperCase(),
+          qso_date: d,
+          time_on: t,
+          band: row.band !== undefined ? row.band : ncsQrzCfg.band,
+          mode: row.mode || sug.mode,
+          submode: row.submode !== undefined ? row.submode : sug.submode,
+          freq: row.freq || ncs.freq || '',
+          tx_pwr: row.txPwr || ncsQrzCfg.txPwr || '',
+          rst_sent: row.rstSent || ncsQrzCfg.rstSent || '59',
+          rst_rcvd: row.rst || ncsQrzCfg.rstRcvd || '59',
+          name: row.name || '',
+          qth: row.city || '',
+          station_callsign: s.myCallsign || myCall,
+          comment: row.comments || ''
+        };
+      }
+
+      async function uploadConfirmedRowToQrz(row) {
+        if (!ncsQrz.verified || !ncsQrzKey) {
+          row.qrzStatus = 'pending';
+          saveNcs();
+          return { ok: false, error: 'NCS QRZ key not verified.' };
+        }
+        const payload = buildQrzPayloadFromRow(row);
+        const res = await callNcsQrzProxy('/insert', { qso: payload });
+        if (res.ok) {
+          row.qrzStatus = 'sent';
+          row.qrzLogId = String(res.logid || '');
+          row.qrzError = '';
+          row.qrzUploadedAt = Date.now();
+          ncsQrz.qsoCount = (Number(ncsQrz.qsoCount) || 0) + 1;
+          const pNorm = normPrefix(row.commentPrefix || getNetCommentPrefix());
+          if (pNorm) {
+            qrz24hCache[`${stripBaseCall(row.call)}|${pNorm}`] = {
+              matched: true,
+              lastUtcMs: row.confirmedAt,
+              lastComment: row.comments || '',
+              checkedAt: Date.now()
+            };
+            saveQrz24hCache();
+          }
+          saveNcs();
+          return { ok: true, logid: row.qrzLogId };
+        }
+        const errMsg = String(res.error || 'Upload failed.');
+        const isHardReject = res.status === 'AUTH' || /invalid qso|duplicate/i.test(errMsg);
+        row.qrzStatus = isHardReject ? 'failed' : 'queued';
+        row.qrzError = errMsg;
+        saveNcs();
+        return { ok: false, queued: !isHardReject, error: errMsg };
+      }
+
+      function updateManualDupWarn() {
+        const el = document.getElementById('manDupWarn');
+        if (!el) return;
+        const val = document.getElementById('manCall').value.trim();
+        if (!val || val.length < 3) {
+          el.className = 'ncs-man-warn';
+          el.textContent = '';
+          return;
+        }
+        const hit = get24hMatch(val);
+        if (hit) {
+          const src = hit.source === 'qrz' ? 'QRZ Logbook' : 'this net log';
+          el.textContent = `Heads up: ${stripBaseCall(val)} was already logged within the last 24h (${fmtUtcTime(hit.lastUtcMs)} UTC, ${src}) for this net.`;
+          el.className = 'ncs-man-warn show';
+        } else {
+          el.className = 'ncs-man-warn';
+          el.textContent = '';
+        }
+      }
+
+      syncNcsQrzUi();
+      if (ncsQrzKey && ncsQrzRemember) {
+        setTimeout(() => {
+          if (ncsQrzKey && !ncsQrz.verified && !ncsQrz.checking) {
+            testNcsQrzKey(ncsQrzKey, true);
+          }
+        }, 500);
+      }
 
       // Session start/end toggle (gates auto-queuing & resets timer cleanly)
       const btnToggleSession = document.getElementById('btnToggleSession');
@@ -1290,13 +1967,17 @@
 
       manCallEl.addEventListener('input', () => {
         clearTimeout(lookupTimer);
+        updateManualDupWarn();
         lookupTimer = setTimeout(() => {
           lookupNameForCall(manCallEl.value, manNameEl);
+          enqueue24hCheck(manCallEl.value, false);
         }, 380);
       });
       manCallEl.addEventListener('blur', () => {
         clearTimeout(lookupTimer);
         lookupNameForCall(manCallEl.value, manNameEl);
+        enqueue24hCheck(manCallEl.value, false);
+        updateManualDupWarn();
       });
 
       // Sort order
@@ -1414,6 +2095,7 @@
             note: ''
           });
           saveNcs();
+          enqueue24hCheck(call, false);
           render();
         }
       });
@@ -1478,6 +2160,7 @@
         }
         e.target.reset();
         saveNcs();
+        enqueue24hCheck(call, false);
         render();
       });
 
@@ -1517,7 +2200,7 @@
 
         const qList = document.getElementById('queueList');
         if (!ncs.queue.length) {
-          qList.innerHTML = `<div class="ncs-empty">Waiting for check-ins on TG ${store.getSnapshot().primaryTg || '--'}${ncs.running ? '' : ' (Net stopped — click Start Net to auto-log)'}...</div>`;
+          qList.innerHTML = `<div class="ncs-empty">Waiting for check-ins on TG ${escHtml(store.getSnapshot().primaryTg || '--')}${ncs.running ? '' : ' (Net stopped — click Start Net to auto-log)'}...</div>`;
         } else {
           qList.innerHTML = ncs.queue.map((item, idx) => {
             const isTop = idx === 0;
@@ -1529,6 +2212,7 @@
               item.noCopy ? 'nocopy' : '',
               isTalking ? 'is-talking' : ''
             ].filter(Boolean).join(' ');
+            const safeCall = escHtml(item.call);
             const livePill = isTalking ? `<span class="ncs-pill green">LIVE</span>` : '';
             const badge = item.noCopy
               ? `<span class="ncs-pill red">NO COPY</span>`
@@ -1537,26 +2221,31 @@
                 : isTop
                   ? `<span class="ncs-pill">ON DECK</span>`
                   : '';
+            const hit24 = get24hMatch(item.call);
+            const dupPill = hit24
+              ? `<span class="ncs-pill amber" title="Logged ${escHtml(fmtUtcDate(hit24.lastUtcMs) + ' ' + fmtUtcTime(hit24.lastUtcMs))} UTC (${hit24.source === 'qrz' ? 'QRZ' : 'local'})${hit24.lastComment ? ' — ' + escHtml(hit24.lastComment) : ''}">24H LOGGED</span>`
+              : '';
 
-            const star = `<button class="star-btn ${item.isPriority ? 'on' : ''}" data-star="${item.call}" title="Toggle Priority">${item.isPriority ? '★' : '☆'}</button>`;
+            const star = `<button class="star-btn ${item.isPriority ? 'on' : ''}" data-star="${safeCall}" title="Toggle Priority">${item.isPriority ? '★' : '☆'}</button>`;
             const topControls = isTop ? `
               <div class="top-sub">
-                <div class="top-note">${item.note || 'Ready to log or mark No copy.'}</div>
+                <div class="top-note">${escHtml(item.note || 'Ready to log or mark No copy.')}</div>
                 <div class="top-btns">
-                  <button class="btn-green btn-sm" data-log="${item.call}">Log</button>
-                  <button class="btn-red btn-sm" data-nocopy="${item.call}">No copy</button>
+                  <button class="btn-green btn-sm" data-log="${safeCall}">Log</button>
+                  <button class="btn-red btn-sm" data-nocopy="${safeCall}">No copy</button>
                 </div>
               </div>
-            ` : `<span class="row-note">${item.note || ''}</span>`;
+            ` : `<span class="row-note">${escHtml(item.note || '')}</span>`;
 
             return `
               <div class="${cls}">
                 <span class="pos-num">${idx + 1}</span>
                 ${star}
                 ${flagHtml(item.iso)}
-                <a class="call-link" href="https://www.qrz.com/db/${encodeURIComponent(item.call)}" target="_blank" rel="noopener">${item.call}</a>
-                <span class="row-name">${item.name || ''}</span>
+                <a class="call-link" href="https://www.qrz.com/db/${encodeURIComponent(item.call)}" target="_blank" rel="noopener">${safeCall}</a>
+                <span class="row-name">${escHtml(item.name || '')}</span>
                 ${livePill}
+                ${dupPill}
                 ${badge}
                 <span class="row-meta">TX:${item.txCount}</span>
                 <span class="row-meta">${fmtUtcTime(item.lastHeard)}</span>
@@ -1572,29 +2261,46 @@
           cList.innerHTML = `<div class="ncs-empty">No confirmed stations logged yet.</div>`;
         } else {
           cList.innerHTML = ncs.confirmed.map((item, idx) => {
+            const safeCall = escHtml(item.call);
             const isTalking = liveCall === item.call;
             const livePill = isTalking ? `<span class="ncs-pill green">LIVE</span>` : '';
             const rk = item.rekeyCount || 0;
             const rkBadge = rk > 0
               ? `<span class="ncs-pill ${rk >= 3 ? 'red' : rk >= 2 ? 'amber' : ''}">↺${rk}</span>`
               : '';
+            let qrzPill = '';
+            if (ncsQrz.verified) {
+              const st = item.qrzStatus || 'pending';
+              const errTip = escHtml(item.qrzError || 'Click to retry upload');
+              if (st === 'sent') {
+                qrzPill = `<span class="ncs-pill green qrz-only" title="Uploaded to QRZ Logbook${item.qrzLogId ? ' (#' + escHtml(item.qrzLogId) + ')' : ''}">QRZ ✓</span>`;
+              } else if (st === 'queued') {
+                qrzPill = `<span class="ncs-pill amber clickable qrz-only" data-retry-qrz="${safeCall}" data-retry-idx="${idx}" title="${errTip}">QUEUED</span>`;
+              } else if (st === 'failed') {
+                qrzPill = `<span class="ncs-pill red clickable qrz-only" data-retry-qrz="${safeCall}" data-retry-idx="${idx}" title="${errTip}">FAILED</span>`;
+              } else {
+                qrzPill = `<span class="ncs-pill amber qrz-only" title="Ready for batch upload to QRZ">PENDING</span>`;
+              }
+            }
             return `
               <div class="q-row ${isTalking ? 'is-talking' : ''}">
                 <span class="pos-num">${idx + 1}</span>
                 ${flagHtml(item.iso)}
-                <a class="call-link" href="https://www.qrz.com/db/${encodeURIComponent(item.call)}" target="_blank" rel="noopener">${item.call}</a>
-                <span class="row-name">${item.name || ''}</span>
+                <a class="call-link" href="https://www.qrz.com/db/${encodeURIComponent(item.call)}" target="_blank" rel="noopener">${safeCall}</a>
+                <span class="row-name">${escHtml(item.name || '')}</span>
                 ${livePill}
+                ${qrzPill}
                 <span class="row-meta">${fmtUtcTime(item.confirmedAt)}</span>
                 <span class="row-meta">${item.lastDur || 0}s</span>
-                <span class="row-meta">RST:${item.rst || '59'}</span>
+                <span class="row-meta">RST:${escHtml(item.rst || '59')}</span>
                 ${rkBadge}
-                <span class="row-note">${item.comments || ''}</span>
-                <button class="btn-sm" data-requeue="${item.call}">Re-queue</button>
+                <span class="row-note">${escHtml(item.comments || '')}</span>
+                <button class="btn-sm" data-requeue="${safeCall}">Re-queue</button>
               </div>
             `;
           }).join('');
         }
+        syncNcsQrzUi();
       }
 
       // Clear No-copy stations from Queue
@@ -1679,13 +2385,28 @@
         }
       });
 
-      // Re-queue from Confirmed
-      document.getElementById('confirmedList').addEventListener('click', (e) => {
+      // Confirmed list click delegation (Re-queue + per-row QRZ retry)
+      document.getElementById('confirmedList').addEventListener('click', async (e) => {
+        const retryEl = e.target.closest('[data-retry-idx]');
+        if (retryEl && ncsQrz.verified) {
+          const rIdx = Number(retryEl.getAttribute('data-retry-idx'));
+          const row = ncs.confirmed[rIdx];
+          if (row && ['pending', 'queued', 'failed'].includes(row.qrzStatus)) {
+            setFooterNote(`Retrying upload for ${row.call}…`);
+            const res = await uploadConfirmedRowToQrz(row);
+            setFooterNote(res.ok ? `Uploaded ${row.call} to QRZ ✓` : `Upload failed for ${row.call}: ${res.error}`);
+            render();
+          }
+          return;
+        }
         const rqCall = e.target.getAttribute('data-requeue');
         if (!rqCall) return;
         const idx = ncs.confirmed.findIndex(x => x.call === rqCall);
         if (idx < 0) return;
         const item = ncs.confirmed.splice(idx, 1)[0];
+        if (item.qrzStatus === 'sent') {
+          setFooterNote(`${item.call} re-queued (note: QRZ Logbook still holds the uploaded record).`);
+        }
         const now = Date.now();
         ncs.queue.push({
           call: item.call,
@@ -1705,6 +2426,43 @@
         });
         saveNcs();
         render();
+      });
+
+      // Refresh 24h QRZ check for queued stations
+      document.getElementById('btnRefresh24h').addEventListener('click', () => {
+        if (!ncsQrz.verified) return;
+        const pNorm = normPrefix(getNetCommentPrefix());
+        if (!pNorm) {
+          setFooterNote('Set a Net Event Info prefix in Settings first for 24h QRZ matching.');
+          return;
+        }
+        ncs.queue.forEach(item => enqueue24hCheck(item.call, true));
+        setFooterNote(`Checking ${ncs.queue.length} queued station(s) against QRZ (24h)…`);
+      });
+
+      // Batch upload pending/queued/failed confirmed rows to QRZ
+      document.getElementById('btnBatchUploadQrz').addEventListener('click', async () => {
+        if (!ncsQrz.verified || ncsQrz.uploading) return;
+        const targets = ncs.confirmed.filter(r => ['pending', 'queued', 'failed'].includes(r.qrzStatus));
+        if (!targets.length) return;
+        ncsQrz.uploading = true;
+        syncNcsQrzUi();
+        let sent = 0;
+        let left = 0;
+        for (let i = 0; i < targets.length; i++) {
+          const row = targets[i];
+          setFooterNote(`Uploading ${i + 1}/${targets.length}: ${row.call}…`);
+          const res = await uploadConfirmedRowToQrz(row);
+          if (res.ok) sent += 1;
+          else left += 1;
+          render();
+          if (i < targets.length - 1) await new Promise(r => setTimeout(r, 150));
+        }
+        ncsQrz.uploading = false;
+        syncNcsQrzUi();
+        setFooterNote(left === 0
+          ? `Uploaded ${sent} QSO(s) to QRZ Logbook ✓`
+          : `Uploaded ${sent}, ${left} still pending/failed.`);
       });
 
       // 5-Bar VU Meter LED logic
@@ -1729,6 +2487,22 @@
 
       // Log Modal
       const modalLog = document.getElementById('modalLog');
+      function updateLogDupBanner(call) {
+        const b = document.getElementById('logDupBanner');
+        if (!b) return;
+        const hit = get24hMatch(call);
+        if (hit) {
+          const src = hit.source === 'qrz' ? 'QRZ Logbook' : 'this net log';
+          b.textContent = `Already logged in the last 24h for this net (${fmtUtcTime(hit.lastUtcMs)} UTC, ${src}). Confirm only if you intend to log again.`;
+          b.className = 'ncs-banner show is-warn';
+        } else if (ncsQrz.verified && !normPrefix(getNetCommentPrefix())) {
+          b.textContent = 'Tip: Set Net Event Info in Settings to enable 24h same-comment duplicate checks against QRZ.';
+          b.className = 'ncs-banner show is-info';
+        } else {
+          b.className = 'ncs-banner';
+          b.textContent = '';
+        }
+      }
       function openLogModal(call) {
         const item = ncs.queue.find(x => x.call === call);
         if (!item) return;
@@ -1740,12 +2514,43 @@
         document.getElementById('logAddr').textContent = item.city || geo.country || '--';
         document.getElementById('logTime').textContent = `${fmtUtcDate(item.lastHeard)} ${fmtUtcTime(item.lastHeard)} UTC`;
         document.getElementById('logDur').textContent = `${item.lastDur || 0}s`;
-        setRstMeter('59');
+        const logBandEl = document.getElementById('logBand');
+        const logModeEl = document.getElementById('logMode');
+        const logFreqEl = document.getElementById('logFreq');
+        const logPwrEl = document.getElementById('logPwr');
+        if (logBandEl) logBandEl.value = ncsQrzCfg.band !== undefined ? ncsQrzCfg.band : '70cm';
+        const sug = getSuggestedNcsMode();
+        const sugVal = sug.submode ? `${sug.mode}:${sug.submode}` : sug.mode;
+        if (logModeEl) {
+          const hasOpt = Array.from(logModeEl.options).some(o => o.value === sugVal);
+          logModeEl.value = hasOpt ? sugVal : 'DIGITALVOICE:DMR';
+        }
+        if (logFreqEl) logFreqEl.value = ncs.freq || '';
+        if (logPwrEl) logPwrEl.value = ncsQrzCfg.txPwr || '';
+        setRstMeter(ncsQrzCfg.rstRcvd || '59');
 
-        const prefill = [ncs.netName, item.note].filter(Boolean).join(' - ');
-        document.getElementById('logComments').value = prefill;
+        const prefix = getNetCommentPrefix();
+        const preEl = document.getElementById('logPrefixPreview');
+        if (preEl) {
+          if (prefix) {
+            preEl.textContent = `Prefix: ${prefix}`;
+            preEl.style.display = 'inline-block';
+          } else {
+            preEl.style.display = 'none';
+          }
+        }
+        document.getElementById('logComments').value = item.note || '';
+        const stEl = document.getElementById('logQrzStatus');
+        if (stEl) { stEl.textContent = ''; stEl.className = 'ncs-qrz-status'; }
+        const confirmBtn = document.getElementById('confirmLogBtn');
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = !ncsQrz.verified
+          ? 'Confirm'
+          : (ncsQrzCfg.uploadMode === 'auto' ? 'Confirm & Upload' : 'Confirm (Pending)');
 
+        updateLogDupBanner(item.call);
         modalLog.classList.add('open');
+        enqueue24hCheck(item.call, false);
 
         svc.resolveCallsignGeo(item.call, (exact) => {
           if (activeLogCall === call && exact && exact.city) {
@@ -1760,40 +2565,76 @@
       }
       document.getElementById('closeLogModal').onclick = closeLog;
       document.getElementById('cancelLogModal').onclick = closeLog;
-      document.getElementById('confirmLogBtn').onclick = () => {
+      document.getElementById('confirmLogBtn').onclick = async () => {
         if (!activeLogCall) return;
         const idx = ncs.queue.findIndex(x => x.call === activeLogCall);
-        if (idx >= 0) {
-          const item = ncs.queue.splice(idx, 1)[0];
-          ncs.confirmed.push({
-            call: item.call,
-            name: item.name,
-            city: item.city || '',
-            iso: item.iso,
-            dmrId: item.dmrId || '',
-            txCount: item.txCount || 1,
-            rekeyCount: 0,
-            confirmedAt: Date.now(),
-            lastDur: item.lastDur || 0,
-            rst: logRstInput.value || '59',
-            comments: document.getElementById('logComments').value.trim()
-          });
+        if (idx < 0) { closeLog(); return; }
+        const item = ncs.queue.splice(idx, 1)[0];
+        const prefix = getNetCommentPrefix();
+        const remarks = document.getElementById('logComments').value.trim();
+        const combinedComment = [prefix, remarks].filter(Boolean).join(' - ');
+        const modeRaw = document.getElementById('logMode') ? document.getElementById('logMode').value : 'DIGITALVOICE:DMR';
+        const modeParts = modeRaw.includes(':') ? modeRaw.split(':') : [modeRaw, ''];
+        const sug = getSuggestedNcsMode();
 
-          if (idx === 0) {
-            const nextPrioNc = ncs.queue
-              .filter(x => x.isPriority && x.noCopy)
-              .sort((a, b) => (a.noCopyAt || 0) - (b.noCopyAt || 0))[0];
-            if (nextPrioNc) {
-              nextPrioNc.noCopy = false;
-              const minPrioAt = ncs.queue
-                .filter(x => x.isPriority && !x.noCopy)
-                .reduce((min, x) => Math.min(min, x.priorityAt || Date.now()), Date.now());
-              nextPrioNc.priorityAt = minPrioAt - 1;
-            }
+        const row = {
+          call: item.call,
+          name: item.name,
+          city: item.city || '',
+          iso: item.iso,
+          dmrId: item.dmrId || '',
+          txCount: item.txCount || 1,
+          rekeyCount: 0,
+          confirmedAt: Date.now(),
+          lastDur: item.lastDur || 0,
+          rst: logRstInput.value || '59',
+          rstSent: ncsQrzCfg.rstSent || '59',
+          band: document.getElementById('logBand') ? document.getElementById('logBand').value : ncsQrzCfg.band,
+          mode: ncsQrz.verified ? modeParts[0] : sug.mode,
+          submode: ncsQrz.verified ? (modeParts[1] || '') : sug.submode,
+          freq: document.getElementById('logFreq') ? document.getElementById('logFreq').value.trim() : (ncs.freq || ''),
+          txPwr: document.getElementById('logPwr') ? document.getElementById('logPwr').value.trim() : (ncsQrzCfg.txPwr || ''),
+          commentPrefix: prefix,
+          comments: combinedComment,
+          qrzStatus: ncsQrz.verified ? 'pending' : 'local',
+          qrzLogId: '',
+          qrzError: ''
+        };
+        ncs.confirmed.push(row);
+
+        if (idx === 0) {
+          const nextPrioNc = ncs.queue
+            .filter(x => x.isPriority && x.noCopy)
+            .sort((a, b) => (a.noCopyAt || 0) - (b.noCopyAt || 0))[0];
+          if (nextPrioNc) {
+            nextPrioNc.noCopy = false;
+            const minPrioAt = ncs.queue
+              .filter(x => x.isPriority && !x.noCopy)
+              .reduce((min, x) => Math.min(min, x.priorityAt || Date.now()), Date.now());
+            nextPrioNc.priorityAt = minPrioAt - 1;
           }
+        }
 
-          saveNcs();
+        saveNcs();
+        render();
+
+        if (ncsQrz.verified && ncsQrzCfg.uploadMode === 'auto') {
+          const confirmBtn = document.getElementById('confirmLogBtn');
+          const stEl = document.getElementById('logQrzStatus');
+          confirmBtn.disabled = true;
+          confirmBtn.textContent = 'Uploading…';
+          if (stEl) { stEl.textContent = 'Uploading to QRZ Logbook…'; stEl.className = 'ncs-qrz-status'; }
+          const res = await uploadConfirmedRowToQrz(row);
           render();
+          if (res.ok) {
+            setFooterNote(`Logged & uploaded ${row.call} to QRZ ✓`);
+          } else {
+            setFooterNote(res.queued
+              ? `${row.call} confirmed locally (queued for QRZ retry).`
+              : `${row.call} confirmed locally (QRZ failed: ${res.error})`);
+          }
+        } else if (ncsQrz.verified) {
+          setFooterNote(`${row.call} confirmed (ready for batch upload).`);
         }
         closeLog();
       };
@@ -1834,63 +2675,89 @@
         const baseName = `tmncs_${callSlug}_${netSlug}_${dateTag}`;
 
         if (fmt === 'csv') {
-          const header = 'Pos,Date_UTC,Time_UTC,Callsign,Name,RST,Duration_Sec,TX_Count,Rekey_Count,Comments\n';
+          const header = 'Pos,Date_UTC,Time_UTC,Callsign,Name,Band,Mode,Submode,RST_Rcvd,RST_Sent,Duration_Sec,TX_Count,Rekey_Count,QRZ_Status,Comments\n';
           const rows = ncs.confirmed.map((r, i) => {
-            const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const esc = (v) => {
+              let str = String(v ?? '');
+              if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+              return `"${str.replace(/"/g, '""')}"`;
+            };
+            const sug = getSuggestedNcsMode();
             return [
               i + 1,
               fmtUtcDate(r.confirmedAt),
               fmtUtcTime(r.confirmedAt),
               r.call,
               r.name || '',
+              r.band || ncsQrzCfg.band || '',
+              r.mode || sug.mode,
+              r.submode !== undefined ? r.submode : sug.submode,
               r.rst || '59',
+              r.rstSent || ncsQrzCfg.rstSent || '59',
               r.lastDur || 0,
               r.txCount || 1,
               r.rekeyCount || 0,
+              r.qrzStatus || 'local',
               r.comments || ''
             ].map(esc).join(',');
           }).join('\n');
-          downloadFile(`${baseName}.csv`, header + rows, 'text/csv');
+          downloadFile(`${baseName}.csv`, header + rows, 'text/csv;charset=utf-8');
         } else {
           const field = (name, val) => {
-            const str = String(val ?? '');
+            const str = String(val ?? '').replace(/[<>]/g, '').replace(/[\r\n]+/g, ' ').trim();
+            if (!str) return '';
             return `<${name}:${str.length}>${str} `;
           };
           const stationCall = s.myCallsign || myCall;
           const opVal = ncs.operator || stationCall;
           const myGrid = s.homeGrid || '';
-          const freqVal = ncs.freq || '';
+          const sug = getSuggestedNcsMode();
 
-          let out = `TalkMap NCS ADIF Export\n<EOH>\n`;
+          let out = `TalkMap NCS ADIF Export\n<ADIF_VER:5>3.1.4\n<PROGRAMID:11>TalkMap NCS\n<EOH>\n`;
           ncs.confirmed.forEach(r => {
             const d = fmtUtcDate(r.confirmedAt).replace(/-/g, '');
-            const t = fmtUtcTime(r.confirmedAt).replace(/:/g, '');
+            const t = fmtUtcTime(r.confirmedAt).replace(/:/g, '').slice(0, 4);
             out += field('CALL', r.call)
               + field('QSO_DATE', d)
               + field('TIME_ON', t)
-              + field('MODE', 'DMR')
-              + (freqVal ? field('FREQ', freqVal) : '')
+              + field('BAND', r.band !== undefined ? r.band : ncsQrzCfg.band)
+              + field('MODE', r.mode || sug.mode)
+              + field('SUBMODE', r.submode !== undefined ? r.submode : sug.submode)
+              + field('FREQ', r.freq || ncs.freq || '')
+              + field('TX_PWR', r.txPwr || ncsQrzCfg.txPwr || '')
               + field('RST_RCVD', r.rst || '59')
-              + field('RST_SENT', '59')
+              + field('RST_SENT', r.rstSent || ncsQrzCfg.rstSent || '59')
               + field('STATION_CALLSIGN', stationCall)
               + field('OPERATOR', opVal)
-              + (myGrid ? field('MY_GRIDSQUARE', myGrid) : '')
-              + (r.name ? field('NAME', r.name) : '')
-              + (r.comments ? field('COMMENT', r.comments) : '')
+              + field('MY_GRIDSQUARE', myGrid)
+              + field('NAME', r.name || '')
+              + field('QTH', r.city || '')
+              + field('COMMENT', r.comments || '')
               + `<EOR>\n`;
           });
-          downloadFile(`${baseName}.adi`, out, 'text/plain');
+          downloadFile(`${baseName}.adi`, out, 'text/plain;charset=utf-8');
         }
         modalExport.classList.remove('open');
       };
 
-      // Clear Confirmed Modal with Confirmation Checkbox
+      // Clear Confirmed Modal with Confirmation Checkbox + unsent warning
       const modalClear = document.getElementById('modalClear');
       const chkClear = document.getElementById('chkConfirmClear');
       const doClearBtn = document.getElementById('doClearBtn');
+      const clearUnsentWarn = document.getElementById('clearUnsentWarn');
       document.getElementById('btnOpenClear').onclick = () => {
         chkClear.checked = false;
         doClearBtn.disabled = true;
+        const unsent = ncs.confirmed.filter(r => ['pending', 'queued', 'failed'].includes(r.qrzStatus)).length;
+        if (clearUnsentWarn) {
+          if (unsent > 0 && ncsQrz.verified) {
+            clearUnsentWarn.textContent = `Warning: ${unsent} confirmed QSO(s) have not been uploaded to QRZ yet. Upload or export first.`;
+            clearUnsentWarn.className = 'ncs-banner show is-warn';
+          } else {
+            clearUnsentWarn.className = 'ncs-banner';
+            clearUnsentWarn.textContent = '';
+          }
+        }
         modalClear.classList.add('open');
       };
       chkClear.addEventListener('change', () => { doClearBtn.disabled = !chkClear.checked; });
@@ -1905,17 +2772,87 @@
         closeClear();
       };
 
-      // Net Control Settings Modal
+      // Net Control Settings Modal (+ Isolated NCS QRZ Logbook settings)
       const modalNcsCfg = document.getElementById('modalNcsCfg');
-      document.getElementById('ncsCallBadge').onclick = () => {
+      const cfgQrzKeyEl = document.getElementById('cfgQrzKey');
+      const cfgQrzEyeBtn = document.getElementById('cfgQrzEyeBtn');
+      const cfgQrzRememberEl = document.getElementById('cfgQrzRemember');
+      function openNcsCfgModal() {
         const s = store.getSnapshot();
         document.getElementById('cfgCall').value = s.myCallsign || myCall;
         document.getElementById('cfgOperator').value = ncs.operator || s.myCallsign || myCall;
         document.getElementById('cfgGrid').value = s.homeGrid || '';
         document.getElementById('cfgFreq').value = ncs.freq || '';
         document.getElementById('cfgEvent').value = ncs.netName || '';
+        cfgQrzKeyEl.value = '';
+        cfgQrzKeyEl.type = 'password';
+        cfgQrzEyeBtn.textContent = 'Show';
+        const masked = ncsQrzKey
+          ? (ncsQrzKey.length <= 8 ? '••••' : `${ncsQrzKey.slice(0, 4)}••••${ncsQrzKey.slice(-4)}`)
+          : '';
+        cfgQrzKeyEl.placeholder = masked ? `${masked} (enter to replace)` : 'XXXX-XXXX-XXXX-XXXX';
+        cfgQrzRememberEl.checked = ncsQrzRemember;
+        document.getElementById('cfgQrzUploadMode').value = ncsQrzCfg.uploadMode || 'auto';
+        document.getElementById('cfgQrzBand').value = ncsQrzCfg.band !== undefined ? ncsQrzCfg.band : '70cm';
+        document.getElementById('cfgQrzMode').value = ncsQrzCfg.modeOverride || 'auto';
+        document.getElementById('cfgQrzPwr').value = ncsQrzCfg.txPwr || '';
+        document.getElementById('cfgQrzRstSent').value = ncsQrzCfg.rstSent || '59';
+        document.getElementById('cfgQrzRstRcvd').value = ncsQrzCfg.rstRcvd || '59';
+        syncNcsQrzUi();
         modalNcsCfg.classList.add('open');
-      };
+      }
+      document.getElementById('ncsCallBadge').onclick = openNcsCfgModal;
+      document.getElementById('ncsCallBadge').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNcsCfgModal(); }
+      });
+      cfgQrzEyeBtn.addEventListener('click', () => {
+        const show = cfgQrzKeyEl.type === 'password';
+        cfgQrzKeyEl.type = show ? 'text' : 'password';
+        cfgQrzEyeBtn.textContent = show ? 'Hide' : 'Show';
+      });
+      document.getElementById('cfgQrzTestBtn').addEventListener('click', async () => {
+        const typed = cfgQrzKeyEl.value.trim();
+        const res = await testNcsQrzKey(typed || ncsQrzKey, cfgQrzRememberEl.checked);
+        if (res && res.ok) {
+          cfgQrzKeyEl.value = '';
+          cfgQrzKeyEl.type = 'password';
+          cfgQrzEyeBtn.textContent = 'Show';
+          const masked = ncsQrzKey.length <= 8 ? '••••' : `${ncsQrzKey.slice(0, 4)}••••${ncsQrzKey.slice(-4)}`;
+          cfgQrzKeyEl.placeholder = `${masked} (enter to replace)`;
+        }
+      });
+      cfgQrzRememberEl.addEventListener('change', () => {
+        ncsQrzRemember = cfgQrzRememberEl.checked;
+        try {
+          localStorage.setItem(LS_NCS_QRZ_REMEMBER, ncsQrzRemember ? '1' : '0');
+          if (ncsQrzRemember && ncsQrzKey && ncsQrz.verified) localStorage.setItem(LS_NCS_QRZ_KEY, ncsQrzKey);
+          else if (!ncsQrzRemember) localStorage.removeItem(LS_NCS_QRZ_KEY);
+        } catch {}
+      });
+      document.getElementById('cfgQrzDisconnectBtn').addEventListener('click', () => {
+        ncsQrzKey = '';
+        ncsQrzRemember = false;
+        ncsQrz.verified = false;
+        ncsQrz.checking = false;
+        ncsQrz.callsign = '';
+        ncsQrz.bookName = '';
+        ncsQrz.qsoCount = 0;
+        ncsQrz.confirmedCount = 0;
+        ncsQrz.dxccCount = 0;
+        ncsQrz.error = '';
+        qrz24hCache = {};
+        try {
+          localStorage.removeItem(LS_NCS_QRZ_KEY);
+          localStorage.removeItem(LS_NCS_QRZ_REMEMBER);
+          localStorage.removeItem(LS_NCS_QRZ_24H);
+        } catch {}
+        cfgQrzKeyEl.value = '';
+        cfgQrzKeyEl.placeholder = 'XXXX-XXXX-XXXX-XXXX';
+        cfgQrzRememberEl.checked = false;
+        syncNcsQrzUi();
+        render();
+      });
+
       const closeNcsCfg = () => modalNcsCfg.classList.remove('open');
       document.getElementById('closeNcsCfg').onclick = closeNcsCfg;
       document.getElementById('cancelNcsCfg').onclick = closeNcsCfg;
@@ -1928,11 +2865,25 @@
         if (nextGrid && store.setHomeGrid(nextGrid)) {
           refreshLocalWeather();
         }
+        const prevNet = ncs.netName;
         ncs.operator = document.getElementById('cfgOperator').value.trim();
         ncs.freq = document.getElementById('cfgFreq').value.trim();
         ncs.netName = document.getElementById('cfgEvent').value.trim();
+        if (ncsQrz.verified) {
+          ncsQrzCfg.uploadMode = document.getElementById('cfgQrzUploadMode').value === 'manual' ? 'manual' : 'auto';
+          ncsQrzCfg.band = document.getElementById('cfgQrzBand').value;
+          ncsQrzCfg.modeOverride = document.getElementById('cfgQrzMode').value || 'auto';
+          ncsQrzCfg.txPwr = document.getElementById('cfgQrzPwr').value.replace(/[^0-9.]/g, '').slice(0, 10);
+          ncsQrzCfg.rstSent = document.getElementById('cfgQrzRstSent').value.trim().slice(0, 8) || '59';
+          ncsQrzCfg.rstRcvd = document.getElementById('cfgQrzRstRcvd').value.trim().slice(0, 8) || '59';
+          saveNcsQrzCfg();
+        }
         saveNcs();
         updateHeaderMeta();
+        if (prevNet !== ncs.netName && ncsQrz.verified) {
+          ncs.queue.forEach(item => enqueue24hCheck(item.call, false));
+        }
+        render();
         closeNcsCfg();
       };
 

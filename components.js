@@ -1436,6 +1436,7 @@
                 <span>QRZ Logbook (Optional)</span>
                 <span class="tm-cfg-lb-badge" data-ref="cfgLbBadge" style="display:none">Verified</span>
               </div>
+              <div class="tm-cfg-hint" style="margin:-4px 0 9px;line-height:1.35;">Unlock worked-before / NEW badges on live cards and lists, quick QSO logging with duplicate alerts, offline retry queue, and ADIF/CSV export.</div>
               <div class="tm-cfg-field">
                 <label for="tmCfgLbKey">Logbook API Key</label>
                 <div class="tm-cfg-key-row">
@@ -2317,9 +2318,20 @@
           cfgLbStatus.textContent = lb.error;
           cfgLbStatus.className = 'tm-cfg-lb-status is-error';
         } else if (isVerified) {
-          const cnt = Number(lb.qsoCount || 0).toLocaleString();
           const callLabel = lb.callsign ? ` (${lb.callsign})` : '';
-          cfgLbStatus.textContent = `Connected${callLabel} • ${cnt} QSOs in QRZ Logbook`;
+          const parts = [`Connected${callLabel}`];
+          if (lb.bookName) parts.push(lb.bookName);
+          const qCnt = Number(lb.qsoCount || 0);
+          const cfCnt = Number(lb.confirmedCount || 0);
+          const dxCnt = Number(lb.dxccCount || 0);
+          if (qCnt > 0) {
+            parts.push(`${qCnt.toLocaleString()} QSOs`);
+          } else {
+            if (cfCnt > 0) parts.push(`${cfCnt.toLocaleString()} confirmed`);
+            if (dxCnt > 0) parts.push(`${dxCnt.toLocaleString()} DXCC`);
+            if (cfCnt === 0 && dxCnt === 0) parts.push('0 QSOs');
+          }
+          cfgLbStatus.textContent = parts.join(' • ');
           cfgLbStatus.className = 'tm-cfg-lb-status is-ok';
         } else {
           cfgLbStatus.textContent = '';

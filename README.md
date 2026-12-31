@@ -32,7 +32,9 @@ Real-time amateur radio activity monitor for **BrandMeister DMR** and **D-STAR (
 - **QRZ Logbook Worked Before sync (Phase 3)**: After a live `STATUS=OK` verification, TalkMap incrementally syncs your QRZ Logbook via `AFTERLOGID` pagination into local browser `IndexedDB` (`talkmap_logbook_v1`) with `Sync` and `Full` refresh controls inside the verified Settings panel. Subtle `✓` (worked before) and `NEW` badges appear on the Hero card, Working card, and Primary/Secondary history rows — strictly hidden until verified and synced.
 - **Click/touch-to-copy DMR ID**: Clicking or tapping the numeric DMR ID on the Hero or Working card copies only the digits (with brief `"Copied <id>"` feedback and clipboard fallback) for all users.
 - **QRZ Quick Logger & ADIF Export (Phase 4)**: Adds a strictly gated `Log` button on the Working card opening an `ncs.html`-inspired confirmation modal with 5-bar VU-meter LED RST selectors (`51`–`59`), editable UTC date/time, configurable defaults (band, mode/auto DMR & D-STAR, freq, power, default RST Sent/Rcvd), non-blocking duplicate/worked-before alerts, instant local `IndexedDB` badge updates on success, an offline pending retry queue, and an ADIF (`.adi`) / CSV (`.csv`) export modal with checkbox-guarded local clear.
-- Updated cache-busting query tokens across all entry points and layouts to `v35`.
+- **NCS Mode QRZ Logbook integration (`ncs.html` v2.3)**: Adds a cog icon on the config button, local time beside UTC, and the session timer below weather. Includes a completely isolated BYOAK QRZ Logbook API key, defaults, and 24-hour same-comment net duplicate check (no lifetime worked-before clutter), configurable auto-log on confirm or manual batch upload (`Upload QRZ`), per-row status & retry, helper text explaining what the QRZ key unlocks (also added to main TalkMap Settings), upgraded ADIF 3.1.4 / formula-safe CSV export, and HTML escaping on dynamic rows.
+- **QRZ Logbook status parser fix**: Updated both `server.js` and `worker.js` to split any valid `KEY=` header field after separating `ADIF=`, preventing fields like `BOOK_NAME` from corrupting `RESULT=OK`. Also maps `OWNER` as a fallback callsign and shows the connected logbook name and available counts in Settings and NCS Mode.
+- Updated cache-busting query tokens across all entry points and layouts to `v37`.
 
 ---
 
@@ -126,7 +128,7 @@ Default talkgroups, directory presets, layouts, themes, BrandMeister Socket.IO e
 ## Project Structure
 
 ```text
-├── index.html               # App entry point & asset loader (v35)
+├── index.html               # App entry point & asset loader (v37)
 ├── core-v2.js               # Thin boot & Shadow DOM layout loader
 ├── services.js              # BrandMeister Socket.IO, REF030C, QRZ, weather, state store & pinning
 ├── components.js            # UI shell, Hero & Working cards, lists, TG picker, settings, Hoseline drawer
