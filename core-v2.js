@@ -19,8 +19,8 @@
   async function mountLayout(hostEl, layoutName, api) {
     const [themeCss, layoutHtml] = await Promise.all([
       // Option 1: backticks (evaluates Date.now())
-      fetch(`./themes.css?v=v10`).then(r => (r.ok ? r.text() : '')),
-      fetch(`./layouts/${layoutName}.htm?v=v10`).then(r => {
+      fetch(`./themes.css?v=v11`).then(r => (r.ok ? r.text() : '')),
+      fetch(`./layouts/${layoutName}.htm?v=v11`).then(r => {
         if (!r.ok) throw new Error(`Layout not found: ${layoutName}`);
         return r.text();
       })
@@ -141,6 +141,14 @@
         if (typeof store.setSecondaryTgs === 'function') store.setSecondaryTgs(list);
       },
       updateChannel: (index, tg, label) => store.updateChannel(index, tg, label),
+      addChannel: (tg, label) => {
+        if (typeof store.addChannel === 'function') return store.addChannel(tg, label);
+        return false;
+      },
+      removeChannel: (tg) => {
+        if (typeof store.removeChannel === 'function') return store.removeChannel(tg);
+        return false;
+      },
       setHomeGrid: (grid) => store.setHomeGrid(grid),
       setMyCallsign: (cs) => store.setMyCallsign(cs),
       setLayout,

@@ -891,28 +891,31 @@
     const dirList = Array.isArray(cfg.tgDirectory) ? cfg.tgDirectory : [];
     const dirMap = new Map(dirList.map(item => [normalizeTg(item.tg), item]));
 
-    function build12Channels(source) {
-      const base = Array.isArray(source) ? source.slice() : [];
+    function normalizeChannels(source) {
+      const base = Array.isArray(source) ? source : [];
       const out = [];
-      for (let i = 0; i < 12; i++) {
+      const seen = new Set();
+      for (let i = 0; i < base.length; i++) {
         const raw = base[i];
-        const tg = normalizeTg(raw && raw.tg) || normalizeTg(dirList[i] && dirList[i].tg) || DEFAULT_12_TGS[i];
+        const tg = normalizeTg(raw && raw.tg);
+        if (!tg || seen.has(tg)) continue;
+        seen.add(tg);
         const fromDir = dirMap.get(tg);
         const label = (raw && String(raw.label || '').trim()) ||
           (fromDir && String(fromDir.label || '').trim()) ||
           `TG ${tg}`;
-        out.push({ id: `${i + 1}`, label, tg });
+        out.push({ id: tg, label, tg });
       }
       return out;
     }
 
-    let savedChannels = build12Channels(cfg.channels);
+    let savedChannels = normalizeChannels(cfg.channels);
     try {
       const rawCh = lsGet(LS.channels, '');
       if (rawCh) {
         const parsed = JSON.parse(rawCh);
-        if (Array.isArray(parsed) && parsed.length) {
-          savedChannels = build12Channels(parsed);
+        if (Array.isArray(parsed)) {
+          savedChannels = normalizeChannels(parsed);
         }
       }
     } catch {}
@@ -1169,6 +1172,55 @@
           saveSecondaryHistory(state.secondaryHistory);
         }
       }
+      emit(true);
+      return true;
+    }
+
+    function addChannel(tg, label) {
+      const cleanTg = normalizeTg(tg);
+      if (!cleanTg) return false;
+      const fromDir = dirMap.get(cleanTg);
+      const cleanLabel = String(label || '').trim() ||
+        (fromDir && String(fromDir.label || '').trim()) ||
+        `TG ${cleanTg}`;
+      const existing = state.channels.find(c => c.tg === cleanTg);
+      if (existing) {
+        existing.label = cleanLabel;
+      } else {
+        state.channels.push({ id: cleanTg, label: cleanLabel, tg: cleanTg });
+      }
+      lsSet(LS.channels, JSON.stringify(state.channels));
+      emit(true);
+      return true;
+    }
+
+    function removeChannel(tg) {
+      const cleanTg = normalizeTg(tg);
+      if (!cleanTg) return false;
+      const next = state.channels.filter(c => c.tg !== cleanTg);
+      if (next.length === state.channels.length) return false;
+      state.channels = next;
+      lsSet(LS.channels, JSON.stringify(state.channels));
+
+      if (state.secondaryTgs.includes(cleanTg)) {
+        state.secondaryTgs = state.secondaryTgs.filter(t => t !== cleanTg);
+        state.secondaryHistory = state.secondaryHistory.filter(r => r.tgNum !== cleanTg);
+        lsSet(LS.secondaryTgs, JSON.stringify(state.secondaryTgs));
+        saveSecondaryHistory(state.secondaryHistory);
+      }
+
+      if (state.primaryTg === cleanTg) {
+        clearTimeout(watchdogTimer);
+        state.primaryTg = state.channels.length ? state.channels[0].tg : '';
+        state.isTx = false;
+        state.active = null;
+        lsSet(LS.primaryTg, state.primaryTg);
+        if (!state.primaryTg) {
+          state.primaryHistory = [];
+          savePrimaryHistory(state.primaryHistory);
+        }
+      }
+
       emit(true);
       return true;
     }
@@ -1503,6 +1555,8 @@
       toggleSecondaryTg,
       setSecondaryTgs,
       updateChannel,
+      addChannel,
+      removeChannel,
       ingest
     };
     window.__tmStoreV2 = api;

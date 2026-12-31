@@ -566,36 +566,88 @@
 
           .tm-tg-popover {
             display: none; position: fixed; z-index: 9995;
-            width: min(468px, calc(100vw - 24px));
+            width: min(440px, calc(100vw - 24px));
             background: var(--tm-popover-bg, #0f172a); border: 1px solid var(--tm-border);
-            border-radius: 12px; padding: 10px; box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55);
+            border-radius: 12px; padding: 12px; box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55);
           }
           .tm-tg-popover.open { display: block; }
           .tm-tg-pop-meta {
             display: flex; justify-content: space-between; align-items: center;
-            font-size: 0.66rem; color: var(--tm-muted); margin-bottom: 8px; padding: 0 2px;
+            font-size: 0.72rem; font-weight: 700; color: var(--tm-text);
+            margin-bottom: 10px; padding: 0 2px;
           }
-          .tm-tg-grid-3x4 {
-            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+          .tm-tg-pop-close {
+            background: transparent; border: 1px solid var(--tm-border);
+            color: var(--tm-muted); border-radius: 6px; padding: 2px 7px;
+            font-size: 0.72rem; cursor: pointer; line-height: 1.2;
           }
-          .tm-tg-slot-btn {
-            width: 100%; height: 32px; padding: 0 8px; border-radius: 7px;
+          .tm-tg-pop-close:hover { color: var(--tm-text); border-color: var(--tm-accent); }
+          .tm-tg-add-row {
+            display: flex; gap: 6px; align-items: center; margin-bottom: 10px;
+          }
+          .tm-tg-input {
+            background: var(--tm-surface); color: var(--tm-text);
+            border: 1px solid var(--tm-border); border-radius: 7px;
+            padding: 7px 9px; font-size: 0.76rem; outline: none; min-width: 0;
+            box-sizing: border-box;
+          }
+          .tm-tg-input:focus { border-color: var(--tm-accent); }
+          .tm-tg-input-num {
+            width: 82px; flex: 0 0 82px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+          }
+          .tm-tg-input-label { flex: 1 1 auto; }
+          .tm-tg-add-btn {
+            flex: 0 0 auto; padding: 7px 12px; border-radius: 7px;
+            border: 1px solid var(--tm-live); background: var(--tm-live);
+            color: #052e16; font-size: 0.74rem; font-weight: 700;
+            cursor: pointer; white-space: nowrap;
+          }
+          .tm-tg-add-btn:hover { filter: brightness(1.08); }
+          .tm-tg-chips {
+            display: flex; flex-wrap: wrap; gap: 7px;
+            min-height: 44px; max-height: 220px; overflow-y: auto;
+            padding: 9px; border-radius: 8px;
+            border: 1px solid var(--tm-border);
+            background: rgba(0, 0, 0, 0.18);
+            background: color-mix(in srgb, var(--tm-bg) 55%, transparent);
+            align-items: flex-start; align-content: flex-start;
+          }
+          .tm-tg-chips-empty {
+            color: var(--tm-muted); font-size: 0.74rem; padding: 4px 2px;
+          }
+          .tm-tg-chip {
+            display: inline-flex; align-items: center; gap: 5px;
+            padding: 5px 7px 5px 11px; border-radius: 999px;
+            font-size: 0.74rem; font-weight: 600;
+            cursor: pointer; user-select: none; white-space: nowrap;
             border: 1px solid var(--tm-border); background: var(--tm-surface);
-            color: var(--tm-text); font-size: 0.7rem; font-weight: 600;
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-            cursor: pointer; transition: 0.12s ease;
+            color: var(--tm-text); transition: all 0.14s ease;
           }
-          .tm-tg-slot-btn:hover { border-color: var(--tm-accent); color: var(--tm-accent); }
-          .tm-tg-slot-btn.is-primary {
-            border-color: var(--tm-accent); background: var(--tm-accent-bg); color: var(--tm-accent);
+          .tm-tg-chip:hover { border-color: var(--tm-accent); }
+          .tm-tg-chip.is-primary {
+            border-color: var(--tm-accent); background: var(--tm-accent-bg);
+            color: var(--tm-accent); box-shadow: 0 0 8px rgba(56, 189, 248, 0.25);
           }
-          .tm-tg-slot-btn.is-secondary {
-            border-color: var(--tm-live); background: var(--tm-live-bg); color: var(--tm-live);
+          .tm-tg-chip.is-secondary {
+            border-color: var(--tm-live); background: var(--tm-live-bg);
+            color: var(--tm-live); box-shadow: 0 0 8px rgba(16, 185, 129, 0.25);
           }
-          .tm-tg-slot-select {
-            width: 100%; height: 32px; border-radius: 7px;
-            border: 1px solid var(--tm-accent); background: var(--tm-popover-bg, #0f172a);
-            color: var(--tm-text); font-size: 0.7rem; font-weight: 600; padding: 0 6px; outline: none;
+          .tm-tg-chip.is-dim {
+            opacity: 0.72;
+          }
+          .tm-tg-chip.is-dim:hover {
+            opacity: 1;
+          }
+          .tm-tg-chip-x {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 18px; height: 18px; border-radius: 999px;
+            border: none; background: transparent; color: inherit;
+            font-size: 14px; line-height: 1; padding: 0;
+            cursor: pointer; opacity: 0.72;
+          }
+          .tm-tg-chip-x:hover {
+            opacity: 1; background: rgba(255, 255, 255, 0.16);
           }
 
           .tm-call-link,
@@ -740,10 +792,15 @@
     tgPopover.setAttribute('data-ref', 'tgPopover');
     tgPopover.innerHTML = `
       <div class="tm-tg-pop-meta">
-        <span data-ref="tgPopTitle">Select Primary TG</span>
-        <span>Click: select • Dbl-click: edit</span>
+        <span data-ref="tgPopTitle">Primary TG</span>
+        <button type="button" class="tm-tg-pop-close" data-ref="tgPopClose" aria-label="Close">✕</button>
       </div>
-      <div class="tm-tg-grid-3x4" data-ref="tgPopGrid"></div>
+      <div class="tm-tg-add-row">
+        <input type="text" inputmode="numeric" class="tm-tg-input tm-tg-input-num" data-ref="tgNumInput" placeholder="TG #" autocomplete="off" />
+        <input type="text" class="tm-tg-input tm-tg-input-label" data-ref="tgLabelInput" placeholder="Label / description" autocomplete="off" />
+        <button type="button" class="tm-tg-add-btn" data-ref="tgAddBtn">Add</button>
+      </div>
+      <div class="tm-tg-chips" data-ref="tgPopGrid"></div>
     `;
     (tmBottom || slotPrimary || root).appendChild(tgPopover);
 
@@ -766,7 +823,12 @@
     const secondaryBadge = r('secondaryBadge');
     const secondaryAddBtn = r('secondaryAddBtn');
     const tgPopTitle = tgPopover.querySelector('[data-ref="tgPopTitle"]');
+    const tgPopClose = tgPopover.querySelector('[data-ref="tgPopClose"]');
+    const tgNumInput = tgPopover.querySelector('[data-ref="tgNumInput"]');
+    const tgLabelInput = tgPopover.querySelector('[data-ref="tgLabelInput"]');
+    const tgAddBtn = tgPopover.querySelector('[data-ref="tgAddBtn"]');
     const tgPopGrid = tgPopover.querySelector('[data-ref="tgPopGrid"]');
+    let lastTgPopSig = '';
     let lastPrimaryAnchor = primaryBadge;
     let lastSecAnchor = secondaryBadge;
 
@@ -874,8 +936,8 @@
     function positionPopover(anchorEl) {
       if (!anchorEl || !tgPopover) return;
       const rect = anchorEl.getBoundingClientRect();
-      const popWidth = Math.min(468, window.innerWidth - 24);
-      const popHeight = tgPopover.offsetHeight || 166;
+      const popWidth = Math.min(440, window.innerWidth - 24);
+      const popHeight = tgPopover.offsetHeight || 200;
       const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, Math.round(rect.left)));
       const aboveTop = rect.top - popHeight - 8;
       const top = aboveTop >= 12
@@ -885,95 +947,122 @@
       tgPopover.style.top = `${top}px`;
     }
 
-    function renderPopoverGrid(s) {
+    function formatChipLabel(ch) {
+      const tg = String((ch && ch.tg) || '').trim();
+      const label = String((ch && ch.label) || '').trim();
+      if (!tg) return '';
+      if (!label) return `TG ${tg}`;
+      if (new RegExp(`\\b${tg}\\b`).test(label)) return label;
+      return `${label} (${tg})`;
+    }
+
+    function renderPopoverGrid(s, forceReposition = false) {
       if (!tgPopover || !tgPopGrid || !openPicker) return;
-      const slots = (s.channels || []).slice(0, 12);
+      const slots = Array.isArray(s.channels) ? s.channels : [];
       const isSecMode = openPicker === 'secondary';
       if (tgPopTitle) {
         tgPopTitle.textContent = isSecMode
           ? `Secondary TGs (${s.secondaryTgs.length} active)`
-          : `Primary TG (active: ${s.primaryTg || 'none'})`;
+          : `Primary TG${s.primaryTg ? ` (active: TG ${s.primaryTg})` : ''}`;
       }
 
-      tgPopGrid.innerHTML = slots.map((ch, idx) => {
-        const text = formatBadgeLabel(ch, ch.tg);
-        const cls = isSecMode
-          ? (s.secondaryTgs.includes(ch.tg) ? ' is-secondary' : '')
-          : (s.primaryTg === ch.tg ? ' is-primary' : '');
-        return `<button class="tm-tg-slot-btn${cls}" data-idx="${idx}" data-tg="${ch.tg}" type="button" title="${text} (dbl-click to edit)">${text}</button>`;
-      }).join('');
-
-      tgPopGrid.querySelectorAll('.tm-tg-slot-btn').forEach(btn => {
-        const idx = Number(btn.getAttribute('data-idx'));
-        const tg = btn.getAttribute('data-tg');
-        let clickTimer = null;
-
-        btn.addEventListener('click', (e) => {
-          if (e.detail > 1) return;
-          clearTimeout(clickTimer);
-          clickTimer = setTimeout(() => {
-            if (editingSlot) return;
-            if (isSecMode) {
-              api.toggleSecondaryTg(tg);
-            } else {
-              api.setPrimaryTg(tg);
-              openPicker = null;
-              tgPopover.classList.remove('open');
-            }
-          }, 220);
+      const nextSig = `${openPicker}|${s.primaryTg || ''}|${(s.secondaryTgs || []).join(',')}|` +
+        slots.map(ch => `${ch.tg}:${ch.label}`).join(';');
+      if (lastTgPopSig !== nextSig) {
+        lastTgPopSig = nextSig;
+        if (!slots.length) {
+          tgPopGrid.innerHTML = `<span class="tm-tg-chips-empty">No TGs added yet. Enter a TG # and label above.</span>`;
+        } else {
+          tgPopGrid.innerHTML = slots.map(ch => {
+            const text = escHtml(formatChipLabel(ch));
+            const tg = escHtml(ch.tg);
+            const cls = isSecMode
+              ? (s.secondaryTgs.includes(ch.tg) ? ' is-secondary' : ' is-dim')
+              : (s.primaryTg === ch.tg ? ' is-primary' : '');
+            const title = isSecMode
+              ? `Click to toggle monitoring ${text}`
+              : `Click to select ${text}`;
+            return `<span class="tm-tg-chip${cls}" data-tg-chip="${tg}" role="button" tabindex="0" title="${title}">` +
+              `<span>${text}</span>` +
+              `<button type="button" class="tm-tg-chip-x" data-remove-tg="${tg}" title="Remove TG ${tg}" aria-label="Remove TG ${tg}">×</button>` +
+            `</span>`;
+          }).join('');
+        }
+        requestAnimationFrame(() => {
+          positionPopover(getVisibleAnchor(isSecMode ? 'secondary' : 'primary'));
         });
-
-        btn.addEventListener('dblclick', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          clearTimeout(clickTimer);
-          editingSlot = { idx, tg };
-
-          const sel = document.createElement('select');
-          sel.className = 'tm-tg-slot-select';
-          const dir = (s.tgDirectory && s.tgDirectory.length) ? s.tgDirectory : slots;
-          sel.innerHTML =
-            dir.map(item => `<option value="${item.tg}" data-label="${item.label}">${item.label} (${item.tg})</option>`).join('') +
-            `<option value="__custom__">Custom TG…</option>`;
-          sel.value = Array.from(sel.options).some(o => o.value === tg) ? tg : '__custom__';
-          btn.replaceWith(sel);
-          sel.focus();
-
-          let settled = false;
-          const finish = (apply) => {
-            if (settled) return;
-            settled = true;
-            editingSlot = null;
-            if (!apply) {
-              renderPopoverGrid(api.getState());
-              return;
-            }
-            const val = sel.value;
-            const opt = sel.options[sel.selectedIndex];
-            if (val === '__custom__') {
-              const customTg = prompt('Enter TG number:', tg);
-              const digits = (customTg || '').replace(/\D+/g, '');
-              if (!digits) { renderPopoverGrid(api.getState()); return; }
-              const customLabel = prompt('Channel label (e.g. Indonesia):', `TG ${digits}`);
-              api.updateChannel(idx, digits, (customLabel || '').trim() || `TG ${digits}`);
-            } else {
-              api.updateChannel(idx, val, opt ? opt.getAttribute('data-label') : `TG ${val}`);
-            }
-          };
-
-          sel.addEventListener('change', () => finish(true));
-          sel.addEventListener('keydown', (ev) => {
-            if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
-            if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
-          });
-          sel.addEventListener('blur', () => setTimeout(() => finish(false), 120));
+      } else if (forceReposition) {
+        requestAnimationFrame(() => {
+          positionPopover(getVisibleAnchor(isSecMode ? 'secondary' : 'primary'));
         });
-      });
-
-      requestAnimationFrame(() => {
-        positionPopover(getVisibleAnchor(isSecMode ? 'secondary' : 'primary'));
-      });
+      }
     }
+
+    const onAddTgSubmit = () => {
+      if (!tgNumInput || !tgLabelInput) return;
+      const digits = String(tgNumInput.value || '').replace(/\D+/g, '');
+      if (!digits) {
+        tgNumInput.focus();
+        return;
+      }
+      const label = String(tgLabelInput.value || '').trim();
+      if (typeof api.addChannel === 'function') {
+        api.addChannel(digits, label);
+      }
+      tgNumInput.value = '';
+      tgLabelInput.value = '';
+      lastTgPopSig = '';
+      renderPopoverGrid(api.getState(), true);
+      tgNumInput.focus();
+    };
+
+    const onTgPopInputKeyDown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        onAddTgSubmit();
+      }
+    };
+
+    const onTgPopClose = (e) => {
+      e.stopPropagation();
+      openPicker = null;
+      tgPopover.classList.remove('open');
+    };
+
+    const onTgPopGridClick = (e) => {
+      const remBtn = e.target.closest('[data-remove-tg]');
+      if (remBtn) {
+        e.stopPropagation();
+        const tg = remBtn.getAttribute('data-remove-tg');
+        if (tg && typeof api.removeChannel === 'function') {
+          api.removeChannel(tg);
+        }
+        lastTgPopSig = '';
+        renderPopoverGrid(api.getState(), true);
+        return;
+      }
+      const chip = e.target.closest('[data-tg-chip]');
+      if (!chip) return;
+      e.stopPropagation();
+      const tg = chip.getAttribute('data-tg-chip');
+      if (!tg) return;
+      if (openPicker === 'secondary') {
+        api.toggleSecondaryTg(tg);
+      } else {
+        api.setPrimaryTg(tg);
+        openPicker = null;
+        tgPopover.classList.remove('open');
+      }
+    };
+
+    const onTgPopGridKeyDown = (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target.closest('[data-remove-tg]')) return;
+      const chip = e.target.closest('[data-tg-chip]');
+      if (!chip) return;
+      e.preventDefault();
+      chip.click();
+    };
 
     const onPrimaryBadgeClick = (e) => {
       e.stopPropagation();
@@ -985,8 +1074,9 @@
       } else {
         openPicker = 'primary';
         editingSlot = null;
+        lastTgPopSig = '';
         tgPopover.classList.add('open');
-        renderPopoverGrid(api.getState());
+        renderPopoverGrid(api.getState(), true);
       }
     };
 
@@ -1000,8 +1090,9 @@
       } else {
         openPicker = 'secondary';
         editingSlot = null;
+        lastTgPopSig = '';
         tgPopover.classList.add('open');
-        renderPopoverGrid(api.getState());
+        renderPopoverGrid(api.getState(), true);
       }
     };
 
@@ -1133,6 +1224,14 @@
     if (secondaryBadge) secondaryBadge.addEventListener('click', onSecondaryBadgeClick);
     if (tabSecondaryBadge) tabSecondaryBadge.addEventListener('click', onSecondaryBadgeClick);
     if (secondaryAddBtn) secondaryAddBtn.addEventListener('click', onSecondaryBadgeClick);
+    if (tgAddBtn) tgAddBtn.addEventListener('click', onAddTgSubmit);
+    if (tgNumInput) tgNumInput.addEventListener('keydown', onTgPopInputKeyDown);
+    if (tgLabelInput) tgLabelInput.addEventListener('keydown', onTgPopInputKeyDown);
+    if (tgPopClose) tgPopClose.addEventListener('click', onTgPopClose);
+    if (tgPopGrid) {
+      tgPopGrid.addEventListener('click', onTgPopGridClick);
+      tgPopGrid.addEventListener('keydown', onTgPopGridKeyDown);
+    }
     if (listenBtn) listenBtn.addEventListener('click', onListen);
     if (alertTopBtn) alertTopBtn.addEventListener('click', onAlertTopClick);
     if (themeSel) themeSel.addEventListener('change', onThemeChange);
@@ -1501,6 +1600,14 @@
       if (cfgSaveBtn) cfgSaveBtn.removeEventListener('click', saveCfg);
       if (cfgDetectBtn) cfgDetectBtn.removeEventListener('click', onDetectGrid);
       if (cfgBackdrop) cfgBackdrop.removeEventListener('click', onBackdropClick);
+      if (tgAddBtn) tgAddBtn.removeEventListener('click', onAddTgSubmit);
+      if (tgNumInput) tgNumInput.removeEventListener('keydown', onTgPopInputKeyDown);
+      if (tgLabelInput) tgLabelInput.removeEventListener('keydown', onTgPopInputKeyDown);
+      if (tgPopClose) tgPopClose.removeEventListener('click', onTgPopClose);
+      if (tgPopGrid) {
+        tgPopGrid.removeEventListener('click', onTgPopGridClick);
+        tgPopGrid.removeEventListener('keydown', onTgPopGridKeyDown);
+      }
       if (tgPopover) tgPopover.remove();
       if (panelTabsEl) {
         panelTabsEl.removeEventListener('click', onPanelTabClick);
