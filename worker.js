@@ -1,6 +1,8 @@
 const ALLOWED_ORIGIN = "https://judhi.github.io";
 const CACHE_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const CALLSIGN_RE = /^[A-Z0-9/]{2,15}$/;
 let cachedSessionKey = null;
+let qrzCacheVersion = "2";
 
 async function getQrzSessionKey(env) {
   const loginUrl = `https://xmldata.qrz.com/xml/current/?username=${encodeURIComponent(env.QRZ_USER)}&password=${encodeURIComponent(env.QRZ_PASS)}&agent=TalkMapProxy1.0`;
@@ -11,13 +13,289 @@ async function getQrzSessionKey(env) {
 }
 
 function extractTag(xml, tag) {
-  const match = xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
+  const match = xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "i"));
   return match ? match[1].trim() : null;
+}
+
+function parseValidLatLon(rawLat, rawLon) {
+  const lat = Number(rawLat);
+  const lon = Number(rawLon);
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    lat < -90 ||
+    lat > 90 ||
+    lon < -180 ||
+    lon > 180 ||
+    (lat === 0 && lon === 0)
+  ) {
+    return null;
+  }
+  return { lat, lon };
+}
+
+function gridToLatLon(grid) {
+  const g = String(grid || "").trim().toUpperCase();
+  if (!/^[A-R]{2}[0-9]{2}([A-X]{2})?$/.test(g)) return null;
+  const lonField = g.charCodeAt(0) - 65;
+  const latField = g.charCodeAt(1) - 65;
+  const lonSquare = Number(g[2]);
+  const latSquare = Number(g[3]);
+  let lon = -180 + lonField * 20 + lonSquare * 2;
+  let lat = -90 + latField * 10 + latSquare;
+  if (g.length === 6) {
+    const lonSub = g.charCodeAt(4) - 65;
+    const latSub = g.charCodeAt(5) - 65;
+    lon += lonSub * (2 / 24) + 1 / 24;
+    lat += latSub * (1 / 24) + 1 / 48;
+  } else {
+    lon += 1;
+    lat += 0.5;
+  }
+  return { lat: Number(lat.toFixed(4)), lon: Number(lon.toFixed(4)) };
+}
+
+function appendImageVersion(rawUrl, ver) {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(String(rawUrl).trim());
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    if (ver) u.searchParams.set("v", String(ver));
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+function readAdminKey(request) {
+  const auth = String(request.headers.get("Authorization") || "").trim();
+  if (/^Bearer\s+/i.test(auth)) {
+    return auth.replace(/^Bearer\s+/i, "").trim();
+  }
+  return String(request.headers.get("X-Admin-Key") || "").trim();
+}
+
+async function verifyAdminKey(provided, expected) {
+  const enc = new TextEncoder();
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(String(provided || ""))),
+    crypto.subtle.digest("SHA-256", enc.encode(String(expected || ""))),
+  ]);
+  const a = new Uint8Array(hashA);
+  const b = new Uint8Array(hashB);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+async function getQrzCacheVersion(env) {
+  if (env && env.TALKMAP_META && typeof env.TALKMAP_META.get === "function") {
+    const stored = await env.TALKMAP_META.get("qrz_cache_version");
+    if (stored) return stored;
+  }
+  return qrzCacheVersion;
+}
+
+function buildQrzCacheKey(call, ver) {
+  return new Request(
+    `https://talkmap.judhi.workers.dev/?call=${encodeURIComponent(call)}&v=${encodeURIComponent(ver)}`
+  );
+}
+
+async function fetchQrzProfile(env, call, imgVer) {
+  if (!cachedSessionKey) {
+    cachedSessionKey = await getQrzSessionKey(env);
+  }
+  if (!cachedSessionKey) {
+    return { status: 502, error: "QRZ authentication failed" };
+  }
+
+  let lookupUrl = `https://xmldata.qrz.com/xml/current/?s=${encodeURIComponent(cachedSessionKey)}&callsign=${encodeURIComponent(call)}`;
+  let xml = await (await fetch(lookupUrl)).text();
+
+  if (xml.includes("<Error>Session Timeout") || xml.includes("<Error>Invalid session key")) {
+    cachedSessionKey = await getQrzSessionKey(env);
+    if (!cachedSessionKey) {
+      return { status: 502, error: "QRZ re-authentication failed" };
+    }
+    lookupUrl = `https://xmldata.qrz.com/xml/current/?s=${encodeURIComponent(cachedSessionKey)}&callsign=${encodeURIComponent(call)}`;
+    xml = await (await fetch(lookupUrl)).text();
+  }
+
+  const error = extractTag(xml, "Error");
+  if (error) {
+    return { status: 404, error };
+  }
+
+  const grid = extractTag(xml, "grid");
+  const exactCoord = parseValidLatLon(extractTag(xml, "lat"), extractTag(xml, "lon"));
+  const gridCoord = !exactCoord && grid ? gridToLatLon(grid) : null;
+  const finalCoord = exactCoord || gridCoord;
+  const rawImage = extractTag(xml, "image");
+  const payload = {
+    call: extractTag(xml, "call") || call,
+    fname: extractTag(xml, "fname"),
+    name: extractTag(xml, "name"),
+    nickname: extractTag(xml, "nickname"),
+    addr2: extractTag(xml, "addr2"),
+    state: extractTag(xml, "state"),
+    country: extractTag(xml, "country"),
+    land: extractTag(xml, "land"),
+    ccode: extractTag(xml, "ccode"),
+    dxcc: extractTag(xml, "dxcc"),
+    grid: grid || null,
+    lat: finalCoord ? finalCoord.lat : null,
+    lon: finalCoord ? finalCoord.lon : null,
+    coordSource: exactCoord ? "qrz" : gridCoord ? "grid" : null,
+    timezone: extractTag(xml, "TimeZone"),
+    gmtOffset: extractTag(xml, "GMTOffset"),
+    cqzone: extractTag(xml, "cqzone"),
+    ituzone: extractTag(xml, "ituzone"),
+    moddate: extractTag(xml, "moddate"),
+    image: imgVer ? appendImageVersion(rawImage, imgVer) : rawImage,
+    ...(imgVer ? { imgVer: String(imgVer) } : {}),
+  };
+
+  return { status: 200, payload };
 }
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+
+    // --- Owner-Only QRZ Photo Cache Purge (no public CORS, fail-closed) ---
+    if (url.pathname === "/admin/purge-qrz") {
+      const jsonHeaders = {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      };
+      if (request.method !== "POST") {
+        return new Response(JSON.stringify({ error: "Method not allowed" }), {
+          status: 405,
+          headers: jsonHeaders,
+        });
+      }
+
+      const expectedKey = String(env.ADMIN_CACHE_KEY || "").trim();
+      if (!expectedKey) {
+        return new Response(
+          JSON.stringify({ error: "Admin purge disabled (ADMIN_CACHE_KEY not configured)" }),
+          { status: 503, headers: jsonHeaders }
+        );
+      }
+
+      const providedKey = readAdminKey(request);
+      if (!providedKey || !(await verifyAdminKey(providedKey, expectedKey))) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: jsonHeaders,
+        });
+      }
+
+      let body = {};
+      try {
+        const parsed = await request.json();
+        if (parsed && typeof parsed === "object") body = parsed;
+      } catch {
+        body = {};
+      }
+
+      const cache = caches.default;
+      const scope = String(body.scope || "").trim().toLowerCase();
+
+      if (scope === "all") {
+        const nextVer = String(Date.now());
+        qrzCacheVersion = nextVer;
+        const hasKv = Boolean(env.TALKMAP_META && typeof env.TALKMAP_META.put === "function");
+        if (hasKv) {
+          await env.TALKMAP_META.put("qrz_cache_version", nextVer);
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            action: "purge_all",
+            cacheVersion: nextVer,
+            globalInvalidation: hasKv,
+            note: hasKv
+              ? "Cache version updated globally via KV."
+              : "Cache version bumped for this edge isolate. For instant global purge across all Cloudflare regions, use Cloudflare Dashboard -> Caching -> Purge Cache or bind a TALKMAP_META KV namespace.",
+          }),
+          { status: 200, headers: jsonHeaders }
+        );
+      }
+
+      const call = String(body.call || "").trim().toUpperCase();
+      if (!call || !CALLSIGN_RE.test(call)) {
+        return new Response(
+          JSON.stringify({ error: 'Provide a valid "call" or { "scope": "all" }' }),
+          { status: 400, headers: jsonHeaders }
+        );
+      }
+
+      const ver = await getQrzCacheVersion(env);
+      const cacheKey = buildQrzCacheKey(call, ver);
+      const legacyKey = new Request(`https://talkmap.judhi.workers.dev/?call=${encodeURIComponent(call)}`);
+      const [delVersioned, delLegacy] = await Promise.all([
+        cache.delete(cacheKey),
+        cache.delete(legacyKey),
+      ]);
+      const deleted = Boolean(delVersioned || delLegacy);
+
+      if (body.refetch === false) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            action: "purge_call",
+            call,
+            deleted,
+            refetched: false,
+            cacheVersion: ver,
+          }),
+          { status: 200, headers: jsonHeaders }
+        );
+      }
+
+      const imgVer = String(Date.now());
+      const result = await fetchQrzProfile(env, call, imgVer);
+      if (result.status !== 200) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            action: "purge_call",
+            call,
+            deleted,
+            refetched: false,
+            cacheVersion: ver,
+            error: result.error,
+          }),
+          { status: 200, headers: jsonHeaders }
+        );
+      }
+
+      const payloadStr = JSON.stringify(result.payload);
+      const responseToCache = new Response(payloadStr, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": `public, max-age=${CACHE_TTL_SECONDS}`,
+        },
+      });
+      ctx.waitUntil(cache.put(cacheKey, responseToCache.clone()));
+
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          action: "purge_call",
+          call,
+          deleted,
+          refetched: true,
+          cacheVersion: ver,
+          image: result.payload.image,
+          imgVer,
+        }),
+        { status: 200, headers: jsonHeaders }
+      );
+    }
 
     // --- Live SVG Card for QRZ Bio (bypasses iframe sandbox) ---
     if (url.pathname === "/live-card.svg") {
@@ -215,8 +493,8 @@ export default {
     }
 
     const call = url.searchParams.get("call")?.trim().toUpperCase();
-    if (!call) {
-      return new Response(JSON.stringify({ error: "Missing ?call=" }), {
+    if (!call || !CALLSIGN_RE.test(call)) {
+      return new Response(JSON.stringify({ error: "Invalid or missing ?call=" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -224,7 +502,8 @@ export default {
 
     // 1. Check Cloudflare Edge Cache first
     const cache = caches.default;
-    const cacheKey = new Request(`https://talkmap.judhi.workers.dev/?call=${encodeURIComponent(call)}`);
+    const ver = await getQrzCacheVersion(env);
+    const cacheKey = buildQrzCacheKey(call, ver);
     const cachedResponse = await cache.match(cacheKey);
     if (cachedResponse) {
       const data = await cachedResponse.text();
@@ -239,35 +518,15 @@ export default {
     }
 
     // 2. Cache miss -> Query QRZ XML API
-    if (!cachedSessionKey) {
-      cachedSessionKey = await getQrzSessionKey(env);
-    }
-
-    let lookupUrl = `https://xmldata.qrz.com/xml/current/?s=${encodeURIComponent(cachedSessionKey)}&callsign=${encodeURIComponent(call)}`;
-    let xml = await (await fetch(lookupUrl)).text();
-
-    if (xml.includes("<Error>Session Timeout") || xml.includes("<Error>Invalid session key")) {
-      cachedSessionKey = await getQrzSessionKey(env);
-      lookupUrl = `https://xmldata.qrz.com/xml/current/?s=${encodeURIComponent(cachedSessionKey)}&callsign=${encodeURIComponent(call)}`;
-      xml = await (await fetch(lookupUrl)).text();
-    }
-
-    const error = extractTag(xml, "Error");
-    if (error) {
-      return new Response(JSON.stringify({ call, error, image: null }), {
-        status: 404,
+    const result = await fetchQrzProfile(env, call, null);
+    if (result.status !== 200) {
+      return new Response(JSON.stringify({ call, error: result.error, image: null }), {
+        status: result.status,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const payload = JSON.stringify({
-      call: extractTag(xml, "call") || call,
-      fname: extractTag(xml, "fname"),
-      name: extractTag(xml, "name"),
-      country: extractTag(xml, "country"),
-      grid: extractTag(xml, "grid"),
-      image: extractTag(xml, "image"),
-    });
+    const payload = JSON.stringify(result.payload);
 
     const responseToCache = new Response(payload, {
       status: 200,

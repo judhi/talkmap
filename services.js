@@ -28,6 +28,7 @@
     pinnedStation: 'talkmap_pinned_station_v1',
     idCache: 'talkmap_radioid_cache_v1',
     geoCache: 'talkmap_hamdb_cache_v1',
+    qrzCache: 'talkmap_qrz_cache_v2',
     worldMap: 'webtion_world_110m_v1'
   };
 
@@ -852,8 +853,45 @@
   const QRZ_PROXY_URL = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
     ? 'https://talkmap.judhi.workers.dev'
     : '/api/qrz';
-  const qrzCache = new Map();
-  const qrzInFlight = new Set();
+  const QRZ_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+  const QRZ_MISS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+  let qrzCache = {};
+  let qrzSaveTimer = null;
+  const qrzWaiters = new Map();
+  try {
+    const raw = lsGet(LS.qrzCache);
+    if (raw) {
+      qrzCache = JSON.parse(raw) || {};
+      trimCache(qrzCache, MAX_CACHE_ENTRIES);
+    }
+  } catch {}
+
+  function flushQrzCache() {
+    if (qrzSaveTimer) { clearTimeout(qrzSaveTimer); qrzSaveTimer = null; }
+    lsSet(LS.qrzCache, JSON.stringify(qrzCache));
+  }
+
+  function cacheSetQrz(cs, data) {
+    if (Object.prototype.hasOwnProperty.call(qrzCache, cs)) {
+      delete qrzCache[cs];
+    }
+    qrzCache[cs] = { ts: Date.now(), data: data || null };
+    trimCache(qrzCache, MAX_CACHE_ENTRIES);
+    if (!qrzSaveTimer) {
+      qrzSaveTimer = setTimeout(flushQrzCache, 3000);
+    }
+  }
+
+  function getCachedQrz(cs) {
+    const hit = qrzCache[cs];
+    if (!hit || typeof hit !== 'object') return { found: false, data: null };
+    const ttl = hit.data ? QRZ_CACHE_TTL_MS : QRZ_MISS_TTL_MS;
+    if (!hit.ts || (Date.now() - hit.ts) > ttl) {
+      delete qrzCache[cs];
+      return { found: false, data: null };
+    }
+    return { found: true, data: hit.data || null };
+  }
 
   function stripCallsign(raw) {
     // e.g. "A65IV/P" -> "A65IV", "EA8/A65IV-7" -> "A65IV"
@@ -868,35 +906,102 @@
     return parts.reduce((longest, p) => (p.length > longest.length ? p : longest), parts[0]);
   }
 
+  function extractQrzGeo(qrz, prefixGeo) {
+    if (!qrz) return null;
+    let lat = Number(qrz.lat);
+    let lon = Number(qrz.lon);
+    let validCoord = Number.isFinite(lat) && Number.isFinite(lon) &&
+      lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+      (lat !== 0 || lon !== 0);
+
+    if (!validCoord && qrz.grid) {
+      const fromGrid = maidenheadToLatLon(qrz.grid);
+      if (fromGrid) {
+        lat = fromGrid.lat;
+        lon = fromGrid.lon;
+        validCoord = true;
+      }
+    }
+    if (!validCoord) return null;
+
+    if (prefixGeo && prefixGeo.iso) {
+      const bigCountries = new Set(['us', 'ca', 'ru', 'au', 'br', 'cn', 'id']);
+      const maxKm = bigCountries.has(prefixGeo.iso) ? 6500 : 2500;
+      const check = haversine(prefixGeo, { lat, lon });
+      if (check.km > maxKm) return null;
+    }
+
+    const parts = [];
+    const seen = new Set();
+    [qrz.addr2, qrz.state, qrz.country || qrz.land].forEach((p) => {
+      const v = String(p || '').trim();
+      if (!v) return;
+      const k = v.toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      parts.push(v);
+    });
+
+    return {
+      lat,
+      lon,
+      grid: qrz.grid || '',
+      city: parts.join(', '),
+      timezone: qrz.timezone || '',
+      dxcc: qrz.dxcc || '',
+      cqzone: qrz.cqzone || '',
+      ituzone: qrz.ituzone || ''
+    };
+  }
+
+  function notifyQrzWaiters(cs, data) {
+    const waiters = qrzWaiters.get(cs);
+    qrzWaiters.delete(cs);
+    if (!waiters) return;
+    waiters.forEach((fn) => {
+      try { fn(data); } catch {}
+    });
+  }
+
   async function resolveQrzProfile(rawCall, cb) {
     const cs = stripCallsign(rawCall);
-    if (cs.length < 3) return;
-    if (qrzCache.has(cs)) {
-      const cached = qrzCache.get(cs);
-      if (cached && typeof cb === 'function') cb(cached);
+    if (cs.length < 3) {
+      if (typeof cb === 'function') cb(null);
       return;
     }
-    if (qrzInFlight.has(cs)) return;
-    qrzInFlight.add(cs);
+    const cached = getCachedQrz(cs);
+    if (cached.found) {
+      if (typeof cb === 'function') cb(cached.data);
+      return;
+    }
+    if (qrzWaiters.has(cs)) {
+      if (typeof cb === 'function') qrzWaiters.get(cs).push(cb);
+      return;
+    }
+    qrzWaiters.set(cs, typeof cb === 'function' ? [cb] : []);
 
     try {
       const res = await fetch(`${QRZ_PROXY_URL}/?call=${encodeURIComponent(cs)}`);
       if (res.status === 404) {
-        qrzCache.set(cs, null);
+        cacheSetQrz(cs, null);
+        notifyQrzWaiters(cs, null);
         return;
       }
-      if (!res.ok) return;
+      if (!res.ok) {
+        notifyQrzWaiters(cs, null);
+        return;
+      }
       const data = await res.json();
       if (!data || !data.call) {
-        qrzCache.set(cs, null);
+        cacheSetQrz(cs, null);
+        notifyQrzWaiters(cs, null);
         return;
       }
-      qrzCache.set(cs, data);
-      if (typeof cb === 'function') cb(data);
+      cacheSetQrz(cs, data);
+      notifyQrzWaiters(cs, data);
     } catch {
       // leave uncached on network error so it can retry
-    } finally {
-      qrzInFlight.delete(cs);
+      notifyQrzWaiters(cs, null);
     }
   }
 
@@ -1348,7 +1453,7 @@
       const bigCountries = new Set(['us', 'ca', 'ru', 'au', 'br', 'cn', 'id']);
       const maxKm = bigCountries.has(prefixGeo.iso) ? 6500 : 2500;
 
-      const applyPinnedCoord = (lat, lon, city, isExact) => {
+      const applyPinnedCoord = (lat, lon, city, isExact, extraMeta) => {
         if (!state.pinned || state.pinned.call !== targetCall) return;
         const { km, brg } = haversine(state.homeCoord, { lat, lon });
         state.pinned.coord = { lat, lon };
@@ -1356,6 +1461,13 @@
         state.pinned.bearing = brg;
         if (isExact) state.pinned.hasExactGeo = true;
         if (city && (isExact || !state.pinned.location)) state.pinned.location = city;
+        if (extraMeta) {
+          if (extraMeta.grid) state.pinned.grid = extraMeta.grid;
+          if (extraMeta.dxcc) state.pinned.dxcc = extraMeta.dxcc;
+          if (extraMeta.cqzone) state.pinned.cqzone = extraMeta.cqzone;
+          if (extraMeta.ituzone) state.pinned.ituzone = extraMeta.ituzone;
+          if (extraMeta.timezone && !state.pinned.timezone) state.pinned.timezone = extraMeta.timezone;
+        }
         savePinnedStation(state.pinned);
         emit();
         if (!state.pinned.weather || !state.pinned.timezone || isExact) {
@@ -1369,48 +1481,77 @@
         }
       };
 
-      if (state.pinned && state.pinned.call === targetCall && !state.pinned.hasExactGeo) {
+      const runPinnedHamDbBackup = () => {
+        if (!state.pinned || state.pinned.call !== targetCall || state.pinned.hasExactGeo) return;
         resolveCallsignGeo(targetCall, (exact) => {
-          if (!exact || !state.pinned || state.pinned.call !== targetCall) return;
+          if (!exact || !state.pinned || state.pinned.call !== targetCall || state.pinned.hasExactGeo) return;
           if (prefixGeo.iso) {
             const check = haversine(prefixGeo, { lat: exact.lat, lon: exact.lon });
             if (check.km > maxKm) return;
           }
-          applyPinnedCoord(exact.lat, exact.lon, exact.city || '', true);
+          applyPinnedCoord(exact.lat, exact.lon, exact.city || '', true, { grid: exact.grid || '' });
         });
-      }
+      };
 
+      const needsQrz = Boolean(
+        state.pinned &&
+        state.pinned.call === targetCall &&
+        (!state.pinned.hasExactGeo || !state.pinned.image || !state.pinned.name ||
+         state.pinned.name === '—' || state.pinned.name === 'BrandMeister Operator' ||
+         state.pinned.name === 'D-STAR Operator' || !state.pinned.timezone)
+      );
+
+      let wxFallbackTimer = null;
       if (state.pinned && state.pinned.call === targetCall && (!state.pinned.weather || !state.pinned.timezone)) {
-        const c = state.pinned.coord;
-        if (c && Number.isFinite(c.lat) && Number.isFinite(c.lon)) {
-          resolveWeather(c.lat, c.lon, (wx) => {
-            if (!wx || !state.pinned || state.pinned.call !== targetCall) return;
-            state.pinned.weather = wx;
-            if (wx.timezone) state.pinned.timezone = wx.timezone;
-            savePinnedStation(state.pinned);
-            emit();
-          });
-        } else if (prefixGeo && Number.isFinite(prefixGeo.lat) && Number.isFinite(prefixGeo.lon)) {
-          applyPinnedCoord(prefixGeo.lat, prefixGeo.lon, prefixGeo.country || '', false);
-        }
+        wxFallbackTimer = setTimeout(() => {
+          wxFallbackTimer = null;
+          if (!state.pinned || state.pinned.call !== targetCall) return;
+          if (state.pinned.hasExactGeo || (state.pinned.weather && state.pinned.timezone)) return;
+          const c = state.pinned.coord;
+          if (c && Number.isFinite(c.lat) && Number.isFinite(c.lon)) {
+            resolveWeather(c.lat, c.lon, (wx) => {
+              if (!wx || !state.pinned || state.pinned.call !== targetCall || state.pinned.hasExactGeo) return;
+              state.pinned.weather = wx;
+              if (wx.timezone) state.pinned.timezone = wx.timezone;
+              savePinnedStation(state.pinned);
+              emit();
+            });
+          } else if (prefixGeo && Number.isFinite(prefixGeo.lat) && Number.isFinite(prefixGeo.lon)) {
+            applyPinnedCoord(prefixGeo.lat, prefixGeo.lon, prefixGeo.country || '', false, null);
+          }
+        }, 450);
       }
 
-      if (state.pinned && state.pinned.call === targetCall && (!state.pinned.image || !state.pinned.name || state.pinned.name === '—' || state.pinned.name === 'BrandMeister Operator' || state.pinned.name === 'D-STAR Operator')) {
+      if (needsQrz) {
         resolveQrzProfile(targetCall, (qrz) => {
-          if (!qrz || !state.pinned || state.pinned.call !== targetCall) return;
-          let changed = false;
-          if (qrz.image && state.pinned.image !== qrz.image) {
-            state.pinned.image = qrz.image;
-            changed = true;
+          if (!state.pinned || state.pinned.call !== targetCall) {
+            if (wxFallbackTimer) { clearTimeout(wxFallbackTimer); wxFallbackTimer = null; }
+            return;
           }
-          const qrzName = [qrz.fname, qrz.name].filter(Boolean).join(' ').trim();
-          if (qrzName && (!state.pinned.name || state.pinned.name === '—' || state.pinned.name === 'BrandMeister Operator' || state.pinned.name === 'D-STAR Operator')) {
-            state.pinned.name = qrzName;
-            changed = true;
+          if (qrz) {
+            let changed = false;
+            if (qrz.image && state.pinned.image !== qrz.image) {
+              state.pinned.image = qrz.image;
+              changed = true;
+            }
+            const qrzName = [qrz.fname, qrz.name].filter(Boolean).join(' ').trim();
+            if (qrzName && (!state.pinned.name || state.pinned.name === '—' || state.pinned.name === 'BrandMeister Operator' || state.pinned.name === 'D-STAR Operator')) {
+              state.pinned.name = qrzName;
+              changed = true;
+            }
+            const qrzGeo = !state.pinned.hasExactGeo ? extractQrzGeo(qrz, prefixGeo) : null;
+            if (qrzGeo) {
+              if (wxFallbackTimer) { clearTimeout(wxFallbackTimer); wxFallbackTimer = null; }
+              applyPinnedCoord(qrzGeo.lat, qrzGeo.lon, qrzGeo.city, true, qrzGeo);
+              return;
+            }
+            if (changed) {
+              savePinnedStation(state.pinned);
+              emit();
+            }
           }
-          if (changed) {
-            savePinnedStation(state.pinned);
-            emit();
+          if (!state.pinned.hasExactGeo) {
+            runPinnedHamDbBackup();
           }
         });
       }
@@ -1498,66 +1639,110 @@
       const prefixGeo = lookupGeo(cs);
       const bigCountries = new Set(['us', 'ca', 'ru', 'au', 'br', 'cn', 'id']);
       const maxKm = bigCountries.has(prefixGeo.iso) ? 6500 : 2500;
+      let weatherRequested = false;
+      let exactResolved = false;
 
-      resolveCallsignGeo(cs, (exact) => {
-        if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
-
-        // Guard against bad/stale HamDB coordinates (e.g. YU4VD returning Brazil)
-        if (prefixGeo.iso) {
-          const check = haversine(prefixGeo, { lat: exact.lat, lon: exact.lon });
-          if (check.km > maxKm) {
-            return;
-          }
+      const cancelFallbackTimer = () => {
+        if (wxFallbackTimer) {
+          clearTimeout(wxFallbackTimer);
+          wxFallbackTimer = null;
         }
+      };
 
-        const { km, brg } = haversine(state.homeCoord, { lat: exact.lat, lon: exact.lon });
-        state.active.coord = { lat: exact.lat, lon: exact.lon };
-        state.active.hasExactGeo = true;
-        if (exact.city) {
-          state.active.location = exact.city;
-          state.active.label = `${cs} • ${exact.city}`;
-          syncRowEnrichment(cs, tgNum, { location: exact.city });
-        }
-        state.active.distKm = km;
-        state.active.bearing = brg;
-        emit();
-
-        resolveWeather(exact.lat, exact.lon, (wx) => {
-          if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
+      const fetchWeatherOnceAt = (lat, lon, isExact) => {
+        if (!isExact && (exactResolved || weatherRequested)) return;
+        weatherRequested = true;
+        resolveWeather(lat, lon, (wx) => {
+          if (!wx || !state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
+          if (!isExact && state.active.hasExactGeo) return;
           state.active.weather = wx;
-          state.active.timezone = wx.timezone;
-          syncRowEnrichment(cs, tgNum, { weather: wx, timezone: wx.timezone });
+          if (wx.timezone) state.active.timezone = wx.timezone;
+          syncRowEnrichment(cs, tgNum, { weather: wx, timezone: wx.timezone || '' });
           emit();
         });
-      });
+      };
 
-      if (state.active && state.active.cs === cs && state.active.tgNum === tgNum) {
-        const { lat, lon } = state.active.coord;
-        resolveWeather(lat, lon, (wx) => {
-          if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
-          if (!state.active.hasExactGeo && !state.active.weather) {
-            state.active.weather = wx;
-            state.active.timezone = wx.timezone;
-            syncRowEnrichment(cs, tgNum, { weather: wx, timezone: wx.timezone });
-            emit();
-          }
-        });
-      }
-
-      resolveQrzProfile(cs, (qrz) => {
-        if (!qrz) return;
-        const patch = {};
-        if (qrz.image) patch.image = qrz.image;
-        const qrzName = [qrz.fname, qrz.name].filter(Boolean).join(' ').trim();
-        if (qrzName && state.active && state.active.cs === cs && state.active.tgNum === tgNum &&
-            (!state.active.name || state.active.name === 'D-STAR Operator' || state.active.name === 'BrandMeister Operator')) {
-          state.active.name = qrzName;
-          patch.name = qrzName;
-        }
-        if (Object.keys(patch).length) syncRowEnrichment(cs, tgNum, patch);
+      const applyActiveExactGeo = (lat, lon, city, extraMeta) => {
         if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
-        if (qrz.image) state.active.image = qrz.image;
+        exactResolved = true;
+        cancelFallbackTimer();
+
+        const { km, brg } = haversine(state.homeCoord, { lat, lon });
+        state.active.coord = { lat, lon };
+        state.active.hasExactGeo = true;
+        state.active.distKm = km;
+        state.active.bearing = brg;
+
+        const rowPatch = {};
+        if (city) {
+          state.active.location = city;
+          state.active.label = `${cs} • ${city}`;
+          rowPatch.location = city;
+        }
+        if (extraMeta) {
+          if (extraMeta.grid) { state.active.grid = extraMeta.grid; rowPatch.grid = extraMeta.grid; }
+          if (extraMeta.dxcc) { state.active.dxcc = extraMeta.dxcc; rowPatch.dxcc = extraMeta.dxcc; }
+          if (extraMeta.cqzone) { state.active.cqzone = extraMeta.cqzone; rowPatch.cqzone = extraMeta.cqzone; }
+          if (extraMeta.ituzone) { state.active.ituzone = extraMeta.ituzone; rowPatch.ituzone = extraMeta.ituzone; }
+          if (extraMeta.timezone && !state.active.timezone) {
+            state.active.timezone = extraMeta.timezone;
+            rowPatch.timezone = extraMeta.timezone;
+          }
+        }
+        if (Object.keys(rowPatch).length) syncRowEnrichment(cs, tgNum, rowPatch);
         emit();
+        fetchWeatherOnceAt(lat, lon, true);
+      };
+
+      const runHamDbBackup = () => {
+        if (exactResolved || !state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
+        resolveCallsignGeo(cs, (exact) => {
+          if (exactResolved || !exact || !state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
+          if (prefixGeo.iso) {
+            const check = haversine(prefixGeo, { lat: exact.lat, lon: exact.lon });
+            if (check.km > maxKm) return;
+          }
+          applyActiveExactGeo(exact.lat, exact.lon, exact.city || '', { grid: exact.grid || '' });
+        });
+      };
+
+      // Wait briefly for cached QRZ (or HamDB backup) before calling Open-Meteo at the rough prefix centroid
+      let wxFallbackTimer = setTimeout(() => {
+        wxFallbackTimer = null;
+        if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
+        if (exactResolved || state.active.hasExactGeo || state.active.weather) return;
+        const { lat, lon } = state.active.coord;
+        fetchWeatherOnceAt(lat, lon, false);
+      }, 450);
+
+      // Tier 1: QRZ XML profile (photo, name, exact coordinates, grid, timezone, zones)
+      resolveQrzProfile(cs, (qrz) => {
+        if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) {
+          cancelFallbackTimer();
+          return;
+        }
+        if (qrz) {
+          const patch = {};
+          if (qrz.image) {
+            state.active.image = qrz.image;
+            patch.image = qrz.image;
+          }
+          const qrzName = [qrz.fname, qrz.name].filter(Boolean).join(' ').trim();
+          if (qrzName && (!state.active.name || state.active.name === 'D-STAR Operator' || state.active.name === 'BrandMeister Operator')) {
+            state.active.name = qrzName;
+            patch.name = qrzName;
+          }
+          if (Object.keys(patch).length) syncRowEnrichment(cs, tgNum, patch);
+
+          const qrzGeo = extractQrzGeo(qrz, prefixGeo);
+          if (qrzGeo) {
+            applyActiveExactGeo(qrzGeo.lat, qrzGeo.lon, qrzGeo.city, qrzGeo);
+            return;
+          }
+          emit();
+        }
+        // Tier 2: HamDB backup only when QRZ misses or has no usable coordinates
+        runHamDbBackup();
       });
     }
 

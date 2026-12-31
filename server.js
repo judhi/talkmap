@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,14 +9,80 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const CALLSIGN_RE = /^[A-Z0-9/]{2,15}$/;
 
 const app = express();
 
 const qrzCache = new Map();
+let qrzCacheVersion = '2';
 let cachedSessionKey = null;
 
+function parseValidLatLon(rawLat, rawLon) {
+  const lat = Number(rawLat);
+  const lon = Number(rawLon);
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    lat < -90 ||
+    lat > 90 ||
+    lon < -180 ||
+    lon > 180 ||
+    (lat === 0 && lon === 0)
+  ) {
+    return null;
+  }
+  return { lat, lon };
+}
+
+function gridToLatLon(grid) {
+  const g = String(grid || '').trim().toUpperCase();
+  if (!/^[A-R]{2}[0-9]{2}([A-X]{2})?$/.test(g)) return null;
+  const lonField = g.charCodeAt(0) - 65;
+  const latField = g.charCodeAt(1) - 65;
+  const lonSquare = Number(g[2]);
+  const latSquare = Number(g[3]);
+  let lon = -180 + lonField * 20 + lonSquare * 2;
+  let lat = -90 + latField * 10 + latSquare;
+  if (g.length === 6) {
+    const lonSub = g.charCodeAt(4) - 65;
+    const latSub = g.charCodeAt(5) - 65;
+    lon += lonSub * (2 / 24) + 1 / 24;
+    lat += latSub * (1 / 24) + 1 / 48;
+  } else {
+    lon += 1;
+    lat += 0.5;
+  }
+  return { lat: Number(lat.toFixed(4)), lon: Number(lon.toFixed(4)) };
+}
+
+function appendImageVersion(rawUrl, ver) {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(String(rawUrl).trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    if (ver) u.searchParams.set('v', String(ver));
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+function readAdminKey(req) {
+  const auth = String(req.headers.authorization || '').trim();
+  if (/^Bearer\s+/i.test(auth)) {
+    return auth.replace(/^Bearer\s+/i, '').trim();
+  }
+  return String(req.headers['x-admin-key'] || '').trim();
+}
+
+function verifyAdminKey(provided, expected) {
+  const a = crypto.createHash('sha256').update(String(provided || ''), 'utf8').digest();
+  const b = crypto.createHash('sha256').update(String(expected || ''), 'utf8').digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
 function extractTag(xml, tag) {
-  const match = xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
+  const match = xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i'));
   return match ? match[1].trim() : null;
 }
 
@@ -194,11 +261,68 @@ app.get('/api/ref030', async (req, res) => {
   }
 });
 
+async function fetchQrzProfile(call, imgVer) {
+  if (!cachedSessionKey) {
+    cachedSessionKey = await getQrzSessionKey();
+  }
+  if (!cachedSessionKey) {
+    return { status: 502, error: 'QRZ authentication failed' };
+  }
+
+  let lookupUrl = `https://xmldata.qrz.com/xml/current/?s=${encodeURIComponent(cachedSessionKey)}&callsign=${encodeURIComponent(call)}`;
+  let xml = await (await fetch(lookupUrl)).text();
+
+  if (xml.includes('<Error>Session Timeout') || xml.includes('<Error>Invalid session key')) {
+    cachedSessionKey = await getQrzSessionKey();
+    if (!cachedSessionKey) {
+      return { status: 502, error: 'QRZ re-authentication failed' };
+    }
+    lookupUrl = `https://xmldata.qrz.com/xml/current/?s=${encodeURIComponent(cachedSessionKey)}&callsign=${encodeURIComponent(call)}`;
+    xml = await (await fetch(lookupUrl)).text();
+  }
+
+  const error = extractTag(xml, 'Error');
+  if (error) {
+    return { status: 404, error };
+  }
+
+  const grid = extractTag(xml, 'grid');
+  const exactCoord = parseValidLatLon(extractTag(xml, 'lat'), extractTag(xml, 'lon'));
+  const gridCoord = !exactCoord && grid ? gridToLatLon(grid) : null;
+  const finalCoord = exactCoord || gridCoord;
+  const rawImage = extractTag(xml, 'image');
+  const payload = {
+    call: extractTag(xml, 'call') || call,
+    fname: extractTag(xml, 'fname'),
+    name: extractTag(xml, 'name'),
+    nickname: extractTag(xml, 'nickname'),
+    addr2: extractTag(xml, 'addr2'),
+    state: extractTag(xml, 'state'),
+    country: extractTag(xml, 'country'),
+    land: extractTag(xml, 'land'),
+    ccode: extractTag(xml, 'ccode'),
+    dxcc: extractTag(xml, 'dxcc'),
+    grid: grid || null,
+    lat: finalCoord ? finalCoord.lat : null,
+    lon: finalCoord ? finalCoord.lon : null,
+    coordSource: exactCoord ? 'qrz' : gridCoord ? 'grid' : null,
+    timezone: extractTag(xml, 'TimeZone'),
+    gmtOffset: extractTag(xml, 'GMTOffset'),
+    cqzone: extractTag(xml, 'cqzone'),
+    ituzone: extractTag(xml, 'ituzone'),
+    moddate: extractTag(xml, 'moddate'),
+    image: imgVer ? appendImageVersion(rawImage, imgVer) : rawImage,
+    ...(imgVer ? { imgVer: String(imgVer) } : {}),
+  };
+
+  return { status: 200, payload };
+}
+
 // --- QRZ XML Lookup Proxy (ported from worker.js, in-memory cache) ---
 app.get('/api/qrz', async (req, res) => {
   const call = String(req.query.call || '').trim().toUpperCase();
-  if (!call) {
-    return res.status(400).json({ error: 'Missing ?call=' });
+  if (!call || !CALLSIGN_RE.test(call)) {
+    return res.status(400).json({ error: 'Invalid or missing ?call=' });
   }
 
   if (!process.env.QRZ_USER || !process.env.QRZ_PASS) {
@@ -216,51 +340,123 @@ app.get('/api/qrz', async (req, res) => {
   }
 
   try {
-    if (!cachedSessionKey) {
-      cachedSessionKey = await getQrzSessionKey();
+    const result = await fetchQrzProfile(call, null);
+    if (result.status !== 200) {
+      return res.status(result.status).json({ call, error: result.error, image: null });
     }
-    if (!cachedSessionKey) {
-      return res.status(502).json({ call, error: 'QRZ authentication failed', image: null });
-    }
-
-    let lookupUrl = `https://xmldata.qrz.com/xml/current/?s=${encodeURIComponent(cachedSessionKey)}&callsign=${encodeURIComponent(call)}`;
-    let xml = await (await fetch(lookupUrl)).text();
-
-    if (xml.includes('<Error>Session Timeout') || xml.includes('<Error>Invalid session key')) {
-      cachedSessionKey = await getQrzSessionKey();
-      if (!cachedSessionKey) {
-        return res.status(502).json({ call, error: 'QRZ re-authentication failed', image: null });
-      }
-      lookupUrl = `https://xmldata.qrz.com/xml/current/?s=${encodeURIComponent(cachedSessionKey)}&callsign=${encodeURIComponent(call)}`;
-      xml = await (await fetch(lookupUrl)).text();
-    }
-
-    const error = extractTag(xml, 'Error');
-    if (error) {
-      return res.status(404).json({ call, error, image: null });
-    }
-
-    const payload = {
-      call: extractTag(xml, 'call') || call,
-      fname: extractTag(xml, 'fname'),
-      name: extractTag(xml, 'name'),
-      country: extractTag(xml, 'country'),
-      grid: extractTag(xml, 'grid'),
-      image: extractTag(xml, 'image'),
-    };
 
     qrzCache.set(call, {
-      data: payload,
+      data: result.payload,
       expiresAt: Date.now() + CACHE_TTL_MS,
     });
 
     res.setHeader('X-Cache', 'MISS');
-    return res.json(payload);
+    return res.json(result.payload);
   } catch (err) {
     return res.status(502).json({
       call,
       error: err instanceof Error ? err.message : 'QRZ lookup failed',
       image: null,
+    });
+  }
+});
+
+// --- Owner-Only QRZ Photo Cache Purge (no public CORS, fail-closed) ---
+app.post('/admin/purge-qrz', express.json({ limit: '4kb' }), async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const expectedKey = String(process.env.ADMIN_CACHE_KEY || '').trim();
+  if (!expectedKey) {
+    return res.status(503).json({ error: 'Admin purge disabled (ADMIN_CACHE_KEY not configured)' });
+  }
+
+  const providedKey = readAdminKey(req);
+  if (!providedKey || !verifyAdminKey(providedKey, expectedKey)) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const scope = String(body.scope || '').trim().toLowerCase();
+
+  if (scope === 'all') {
+    const clearedCount = qrzCache.size;
+    qrzCache.clear();
+    qrzCacheVersion = String(Date.now());
+    return res.json({
+      ok: true,
+      action: 'purge_all',
+      clearedCount,
+      cacheVersion: qrzCacheVersion,
+    });
+  }
+
+  const call = String(body.call || '').trim().toUpperCase();
+  if (!call || !CALLSIGN_RE.test(call)) {
+    return res.status(400).json({ error: 'Provide a valid "call" or { "scope": "all" }' });
+  }
+
+  const deleted = qrzCache.delete(call);
+  const shouldRefetch = body.refetch !== false;
+
+  if (!shouldRefetch) {
+    return res.json({
+      ok: true,
+      action: 'purge_call',
+      call,
+      deleted,
+      refetched: false,
+      cacheVersion: qrzCacheVersion,
+    });
+  }
+
+  if (!process.env.QRZ_USER || !process.env.QRZ_PASS) {
+    return res.json({
+      ok: true,
+      action: 'purge_call',
+      call,
+      deleted,
+      refetched: false,
+      cacheVersion: qrzCacheVersion,
+      note: 'QRZ credentials not configured locally; cache entry cleared.',
+    });
+  }
+
+  try {
+    const imgVer = String(Date.now());
+    const result = await fetchQrzProfile(call, imgVer);
+    if (result.status !== 200) {
+      return res.json({
+        ok: true,
+        action: 'purge_call',
+        call,
+        deleted,
+        refetched: false,
+        cacheVersion: qrzCacheVersion,
+        error: result.error,
+      });
+    }
+
+    qrzCache.set(call, {
+      data: result.payload,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    });
+
+    return res.json({
+      ok: true,
+      action: 'purge_call',
+      call,
+      deleted,
+      refetched: true,
+      cacheVersion: qrzCacheVersion,
+      image: result.payload.image,
+      imgVer,
+    });
+  } catch (err) {
+    return res.status(502).json({
+      ok: false,
+      action: 'purge_call',
+      call,
+      deleted,
+      error: err instanceof Error ? err.message : 'QRZ refetch failed',
     });
   }
 });

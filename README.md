@@ -27,7 +27,8 @@ Real-time amateur radio activity monitor for **BrandMeister DMR** and **D-STAR (
 ### Visual Refinements
 - Increased maximum operator photo size on the map/globe marker overlay by **+20 px** (`140px` standard / `172px` 2K / `208px` 4K).
 - Removed the redundant top-middle callsign badge from the header bar for a cleaner workspace.
-- Updated cache-busting query tokens across all entry points and layouts to `v30`.
+- **QRZ-first lookup optimization (Phase 1)**: Expanded the QRZ XML proxy (`worker.js` and `server.js`) to extract `lat`, `lon` (with Maidenhead `grid` fallback), `addr2`, `state`, `country`, `land`, `ccode`, `dxcc`, `TimeZone`, `GMTOffset`, `cqzone`, `ituzone`, and `moddate` in the same cached call. TalkMap now uses QRZ as primary (with country-radius sanity check), falls back to HamDB only when QRZ misses or lacks coordinates, delays prefix weather briefly so Open-Meteo is called once at the exact location, and persists QRZ lookups in `localStorage` with TTL.
+- Updated cache-busting query tokens across all entry points and layouts to `v31`.
 
 ---
 
@@ -72,6 +73,7 @@ Real-time amateur radio activity monitor for **BrandMeister DMR** and **D-STAR (
 | `GET /api/qrz?call=...` | Cached (7-day) QRZ XML profile lookup proxy |
 | `GET /api/ref030?module=C` | Cached (8-second) `REF030` D-STAR last-heard JSON proxy |
 | `GET /live-card.svg?tg=91&title=...` | Live BrandMeister SVG status badge |
+| `POST /admin/purge-qrz` | Owner-only QRZ cache purge (requires `ADMIN_CACHE_KEY` header) |
 
 ---
 
@@ -82,9 +84,32 @@ For static hosting (such as GitHub Pages at `https://judhi.github.io`), deploy `
 - Routes:
   - `GET /ref030?module=C` — Edge-cached (8s) `REF030` D-STAR JSON proxy
   - `GET /live-card.svg?tg=91&title=...` — Live SVG card for QRZ bios
+  - `POST /admin/purge-qrz` — Owner-only QRZ photo cache purge (fail-closed unless `ADMIN_CACHE_KEY` secret is set)
   - Default route — QRZ XML lookup proxy (requires `QRZ_USER` and `QRZ_PASS` Worker secrets)
 
-> **Note:** After pulling v3 updates, redeploy `worker.js` to Cloudflare Workers so the `/ref030` endpoint is live in production.
+> **Note:** After pulling v3 updates, redeploy `worker.js` to Cloudflare Workers so the `/ref030` and `/admin/purge-qrz` endpoints are live in production.
+
+### Owner-Only Photo Cache Purge
+
+Set a private secret on your Worker (`npx wrangler secret put ADMIN_CACHE_KEY`) or in your local environment (`ADMIN_CACHE_KEY`). There is no public purge UI in TalkMap.
+
+**Clear and immediately re-fetch one callsign's photo** (stamps a fresh `?v=` token on the returned image URL so browsers bypass stale CDN copies):
+```bash
+curl -X POST "https://talkmap.judhi.workers.dev/admin/purge-qrz" \
+  -H "Authorization: Bearer YOUR_ADMIN_CACHE_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"call":"A65IV"}'
+```
+Add `"refetch":false` to delete the entry without querying QRZ immediately.
+
+**Clear all cached photos:**
+```bash
+curl -X POST "https://talkmap.judhi.workers.dev/admin/purge-qrz" \
+  -H "Authorization: Bearer YOUR_ADMIN_CACHE_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"scope":"all"}'
+```
+For instant global clearing across every Cloudflare region simultaneously, bind an optional `TALKMAP_META` KV namespace to the Worker or use **Cloudflare Dashboard → Caching → Purge Cache → Purge Everything**. Hard-refresh your browser tab (or unpin/re-pin the Working card) to clear your local copy.
 
 ---
 
@@ -97,7 +122,7 @@ Default talkgroups, directory presets, layouts, themes, BrandMeister Socket.IO e
 ## Project Structure
 
 ```text
-├── index.html               # App entry point & asset loader (v30)
+├── index.html               # App entry point & asset loader (v31)
 ├── core-v2.js               # Thin boot & Shadow DOM layout loader
 ├── services.js              # BrandMeister Socket.IO, REF030C, QRZ, weather, state store & pinning
 ├── components.js            # UI shell, Hero & Working cards, lists, TG picker, settings, Hoseline drawer
