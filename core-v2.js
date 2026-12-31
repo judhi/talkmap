@@ -19,8 +19,8 @@
   async function mountLayout(hostEl, layoutName, api) {
     const [themeCss, layoutHtml] = await Promise.all([
       // Option 1: backticks (evaluates Date.now())
-      fetch(`./themes.css?v=v31`).then(r => (r.ok ? r.text() : '')),
-      fetch(`./layouts/${layoutName}.htm?v=v31`).then(r => {
+      fetch(`./themes.css?v=v35`).then(r => (r.ok ? r.text() : '')),
+      fetch(`./layouts/${layoutName}.htm?v=v35`).then(r => {
         if (!r.ok) throw new Error(`Layout not found: ${layoutName}`);
         return r.text();
       })
@@ -163,6 +163,22 @@
       unpinStation: () => {
         if (typeof store.unpinStation === 'function') store.unpinStation();
       },
+      testLogbookKey: (key, remember) => store.testLogbookKey(key, remember),
+      disconnectLogbook: () => store.disconnectLogbook(),
+      updateLogbookConfig: (patch) => store.updateLogbookConfig(patch),
+      setLogbookRemember: (flag) => store.setLogbookRemember(flag),
+      getSuggestedLogMode: (tgNum) => store.getSuggestedLogMode(tgNum),
+      getLogbookKeyMasked: () => store.getLogbookKeyMasked(),
+      fetchLogbookPage: (opts) => store.fetchLogbookPage(opts),
+      insertLogbookQso: (qso) => store.insertLogbookQso(qso),
+      syncLogbook: (opts) => store.syncLogbook(opts),
+      getWorkedInfo: (call) => store.getWorkedInfo(call),
+      logQso: (qso) => store.logQso(qso),
+      retryPendingLogs: () => store.retryPendingLogs(),
+      removePendingLog: (id) => store.removePendingLog(id),
+      clearSessionLogs: (inc) => store.clearSessionLogs(inc),
+      getLogExportRecords: (scope) => store.getLogExportRecords(scope),
+      checkQsoDupe: (call, band, mode, qsoDate) => store.checkQsoDupe(call, band, mode, qsoDate),
       loadWorldRings: () => loadWorldRings(cfg.worldAtlasUrl),
       haversine,
       getPalette: () => {

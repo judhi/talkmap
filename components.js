@@ -645,7 +645,8 @@
           }
           .tm-cfg-backdrop.open { display: flex; }
           .tm-cfg-modal {
-            width: min(380px, 100%); background: var(--tm-popover-bg, #0f172a);
+            width: min(400px, 100%); max-height: 88dvh; overflow-y: auto;
+            background: var(--tm-popover-bg, #0f172a);
             border: 1px solid var(--tm-border); border-radius: 14px; padding: 18px 20px;
             box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55); color: var(--tm-text);
           }
@@ -694,6 +695,265 @@
           }
           .tm-cfg-seg-icon.rounded { border-radius: 3px; }
           .tm-cfg-seg-icon.circle { border-radius: 50%; }
+          .tm-cfg-input-secret { text-transform: none; }
+          .tm-cfg-divider {
+            height: 1px; background: var(--tm-border); margin: 14px 0 12px; opacity: 0.7;
+          }
+          .tm-cfg-section-title {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            font-size: 0.76rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+            color: var(--tm-text); margin-bottom: 8px;
+          }
+          .tm-cfg-lb-badge {
+            font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em;
+            color: #34d399; border: 1px solid rgba(52,211,153,0.45);
+            background: rgba(52,211,153,0.12); padding: 2px 7px; border-radius: 999px;
+          }
+          .tm-cfg-key-row {
+            display: flex; gap: 6px; align-items: stretch;
+          }
+          .tm-cfg-key-row .tm-cfg-input { flex: 1 1 auto; min-width: 0; }
+          .tm-cfg-eye-btn { padding: 0 9px; font-size: 0.72rem; flex: 0 0 auto; }
+          .tm-cfg-check-row {
+            display: flex; align-items: center; gap: 7px; font-size: 0.74rem; color: var(--tm-muted);
+            cursor: pointer; user-select: none; margin-top: 2px;
+          }
+          .tm-cfg-check-row input { margin: 0; accent-color: var(--tm-accent); }
+          .tm-cfg-hint { font-size: 0.68rem; color: var(--tm-muted); opacity: 0.85; line-height: 1.3; }
+          .tm-cfg-lb-status { font-size: 0.72rem; color: var(--tm-muted); min-height: 1em; margin-top: 2px; }
+          .tm-cfg-lb-status.is-ok { color: #34d399; }
+          .tm-cfg-lb-status.is-error { color: var(--tm-live, #ef4444); }
+          .tm-cfg-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+          .tm-cfg-lb-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+          .tm-cfg-sync-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 7px 9px; border-radius: 8px; margin-bottom: 8px;
+            border: 1px solid var(--tm-border); background: rgba(255, 255, 255, 0.03);
+            font-size: 0.72rem; color: var(--tm-muted);
+          }
+          .tm-cfg-sync-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .tm-cfg-sync-info.is-err { color: var(--tm-live, #ef4444); }
+          .tm-cfg-sync-btns { display: inline-flex; gap: 4px; flex-shrink: 0; }
+          .tm-cfg-sync-btns .tm-btn { padding: 3px 7px; font-size: 0.68rem; }
+          .tm-root[data-logbook="0"] .tm-wb-badge,
+          .tm-root[data-logbook="0"] .tm-work-log-btn,
+          .tm-root[data-logbook="0"] .tm-log-backdrop,
+          .tm-root[data-logbook="0"] .tm-exp-backdrop { display: none !important; }
+          .tm-cfg-pend-tag { color: #fbbf24; font-weight: 600; }
+          .tm-work-log-btn {
+            display: inline-flex; align-items: center; gap: 3px;
+            padding: 2px 8px; border-radius: 999px;
+            border: 1px solid rgba(16, 185, 129, 0.55);
+            background: rgba(16, 185, 129, 0.16);
+            color: #34d399;
+            font-family: var(--tm-mono); font-size: 0.68rem; font-weight: 700;
+            line-height: 1.2; letter-spacing: 0.03em;
+            cursor: pointer; white-space: nowrap; flex: 0 0 auto;
+            transition: background 0.14s ease, border-color 0.14s ease, filter 0.14s ease;
+          }
+          .tm-work-log-btn:hover {
+            background: rgba(16, 185, 129, 0.28);
+            border-color: rgba(52, 211, 153, 0.85);
+            filter: brightness(1.08);
+          }
+          .tm-work-log-btn:focus-visible {
+            outline: 2px solid #34d399; outline-offset: 2px;
+          }
+          .tm-log-backdrop,
+          .tm-exp-backdrop {
+            display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.48);
+            z-index: 9999; align-items: center; justify-content: center; padding: 14px;
+          }
+          .tm-log-backdrop.open,
+          .tm-exp-backdrop.open { display: flex; }
+          .tm-log-modal {
+            width: min(440px, 100%); max-height: 90dvh; overflow-y: auto;
+            background: var(--tm-popover-bg, #0f172a);
+            border: 1px solid var(--tm-border); border-radius: 14px;
+            box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6); color: var(--tm-text);
+            display: flex; flex-direction: column;
+          }
+          .tm-log-hdr {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 13px 16px; border-bottom: 1px solid var(--tm-border);
+            font-size: 0.92rem; font-weight: 700;
+          }
+          .tm-log-hdr-left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+          .tm-log-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 11px; }
+          .tm-log-kv {
+            display: grid; grid-template-columns: 92px minmax(0, 1fr);
+            gap: 7px 10px; align-items: center; font-size: 0.8rem;
+          }
+          .tm-log-kv-lbl {
+            color: var(--tm-muted); font-size: 0.7rem;
+            text-transform: uppercase; letter-spacing: 0.05em;
+          }
+          .tm-log-call-val {
+            display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap;
+          }
+          .tm-log-flag {
+            width: 20px; height: 14px; object-fit: cover; border-radius: 2px;
+            border: 1px solid rgba(255, 255, 255, 0.16); flex-shrink: 0;
+          }
+          .tm-log-call {
+            font-family: var(--tm-mono); font-size: 0.98rem; font-weight: 800; color: var(--tm-accent);
+          }
+          .tm-log-txt {
+            min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            color: var(--tm-text);
+          }
+          .tm-log-inline-2 {
+            display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px;
+          }
+          .tm-log-time-row {
+            display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) auto; gap: 6px;
+          }
+          .tm-log-input,
+          .tm-log-select,
+          .tm-log-textarea {
+            background: var(--tm-surface); color: var(--tm-text);
+            border: 1px solid var(--tm-border); border-radius: 7px;
+            padding: 6px 8px; font-size: 0.8rem; outline: none;
+            width: 100%; box-sizing: border-box; font-family: inherit;
+          }
+          .tm-log-input.mono {
+            font-family: var(--tm-mono);
+          }
+          .tm-log-input:focus,
+          .tm-log-select:focus,
+          .tm-log-textarea:focus { border-color: var(--tm-accent); }
+          .tm-log-textarea {
+            resize: vertical; min-height: 54px; line-height: 1.35;
+          }
+          .tm-rst-wrap {
+            display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+          }
+          .tm-vu-meter {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 4px 6px; background: rgba(0, 0, 0, 0.28);
+            border: 1px solid var(--tm-border); border-radius: 6px;
+          }
+          .tm-vu-bar {
+            width: 20px; height: 10px; border-radius: 2px;
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            background: rgba(148, 163, 184, 0.14);
+            padding: 0; cursor: pointer;
+            transition: background 0.1s ease, box-shadow 0.1s ease, border-color 0.1s ease;
+          }
+          .tm-vu-bar:focus-visible { outline: 2px solid var(--tm-accent); outline-offset: 1px; }
+          .tm-vu-bar.lit.green {
+            background: #10b981; border-color: #6ee7b7;
+            box-shadow: 0 0 6px rgba(16, 185, 129, 0.55);
+          }
+          .tm-vu-bar.lit.red {
+            background: #ef4444; border-color: #fca5a5;
+            box-shadow: 0 0 6px rgba(239, 68, 68, 0.55);
+          }
+          .tm-rst-val {
+            font-family: var(--tm-mono); font-size: 0.78rem; font-weight: 700;
+            color: var(--tm-text); min-width: 2ch;
+          }
+          .tm-log-banner {
+            padding: 7px 10px; border-radius: 8px; font-size: 0.74rem; line-height: 1.3;
+            border: 1px solid var(--tm-border); background: rgba(255, 255, 255, 0.04);
+            color: var(--tm-muted);
+          }
+          .tm-log-banner.is-warn {
+            color: #fbbf24; border-color: rgba(251, 191, 36, 0.42);
+            background: rgba(251, 191, 36, 0.1);
+          }
+          .tm-log-banner.is-info {
+            color: #34d399; border-color: rgba(52, 211, 153, 0.35);
+            background: rgba(52, 211, 153, 0.08);
+          }
+          .tm-log-status {
+            font-size: 0.75rem; min-height: 1.1em; color: var(--tm-muted);
+          }
+          .tm-log-status.is-ok { color: #34d399; font-weight: 600; }
+          .tm-log-status.is-warn { color: #fbbf24; font-weight: 600; }
+          .tm-log-status.is-err { color: #f87171; font-weight: 600; }
+          .tm-log-ftr {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 11px 16px; border-top: 1px solid var(--tm-border);
+          }
+          .tm-log-ftr-right { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+          .tm-btn-green {
+            padding: 7px 14px; border-radius: 8px;
+            border: 1px solid #10b981; background: #10b981;
+            color: #052e16; font-size: 0.8rem; font-weight: 700;
+            cursor: pointer; transition: filter 0.14s ease, opacity 0.14s ease;
+          }
+          .tm-btn-green:hover:not(:disabled) { filter: brightness(1.08); }
+          .tm-btn-green:disabled { opacity: 0.45; cursor: not-allowed; }
+          .tm-btn-danger-ghost {
+            padding: 5px 10px; border-radius: 7px;
+            border: 1px solid rgba(248, 113, 113, 0.45);
+            background: rgba(248, 113, 113, 0.1);
+            color: #fca5a5; font-size: 0.74rem; font-weight: 600; cursor: pointer;
+          }
+          .tm-btn-danger-ghost:disabled { opacity: 0.4; cursor: not-allowed; }
+          .tm-exp-radio-group { display: flex; flex-direction: column; gap: 7px; }
+          .tm-exp-radio-lbl {
+            display: flex; align-items: center; gap: 8px;
+            font-size: 0.8rem; color: var(--tm-text); cursor: pointer;
+            padding: 6px 8px; border-radius: 7px;
+            border: 1px solid var(--tm-border); background: rgba(255, 255, 255, 0.02);
+          }
+          .tm-exp-radio-lbl input { margin: 0; accent-color: var(--tm-accent); }
+          .tm-exp-clear-box {
+            border-top: 1px solid var(--tm-border); padding-top: 10px; margin-top: 2px;
+            display: flex; flex-direction: column; gap: 7px;
+          }
+          .tm-toast {
+            position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(16px);
+            z-index: 10010; pointer-events: none; opacity: 0;
+            padding: 8px 14px; border-radius: 999px;
+            background: var(--tm-popover-bg, #0f172a);
+            border: 1px solid var(--tm-border); color: var(--tm-text);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+            font-size: 0.78rem; font-weight: 600; white-space: nowrap;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+          }
+          .tm-toast.open { opacity: 1; transform: translateX(-50%) translateY(0); }
+          .tm-toast.is-ok { border-color: rgba(52, 211, 153, 0.55); color: #34d399; }
+          .tm-toast.is-warn { border-color: rgba(251, 191, 36, 0.55); color: #fbbf24; }
+          .tm-toast.is-err { border-color: rgba(248, 113, 113, 0.55); color: #f87171; }
+          .tm-call-row {
+            display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%;
+          }
+          .tm-wb-badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            flex: 0 0 auto; font-family: var(--tm-mono); font-weight: 700;
+            line-height: 1; letter-spacing: 0.03em; white-space: nowrap;
+            border-radius: 4px; padding: 2px 6px; font-size: 0.64rem;
+            border: 1px solid transparent; vertical-align: middle;
+          }
+          .tm-wb-badge.is-worked {
+            color: #34d399;
+            background: rgba(52, 211, 153, 0.14);
+            border-color: rgba(52, 211, 153, 0.42);
+          }
+          .tm-wb-badge.is-new {
+            color: #fbbf24;
+            background: rgba(251, 191, 36, 0.12);
+            border-color: rgba(251, 191, 36, 0.35);
+          }
+          .tm-wb-badge.is-row {
+            font-size: 0.58rem; padding: 1px 4px; margin-left: 2px;
+          }
+          .tm-copy-dmr {
+            cursor: pointer; user-select: none;
+            transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+          }
+          .tm-copy-dmr:hover {
+            border-color: var(--tm-accent); color: var(--tm-text);
+          }
+          .tm-copy-dmr:focus-visible {
+            outline: 2px solid var(--tm-accent); outline-offset: 2px; border-radius: 5px;
+          }
+          .tm-copy-dmr.is-copied {
+            color: #34d399 !important; border-color: rgba(52, 211, 153, 0.6) !important;
+          }
           .tm-cfg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
           .tm-ui-icon {
             width: 16px; height: 16px; display: block; flex-shrink: 0;
@@ -1171,6 +1431,90 @@
                   <button type="button" class="tm-cfg-seg-btn" data-frame="circle"><span class="tm-cfg-seg-icon circle" aria-hidden="true"></span>Circle</button>
                 </div>
               </div>
+              <div class="tm-cfg-divider"></div>
+              <div class="tm-cfg-section-title">
+                <span>QRZ Logbook (Optional)</span>
+                <span class="tm-cfg-lb-badge" data-ref="cfgLbBadge" style="display:none">Verified</span>
+              </div>
+              <div class="tm-cfg-field">
+                <label for="tmCfgLbKey">Logbook API Key</label>
+                <div class="tm-cfg-key-row">
+                  <input id="tmCfgLbKey" class="tm-cfg-input tm-cfg-input-secret" data-ref="cfgLbKey" type="password" maxlength="64" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" />
+                  <button class="tm-btn tm-cfg-eye-btn" data-ref="cfgLbEyeBtn" type="button" title="Show or hide key" aria-label="Show or hide key">Show</button>
+                  <button class="tm-btn" data-ref="cfgLbTestBtn" type="button">Test</button>
+                </div>
+                <label class="tm-cfg-check-row">
+                  <input type="checkbox" data-ref="cfgLbRemember" />
+                  <span>Remember key on this device</span>
+                </label>
+                <div class="tm-cfg-hint">Key is sent only to your QRZ Logbook relay and never stored on the server. Leave unchecked on shared devices.</div>
+                <div class="tm-cfg-lb-status" data-ref="cfgLbStatus"></div>
+              </div>
+              <div data-ref="cfgLbVerifiedBox" style="display:none">
+                <div class="tm-cfg-sync-row">
+                  <span class="tm-cfg-sync-info" data-ref="cfgLbSyncInfo">Not synced yet</span>
+                  <div class="tm-cfg-sync-btns">
+                    <button class="tm-btn" data-ref="cfgLbSyncBtn" type="button">Sync</button>
+                    <button class="tm-btn" data-ref="cfgLbFullSyncBtn" type="button" title="Clear local log cache and re-sync all QSOs">Full</button>
+                  </div>
+                </div>
+                <div class="tm-cfg-grid-2">
+                  <div class="tm-cfg-field">
+                    <label for="tmCfgLbBand">Default Band</label>
+                    <select id="tmCfgLbBand" class="tm-cfg-select" data-ref="cfgLbBand">
+                      <option value="70cm">70cm</option>
+                      <option value="2m">2m</option>
+                      <option value="23cm">23cm</option>
+                      <option value="1.25m">1.25m</option>
+                      <option value="6m">6m</option>
+                      <option value="10m">10m</option>
+                      <option value="20m">20m</option>
+                      <option value="40m">40m</option>
+                      <option value="">(Blank)</option>
+                    </select>
+                  </div>
+                  <div class="tm-cfg-field">
+                    <label for="tmCfgLbMode">Mode</label>
+                    <select id="tmCfgLbMode" class="tm-cfg-select" data-ref="cfgLbMode">
+                      <option value="auto">Auto (DMR / D-STAR)</option>
+                      <option value="DIGITALVOICE:DMR">DIGITALVOICE / DMR</option>
+                      <option value="DIGITALVOICE:DSTAR">DIGITALVOICE / DSTAR</option>
+                      <option value="DMR">DMR (Legacy)</option>
+                      <option value="DSTAR">DSTAR (Legacy)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="tm-cfg-grid-2">
+                  <div class="tm-cfg-field">
+                    <label for="tmCfgLbFreq">Default Freq (MHz)</label>
+                    <input id="tmCfgLbFreq" class="tm-cfg-input" data-ref="cfgLbFreq" type="text" inputmode="decimal" maxlength="14" placeholder="e.g. 438.500" />
+                  </div>
+                  <div class="tm-cfg-field">
+                    <label for="tmCfgLbPwr">TX Power (W)</label>
+                    <input id="tmCfgLbPwr" class="tm-cfg-input" data-ref="cfgLbPwr" type="text" inputmode="decimal" maxlength="10" placeholder="e.g. 5" />
+                  </div>
+                </div>
+                <div class="tm-cfg-grid-2">
+                  <div class="tm-cfg-field">
+                    <label for="tmCfgLbRstSent">Default RST Sent</label>
+                    <input id="tmCfgLbRstSent" class="tm-cfg-input" data-ref="cfgLbRstSent" type="text" maxlength="8" placeholder="59" />
+                  </div>
+                  <div class="tm-cfg-field">
+                    <label for="tmCfgLbRstRcvd">Default RST Rcvd</label>
+                    <input id="tmCfgLbRstRcvd" class="tm-cfg-input" data-ref="cfgLbRstRcvd" type="text" maxlength="8" placeholder="59" />
+                  </div>
+                </div>
+                <div class="tm-cfg-sync-row">
+                  <span class="tm-cfg-sync-info" data-ref="cfgLbSessionInfo">Logged: 0</span>
+                  <div class="tm-cfg-sync-btns">
+                    <button class="tm-btn" data-ref="cfgLbRetryBtn" type="button" style="display:none">Retry</button>
+                    <button class="tm-btn" data-ref="cfgLbExportBtn" type="button">Export</button>
+                  </div>
+                </div>
+                <div class="tm-cfg-lb-foot">
+                  <button class="tm-btn" data-ref="cfgLbDisconnectBtn" type="button">Disconnect &amp; Clear Key</button>
+                </div>
+              </div>
               <div class="tm-cfg-actions">
                 <button class="tm-btn" data-ref="cfgCancelBtn" type="button">Cancel</button>
                 <button class="tm-btn active" data-ref="cfgSaveBtn" type="button">Save</button>
@@ -1178,6 +1522,131 @@
             </div>
           </div>
         </div>
+        <div class="tm-log-backdrop" data-ref="logBackdrop">
+          <div class="tm-log-modal" role="dialog" aria-modal="true" aria-label="Log QSO to QRZ">
+            <div class="tm-log-hdr">
+              <div class="tm-log-hdr-left">
+                <span>Log QSO</span>
+                <span class="tm-wb-badge" data-ref="logWbBadge" style="display:none"></span>
+              </div>
+              <button class="tm-btn" data-ref="logCloseBtn" type="button" style="padding:3px 8px;">✕</button>
+            </div>
+            <div class="tm-log-body">
+              <div class="tm-log-banner" data-ref="logDupeBanner" style="display:none"></div>
+              <div class="tm-log-kv">
+                <span class="tm-log-kv-lbl">Callsign</span>
+                <div class="tm-log-call-val">
+                  <img class="tm-log-flag" data-ref="logFlag" alt="" style="display:none" />
+                  <span class="tm-log-call" data-ref="logCall">—</span>
+                </div>
+                <span class="tm-log-kv-lbl">Name</span>
+                <span class="tm-log-txt" data-ref="logName">—</span>
+                <span class="tm-log-kv-lbl">QTH / Grid</span>
+                <span class="tm-log-txt" data-ref="logQth">—</span>
+                <span class="tm-log-kv-lbl">UTC Date/Time</span>
+                <div class="tm-log-time-row">
+                  <input class="tm-log-input mono" data-ref="logDate" type="text" inputmode="numeric" maxlength="8" placeholder="YYYYMMDD" aria-label="UTC Date YYYYMMDD" />
+                  <input class="tm-log-input mono" data-ref="logTime" type="text" inputmode="numeric" maxlength="4" placeholder="HHMM" aria-label="UTC Time HHMM" />
+                  <button class="tm-btn" data-ref="logNowBtn" type="button" style="padding:4px 8px;font-size:0.72rem;" title="Set to current UTC">Now</button>
+                </div>
+                <span class="tm-log-kv-lbl">Band / Mode</span>
+                <div class="tm-log-inline-2">
+                  <select class="tm-log-select" data-ref="logBand" aria-label="Band">
+                    <option value="70cm">70cm</option>
+                    <option value="2m">2m</option>
+                    <option value="23cm">23cm</option>
+                    <option value="1.25m">1.25m</option>
+                    <option value="6m">6m</option>
+                    <option value="10m">10m</option>
+                    <option value="20m">20m</option>
+                    <option value="40m">40m</option>
+                    <option value="">(Blank)</option>
+                  </select>
+                  <select class="tm-log-select" data-ref="logMode" aria-label="Mode">
+                    <option value="DIGITALVOICE:DMR">DIGV / DMR</option>
+                    <option value="DIGITALVOICE:DSTAR">DIGV / D-STAR</option>
+                    <option value="DMR">DMR</option>
+                    <option value="DSTAR">DSTAR</option>
+                  </select>
+                </div>
+                <span class="tm-log-kv-lbl">Freq / Power</span>
+                <div class="tm-log-inline-2">
+                  <input class="tm-log-input mono" data-ref="logFreq" type="text" inputmode="decimal" maxlength="14" placeholder="MHz (opt)" aria-label="Frequency MHz" />
+                  <input class="tm-log-input mono" data-ref="logPwr" type="text" inputmode="decimal" maxlength="10" placeholder="Watts (opt)" aria-label="TX Power Watts" />
+                </div>
+                <span class="tm-log-kv-lbl">RST Rcvd</span>
+                <div class="tm-rst-wrap">
+                  <div class="tm-vu-meter" data-ref="logRstRcvdMeter" aria-label="RST Received">
+                    <button type="button" class="tm-vu-bar green lit" data-rst="51" title="51"></button>
+                    <button type="button" class="tm-vu-bar green lit" data-rst="53" title="53"></button>
+                    <button type="button" class="tm-vu-bar green lit" data-rst="55" title="55"></button>
+                    <button type="button" class="tm-vu-bar red lit" data-rst="57" title="57"></button>
+                    <button type="button" class="tm-vu-bar red lit" data-rst="59" title="59"></button>
+                  </div>
+                  <span class="tm-rst-val" data-ref="logRstRcvdVal">59</span>
+                </div>
+                <span class="tm-log-kv-lbl">RST Sent</span>
+                <div class="tm-rst-wrap">
+                  <div class="tm-vu-meter" data-ref="logRstSentMeter" aria-label="RST Sent">
+                    <button type="button" class="tm-vu-bar green lit" data-rst="51" title="51"></button>
+                    <button type="button" class="tm-vu-bar green lit" data-rst="53" title="53"></button>
+                    <button type="button" class="tm-vu-bar green lit" data-rst="55" title="55"></button>
+                    <button type="button" class="tm-vu-bar red lit" data-rst="57" title="57"></button>
+                    <button type="button" class="tm-vu-bar red lit" data-rst="59" title="59"></button>
+                  </div>
+                  <span class="tm-rst-val" data-ref="logRstSentVal">59</span>
+                </div>
+              </div>
+              <label style="display:flex;flex-direction:column;gap:4px;">
+                <span class="tm-log-kv-lbl">Comments / Remarks</span>
+                <textarea class="tm-log-textarea" data-ref="logComment" rows="2" maxlength="200" placeholder="Optional remarks"></textarea>
+              </label>
+              <div class="tm-log-status" data-ref="logStatus"></div>
+            </div>
+            <div class="tm-log-ftr">
+              <button class="tm-btn" data-ref="logOpenExportBtn" type="button" style="display:none;font-size:0.74rem;padding:5px 10px;">Export</button>
+              <div class="tm-log-ftr-right">
+                <button class="tm-btn" data-ref="logCancelBtn" type="button">Cancel</button>
+                <button class="tm-btn-green" data-ref="logConfirmBtn" type="button">Confirm &amp; Log</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="tm-exp-backdrop" data-ref="expBackdrop">
+          <div class="tm-log-modal" role="dialog" aria-modal="true" aria-label="Export Logbook" style="width:min(390px,100%);">
+            <div class="tm-log-hdr">
+              <span>Export TalkMap Log</span>
+              <button class="tm-btn" data-ref="expCloseBtn" type="button" style="padding:3px 8px;">✕</button>
+            </div>
+            <div class="tm-log-body">
+              <div class="tm-log-kv-lbl">Format</div>
+              <div class="tm-exp-radio-group">
+                <label class="tm-exp-radio-lbl"><input type="radio" name="tmExpFmt" value="adi" checked /> ADIF (.adi) — Amateur radio logbooks</label>
+                <label class="tm-exp-radio-lbl"><input type="radio" name="tmExpFmt" value="csv" /> CSV (.csv) — Spreadsheets &amp; archives</label>
+              </div>
+              <div class="tm-log-kv-lbl" style="margin-top:2px;">Include</div>
+              <div class="tm-exp-radio-group">
+                <label class="tm-exp-radio-lbl"><input type="radio" name="tmExpScope" value="all" checked /> <span data-ref="expScopeAllLbl">All local entries (0)</span></label>
+                <label class="tm-exp-radio-lbl"><input type="radio" name="tmExpScope" value="session" /> <span data-ref="expScopeSessLbl">Confirmed to QRZ only (0)</span></label>
+                <label class="tm-exp-radio-lbl"><input type="radio" name="tmExpScope" value="pending" /> <span data-ref="expScopePendLbl">Pending retry only (0)</span></label>
+              </div>
+              <div class="tm-exp-clear-box">
+                <label class="tm-cfg-check-row" style="color:var(--tm-muted);">
+                  <input type="checkbox" data-ref="expClearChk" />
+                  <span>Confirm clearing local TalkMap log (does not delete QRZ.com)</span>
+                </label>
+                <button class="tm-btn-danger-ghost" data-ref="expClearBtn" type="button" disabled>Clear Local Export Log</button>
+              </div>
+            </div>
+            <div class="tm-log-ftr">
+              <div class="tm-log-ftr-right">
+                <button class="tm-btn" data-ref="expCancelBtn" type="button">Cancel</button>
+                <button class="tm-btn-green" data-ref="expDownloadBtn" type="button">Download</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="tm-toast" data-ref="toast" role="status" aria-live="polite"></div>
       `;
     }
 
@@ -1188,12 +1657,15 @@
             <div class="tm-card-left">
               <div class="tm-flag-row" style="align-items:stretch;">
                 <img class="tm-flag" data-ref="flag" alt="" style="visibility:hidden">
-                <div class="tm-dmrid" data-ref="dmrId" style="display:none;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:1px;padding:2px 8px;min-width:0;max-width:190px;box-sizing:border-box;">
+                <div class="tm-dmrid tm-copy-dmr" data-ref="dmrId" role="button" tabindex="0" title="Click to copy DMR ID" style="display:none;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:1px;padding:2px 8px;min-width:0;max-width:190px;box-sizing:border-box;">
                   <div data-ref="dmrIdText" style="width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">DMR ID: —</div>
                   <div class="tm-dmrid-sub" data-ref="dmrMaster" style="display:none;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0.85;"></div>
                 </div>
               </div>
-              <div class="tm-callsign" data-ref="callsign">—</div>
+              <div class="tm-call-row">
+                <div class="tm-callsign" data-ref="callsign">—</div>
+                <span class="tm-wb-badge" data-ref="heroWbBadge" style="display:none"></span>
+              </div>
               <div class="tm-name tm-name-clickable" data-ref="name" role="button" tabindex="0" title="Click to pin to Working card">Select a primary TG</div>
             </div>
             <div class="tm-card-right">
@@ -1215,11 +1687,12 @@
             <div class="tm-work-w-top">
               <div class="tm-work-w-idbar">
                 <img class="tm-work-w-flag" data-ref="wFlag" alt="" style="visibility:hidden">
-                <div class="tm-work-w-dmr" data-ref="wDmrId" style="display:none;"></div>
+                <div class="tm-work-w-dmr tm-copy-dmr" data-ref="wDmrId" role="button" tabindex="0" title="Click to copy DMR ID" style="display:none;"></div>
               </div>
               <div class="tm-work-w-topright">
                 <div class="tm-work-w-wx" data-ref="wWxPill" style="display:none">—</div>
                 <div class="tm-work-w-tg" data-ref="wTg">—</div>
+                <button class="tm-work-log-btn" data-ref="wLogBtn" type="button" title="Log QSO to QRZ Logbook">Log</button>
               </div>
             </div>
             <div class="tm-work-w-body">
@@ -1230,6 +1703,7 @@
               <div class="tm-work-w-mid">
                 <div class="tm-work-w-callrow">
                   <a class="tm-work-callsign" data-ref="wCallsign" href="#" target="_blank" rel="noopener noreferrer">—</a>
+                  <span class="tm-wb-badge" data-ref="workWbBadge" style="display:none"></span>
                   <span class="tm-work-tx-tag">ON AIR</span>
                 </div>
                 <div class="tm-work-w-name" data-ref="wName">—</div>
@@ -1349,6 +1823,67 @@
     const cfgGrid = r('cfgGrid');
     const cfgLayout = r('cfgLayout');
     const cfgPhotoFrameGroup = r('cfgPhotoFrameGroup');
+    const cfgLbKey = r('cfgLbKey');
+    const cfgLbEyeBtn = r('cfgLbEyeBtn');
+    const cfgLbTestBtn = r('cfgLbTestBtn');
+    const cfgLbRemember = r('cfgLbRemember');
+    const cfgLbStatus = r('cfgLbStatus');
+    const cfgLbBadge = r('cfgLbBadge');
+    const cfgLbVerifiedBox = r('cfgLbVerifiedBox');
+    const cfgLbSyncInfo = r('cfgLbSyncInfo');
+    const cfgLbSyncBtn = r('cfgLbSyncBtn');
+    const cfgLbFullSyncBtn = r('cfgLbFullSyncBtn');
+    const cfgLbBand = r('cfgLbBand');
+    const cfgLbMode = r('cfgLbMode');
+    const cfgLbFreq = r('cfgLbFreq');
+    const cfgLbPwr = r('cfgLbPwr');
+    const cfgLbRstSent = r('cfgLbRstSent');
+    const cfgLbRstRcvd = r('cfgLbRstRcvd');
+    const cfgLbSessionInfo = r('cfgLbSessionInfo');
+    const cfgLbRetryBtn = r('cfgLbRetryBtn');
+    const cfgLbExportBtn = r('cfgLbExportBtn');
+    const cfgLbDisconnectBtn = r('cfgLbDisconnectBtn');
+    const wLogBtn = r('wLogBtn');
+    const logBackdrop = r('logBackdrop');
+    const logCloseBtn = r('logCloseBtn');
+    const logCancelBtn = r('logCancelBtn');
+    const logConfirmBtn = r('logConfirmBtn');
+    const logOpenExportBtn = r('logOpenExportBtn');
+    const logWbBadge = r('logWbBadge');
+    const logDupeBanner = r('logDupeBanner');
+    const logFlag = r('logFlag');
+    const logCall = r('logCall');
+    const logName = r('logName');
+    const logQth = r('logQth');
+    const logDate = r('logDate');
+    const logTime = r('logTime');
+    const logNowBtn = r('logNowBtn');
+    const logBand = r('logBand');
+    const logMode = r('logMode');
+    const logFreq = r('logFreq');
+    const logPwr = r('logPwr');
+    const logRstRcvdMeter = r('logRstRcvdMeter');
+    const logRstRcvdVal = r('logRstRcvdVal');
+    const logRstSentMeter = r('logRstSentMeter');
+    const logRstSentVal = r('logRstSentVal');
+    const logComment = r('logComment');
+    const logStatus = r('logStatus');
+    const expBackdrop = r('expBackdrop');
+    const expCloseBtn = r('expCloseBtn');
+    const expCancelBtn = r('expCancelBtn');
+    const expDownloadBtn = r('expDownloadBtn');
+    const expScopeAllLbl = r('expScopeAllLbl');
+    const expScopeSessLbl = r('expScopeSessLbl');
+    const expScopePendLbl = r('expScopePendLbl');
+    const expClearChk = r('expClearChk');
+    const expClearBtn = r('expClearBtn');
+    const toastEl = r('toast');
+    let toastTimer = null;
+    let logAutoCloseTimer = null;
+    let logTargetPinned = null;
+    let logRstRcvd = '59';
+    let logRstSent = '59';
+    const RST_ORDER = ['51', '53', '55', '57', '59'];
     let pendingPhotoFrame = 'rounded';
     const primaryBadge = r('primaryBadge');
     const secondaryBadge = r('secondaryBadge');
@@ -1764,6 +2299,522 @@
       pendingPhotoFrame = btn.getAttribute('data-frame') === 'circle' ? 'circle' : 'rounded';
       syncPhotoFrameSeg();
     };
+    const syncLogbookCfgUi = (s) => {
+      const lb = (s && s.logbook) || null;
+      const isVerified = Boolean(lb && lb.verified);
+      if (tmRoot) tmRoot.setAttribute('data-logbook', isVerified ? '1' : '0');
+      if (cfgLbBadge) cfgLbBadge.style.display = isVerified ? 'inline-flex' : 'none';
+      if (cfgLbVerifiedBox) cfgLbVerifiedBox.style.display = isVerified ? 'block' : 'none';
+      if (cfgLbTestBtn) {
+        cfgLbTestBtn.disabled = Boolean(lb && lb.checking);
+        cfgLbTestBtn.textContent = (lb && lb.checking) ? 'Testing…' : (isVerified ? 'Re-test' : 'Test & Connect');
+      }
+      if (cfgLbStatus && lb) {
+        if (lb.checking) {
+          cfgLbStatus.textContent = 'Testing QRZ Logbook key…';
+          cfgLbStatus.className = 'tm-cfg-lb-status';
+        } else if (lb.error) {
+          cfgLbStatus.textContent = lb.error;
+          cfgLbStatus.className = 'tm-cfg-lb-status is-error';
+        } else if (isVerified) {
+          const cnt = Number(lb.qsoCount || 0).toLocaleString();
+          const callLabel = lb.callsign ? ` (${lb.callsign})` : '';
+          cfgLbStatus.textContent = `Connected${callLabel} • ${cnt} QSOs in QRZ Logbook`;
+          cfgLbStatus.className = 'tm-cfg-lb-status is-ok';
+        } else {
+          cfgLbStatus.textContent = '';
+          cfgLbStatus.className = 'tm-cfg-lb-status';
+        }
+      }
+      if (cfgLbSyncBtn) cfgLbSyncBtn.disabled = Boolean(lb && lb.syncing);
+      if (cfgLbFullSyncBtn) cfgLbFullSyncBtn.disabled = Boolean(lb && lb.syncing);
+      if (cfgLbSyncInfo && lb) {
+        if (lb.syncing) {
+          const p = Number(lb.syncProgress || 0).toLocaleString();
+          cfgLbSyncInfo.textContent = `Syncing QSOs… ${p}`;
+          cfgLbSyncInfo.className = 'tm-cfg-sync-info';
+        } else if (lb.syncError) {
+          cfgLbSyncInfo.textContent = lb.syncError;
+          cfgLbSyncInfo.className = 'tm-cfg-sync-info is-err';
+        } else if (lb.syncedCount > 0 || lb.lastSyncMs > 0) {
+          const qCnt = Number(lb.syncedCount || 0).toLocaleString();
+          const uCnt = Number(lb.uniqueCalls || 0).toLocaleString();
+          cfgLbSyncInfo.textContent = `Indexed ${qCnt} QSOs • ${uCnt} calls`;
+          cfgLbSyncInfo.className = 'tm-cfg-sync-info';
+        } else {
+          cfgLbSyncInfo.textContent = 'Ready to sync';
+          cfgLbSyncInfo.className = 'tm-cfg-sync-info';
+        }
+      }
+      if (lb) {
+        const sCnt = Number(lb.sessionCount || 0);
+        const pCnt = Number(lb.pendingCount || 0);
+        if (cfgLbSessionInfo) {
+          const parts = [`Logged: ${sCnt}`];
+          if (pCnt > 0) parts.push(`<span class="tm-cfg-pend-tag">${pCnt} pending</span>`);
+          cfgLbSessionInfo.innerHTML = parts.join(' • ');
+        }
+        if (cfgLbRetryBtn) {
+          cfgLbRetryBtn.style.display = pCnt > 0 ? 'inline-flex' : 'none';
+          cfgLbRetryBtn.disabled = Boolean(lb.retrying);
+          cfgLbRetryBtn.textContent = lb.retrying ? 'Retrying…' : 'Retry';
+        }
+        if (cfgLbExportBtn) {
+          cfgLbExportBtn.disabled = (sCnt + pCnt) === 0;
+        }
+        if (logOpenExportBtn) {
+          logOpenExportBtn.style.display = (sCnt + pCnt) > 0 ? 'inline-flex' : 'none';
+        }
+      }
+    };
+
+    const showToast = (msg, tone) => {
+      if (!toastEl) return;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastEl.textContent = msg;
+      toastEl.className = `tm-toast open${tone ? ` is-${tone}` : ''}`;
+      toastTimer = setTimeout(() => {
+        if (toastEl) toastEl.classList.remove('open');
+        toastTimer = null;
+      }, 2600);
+    };
+
+    const fmtUtcParts = (ms) => {
+      const d = new Date(ms || Date.now());
+      const p2 = (n) => String(n).padStart(2, '0');
+      return {
+        date: `${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}${p2(d.getUTCDate())}`,
+        time: `${p2(d.getUTCHours())}${p2(d.getUTCMinutes())}`
+      };
+    };
+
+    const setRstVuMeter = (meterEl, valEl, rawVal) => {
+      const cleaned = String(rawVal || '59').trim();
+      const chosen = RST_ORDER.includes(cleaned) ? cleaned : '59';
+      const idx = RST_ORDER.indexOf(chosen);
+      if (meterEl) {
+        meterEl.querySelectorAll('.tm-vu-bar').forEach((bar, i) => {
+          bar.classList.toggle('lit', i <= idx);
+        });
+      }
+      if (valEl) valEl.textContent = chosen;
+      return chosen;
+    };
+
+    const parseModePair = (val) => {
+      const v = String(val || 'DIGITALVOICE:DMR');
+      if (v.includes(':')) {
+        const [mode, submode] = v.split(':');
+        return { mode, submode };
+      }
+      return { mode: v, submode: '' };
+    };
+
+    const updateLogDupeBanner = () => {
+      if (!logDupeBanner || !logTargetPinned) return;
+      if (typeof api.checkQsoDupe !== 'function') {
+        logDupeBanner.style.display = 'none';
+        return;
+      }
+      const dateDigits = logDate ? logDate.value.replace(/\D/g, '').slice(0, 8) : '';
+      const mp = parseModePair(logMode ? logMode.value : 'DIGITALVOICE:DMR');
+      const bandVal = logBand ? logBand.value : '';
+      const check = api.checkQsoDupe(logTargetPinned.call, bandVal, mp.submode || mp.mode, dateDigits);
+      if (logWbBadge) {
+        const wi = check.workedInfo;
+        if (wi) {
+          logWbBadge.style.display = 'inline-flex';
+          logWbBadge.className = 'tm-wb-badge is-worked';
+          logWbBadge.textContent = '✓';
+          logWbBadge.title = `Worked ${wi.count}x`;
+        } else {
+          logWbBadge.style.display = 'inline-flex';
+          logWbBadge.className = 'tm-wb-badge is-new';
+          logWbBadge.textContent = 'NEW';
+          logWbBadge.title = 'Not in synced logbook';
+        }
+      }
+      if (check.isSameDayDupe) {
+        const srcTxt = check.sameDaySource === 'pending' ? 'pending queue'
+          : check.sameDaySource === 'session' ? 'this session'
+          : 'QRZ Logbook';
+        logDupeBanner.textContent = `Heads up: ${logTargetPinned.call} was already logged on ${dateDigits} (${srcTxt}). You can still confirm to log again.`;
+        logDupeBanner.className = 'tm-log-banner is-warn';
+        logDupeBanner.style.display = 'block';
+      } else if (check.workedInfo) {
+        const wi = check.workedInfo;
+        const bm = [wi.lastBand, wi.lastSubmode || wi.lastMode].filter(Boolean).join(' ');
+        const parts = [`Worked before: ${wi.count}×`];
+        if (wi.lastDate) parts.push(`Last ${wi.lastDate}`);
+        if (bm) parts.push(bm);
+        logDupeBanner.textContent = parts.join(' • ');
+        logDupeBanner.className = 'tm-log-banner is-info';
+        logDupeBanner.style.display = 'block';
+      } else {
+        logDupeBanner.style.display = 'none';
+      }
+    };
+
+    const closeLogModal = () => {
+      if (logAutoCloseTimer) { clearTimeout(logAutoCloseTimer); logAutoCloseTimer = null; }
+      if (logBackdrop) logBackdrop.classList.remove('open');
+      logTargetPinned = null;
+    };
+
+    const openLogModal = () => {
+      const s = api.getState();
+      if (!s.logbook || !s.logbook.verified) return;
+      if (!s.pinned || !s.pinned.call) {
+        showToast('Pin a station first to log a QSO.', 'warn');
+        return;
+      }
+      if (!logBackdrop) return;
+      if (logAutoCloseTimer) { clearTimeout(logAutoCloseTimer); logAutoCloseTimer = null; }
+      const p = s.pinned;
+      logTargetPinned = { ...p };
+      const callStr = String(p.call || '').trim().toUpperCase();
+      if (logCall) logCall.textContent = callStr;
+      if (logFlag) {
+        if (p.iso) {
+          logFlag.src = `https://flagcdn.com/w80/${p.iso}.png`;
+          logFlag.style.display = 'block';
+        } else {
+          logFlag.style.display = 'none';
+        }
+      }
+      if (logName) logName.textContent = p.name || '—';
+      const qthParts = [p.location || '', p.grid || ''].filter(Boolean);
+      if (logQth) logQth.textContent = qthParts.join(' · ') || '—';
+      const utc = fmtUtcParts(Date.now());
+      if (logDate) logDate.value = utc.date;
+      if (logTime) logTime.value = utc.time;
+      if (logBand) logBand.value = s.logbook.band !== undefined ? s.logbook.band : '70cm';
+      const sug = typeof api.getSuggestedLogMode === 'function'
+        ? api.getSuggestedLogMode(p.tgNum || s.primaryTg)
+        : { mode: 'DIGITALVOICE', submode: 'DMR' };
+      const sugVal = sug.submode ? `${sug.mode}:${sug.submode}` : sug.mode;
+      if (logMode) {
+        const hasOpt = Array.from(logMode.options).some(o => o.value === sugVal);
+        logMode.value = hasOpt ? sugVal : 'DIGITALVOICE:DMR';
+      }
+      if (logFreq) logFreq.value = s.logbook.freq || '';
+      if (logPwr) logPwr.value = s.logbook.txPwr || '';
+      logRstRcvd = setRstVuMeter(logRstRcvdMeter, logRstRcvdVal, s.logbook.rstRcvd || '59');
+      logRstSent = setRstVuMeter(logRstSentMeter, logRstSentVal, s.logbook.rstSent || '59');
+      if (logComment) {
+        const tgLbl = p.tgNum ? formatHeroTgLabel(s, p.tgNum) : '';
+        const modeLbl = sug.submode || sug.mode || 'DMR';
+        logComment.value = ['TalkMap', modeLbl, tgLbl].filter(Boolean).join(' ');
+      }
+      if (logStatus) {
+        logStatus.textContent = '';
+        logStatus.className = 'tm-log-status';
+      }
+      if (logConfirmBtn) {
+        logConfirmBtn.disabled = false;
+        logConfirmBtn.textContent = 'Confirm & Log';
+      }
+      if (logOpenExportBtn) {
+        const total = (Number(s.logbook.sessionCount) || 0) + (Number(s.logbook.pendingCount) || 0);
+        logOpenExportBtn.style.display = total > 0 ? 'inline-flex' : 'none';
+      }
+      updateLogDupeBanner();
+      logBackdrop.classList.add('open');
+      if (logConfirmBtn) logConfirmBtn.focus();
+    };
+
+    const onLogNowClick = () => {
+      const utc = fmtUtcParts(Date.now());
+      if (logDate) logDate.value = utc.date;
+      if (logTime) logTime.value = utc.time;
+      updateLogDupeBanner();
+    };
+
+    const onLogRstRcvdClick = (e) => {
+      const bar = e.target.closest('.tm-vu-bar');
+      if (!bar) return;
+      logRstRcvd = setRstVuMeter(logRstRcvdMeter, logRstRcvdVal, bar.getAttribute('data-rst'));
+    };
+
+    const onLogRstSentClick = (e) => {
+      const bar = e.target.closest('.tm-vu-bar');
+      if (!bar) return;
+      logRstSent = setRstVuMeter(logRstSentMeter, logRstSentVal, bar.getAttribute('data-rst'));
+    };
+
+    const onLogConfirmClick = async () => {
+      if (!logTargetPinned || typeof api.logQso !== 'function') return;
+      const p = logTargetPinned;
+      const mp = parseModePair(logMode ? logMode.value : 'DIGITALVOICE:DMR');
+      const payload = {
+        call: String(p.call || '').trim().toUpperCase(),
+        qso_date: logDate ? logDate.value.replace(/\D/g, '').slice(0, 8) : '',
+        time_on: logTime ? logTime.value.replace(/\D/g, '').slice(0, 4) : '',
+        band: logBand ? logBand.value : '',
+        mode: mp.mode,
+        submode: mp.submode,
+        freq: logFreq ? logFreq.value.replace(/[^0-9.]/g, '') : '',
+        tx_pwr: logPwr ? logPwr.value.replace(/[^0-9.]/g, '') : '',
+        rst_sent: logRstSent || '59',
+        rst_rcvd: logRstRcvd || '59',
+        name: p.name || '',
+        gridsquare: p.grid || '',
+        qth: p.location || '',
+        country: p.country || '',
+        comment: logComment ? logComment.value.trim() : ''
+      };
+      if (logConfirmBtn) {
+        logConfirmBtn.disabled = true;
+        logConfirmBtn.textContent = 'Logging…';
+      }
+      if (logStatus) {
+        logStatus.textContent = 'Sending QSO to QRZ Logbook…';
+        logStatus.className = 'tm-log-status';
+      }
+      const res = await api.logQso(payload);
+      if (res && res.ok) {
+        if (logStatus) {
+          logStatus.textContent = `Logged ${payload.call} to QRZ Logbook ✓`;
+          logStatus.className = 'tm-log-status is-ok';
+        }
+        if (logConfirmBtn) logConfirmBtn.textContent = 'Logged ✓';
+        showToast(`Logged ${payload.call} to QRZ ✓`, 'ok');
+        logAutoCloseTimer = setTimeout(() => {
+          closeLogModal();
+        }, 850);
+      } else if (res && res.queued) {
+        if (logStatus) {
+          logStatus.textContent = `Saved locally (pending retry): ${res.error || 'Relay unavailable'}`;
+          logStatus.className = 'tm-log-status is-warn';
+        }
+        if (logConfirmBtn) {
+          logConfirmBtn.disabled = false;
+          logConfirmBtn.textContent = 'Confirm & Log';
+        }
+        showToast(`Queued ${payload.call} for retry`, 'warn');
+      } else {
+        if (logStatus) {
+          logStatus.textContent = (res && res.error) ? res.error : 'Failed to log QSO.';
+          logStatus.className = 'tm-log-status is-err';
+        }
+        if (logConfirmBtn) {
+          logConfirmBtn.disabled = false;
+          logConfirmBtn.textContent = 'Confirm & Log';
+        }
+      }
+      syncLogbookCfgUi(api.getState());
+    };
+
+    const syncExportCounts = () => {
+      const s = api.getState();
+      const sCnt = Number(s.logbook && s.logbook.sessionCount) || 0;
+      const pCnt = Number(s.logbook && s.logbook.pendingCount) || 0;
+      if (expScopeAllLbl) expScopeAllLbl.textContent = `All local entries (${sCnt + pCnt})`;
+      if (expScopeSessLbl) expScopeSessLbl.textContent = `Confirmed to QRZ only (${sCnt})`;
+      if (expScopePendLbl) expScopePendLbl.textContent = `Pending retry only (${pCnt})`;
+    };
+
+    const openExpModal = () => {
+      const s = api.getState();
+      if (!s.logbook || !s.logbook.verified || !expBackdrop) return;
+      syncExportCounts();
+      if (expClearChk) expClearChk.checked = false;
+      if (expClearBtn) expClearBtn.disabled = true;
+      expBackdrop.classList.add('open');
+    };
+
+    const closeExpModal = () => {
+      if (expBackdrop) expBackdrop.classList.remove('open');
+    };
+
+    const sanitizeSlug = (str, fallback) => {
+      const cleaned = String(str || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+      return cleaned || fallback;
+    };
+
+    const csvCell = (val) => {
+      let s = String(val ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+
+    const adifTag = (name, val) => {
+      const clean = String(val ?? '').replace(/[<>]/g, '').replace(/[\r\n]+/g, ' ').trim();
+      if (!clean) return '';
+      return `<${name}:${clean.length}>${clean} `;
+    };
+
+    const downloadBlobFile = (filename, content, mime) => {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    };
+
+    const onExpDownloadClick = () => {
+      if (typeof api.getLogExportRecords !== 'function') return;
+      const s = api.getState();
+      const fmtInput = root.querySelector('input[name="tmExpFmt"]:checked');
+      const scopeInput = root.querySelector('input[name="tmExpScope"]:checked');
+      const fmt = fmtInput ? fmtInput.value : 'adi';
+      const scope = scopeInput ? scopeInput.value : 'all';
+      const records = api.getLogExportRecords(scope);
+      if (!records.length) {
+        showToast('No records to export in that selection.', 'warn');
+        return;
+      }
+      const callSlug = sanitizeSlug(s.myCallsign || (s.logbook && s.logbook.callsign), 'station');
+      const dateTag = fmtUtcParts(Date.now()).date;
+      const baseName = `talkmap_${callSlug}_${dateTag}`;
+      const stationCall = String(s.myCallsign || (s.logbook && s.logbook.callsign) || '').trim().toUpperCase();
+      const myGrid = String(s.homeGrid || '').trim().toUpperCase();
+
+      if (fmt === 'csv') {
+        const header = 'Status,QSO_Date_UTC,Time_UTC,Callsign,Name,Band,Mode,Submode,Freq_MHz,TX_Pwr_W,RST_Sent,RST_Rcvd,Grid,QTH,Country,Comments\n';
+        const rows = records.map(rec => [
+          rec.status || 'confirmed',
+          rec.qso_date || '',
+          rec.time_on || '',
+          rec.call || '',
+          rec.name || '',
+          rec.band || '',
+          rec.mode || '',
+          rec.submode || '',
+          rec.freq || '',
+          rec.tx_pwr || '',
+          rec.rst_sent || '59',
+          rec.rst_rcvd || '59',
+          rec.gridsquare || '',
+          rec.qth || '',
+          rec.country || '',
+          rec.comment || ''
+        ].map(csvCell).join(',')).join('\n');
+        downloadBlobFile(`${baseName}.csv`, header + rows, 'text/csv;charset=utf-8');
+        showToast(`Exported ${records.length} QSOs (.csv)`, 'ok');
+      } else {
+        let out = `TalkMap ADIF Export\n<ADIF_VER:5>3.1.4\n<PROGRAMID:7>TalkMap\n<EOH>\n`;
+        records.forEach(rec => {
+          out += adifTag('CALL', rec.call)
+            + adifTag('QSO_DATE', rec.qso_date)
+            + adifTag('TIME_ON', rec.time_on)
+            + adifTag('BAND', rec.band)
+            + adifTag('MODE', rec.mode)
+            + adifTag('SUBMODE', rec.submode)
+            + adifTag('FREQ', rec.freq)
+            + adifTag('TX_PWR', rec.tx_pwr)
+            + adifTag('RST_SENT', rec.rst_sent || '59')
+            + adifTag('RST_RCVD', rec.rst_rcvd || '59')
+            + adifTag('STATION_CALLSIGN', rec.station_callsign || stationCall)
+            + adifTag('OPERATOR', rec.station_callsign || stationCall)
+            + adifTag('MY_GRIDSQUARE', rec.my_gridsquare || myGrid)
+            + adifTag('NAME', rec.name)
+            + adifTag('GRIDSQUARE', rec.gridsquare)
+            + adifTag('QTH', rec.qth)
+            + adifTag('COUNTRY', rec.country)
+            + adifTag('COMMENT', rec.comment)
+            + '<EOR>\n';
+        });
+        downloadBlobFile(`${baseName}.adi`, out, 'text/plain;charset=utf-8');
+        showToast(`Exported ${records.length} QSOs (.adi)`, 'ok');
+      }
+      closeExpModal();
+    };
+
+    const onExpClearChkChange = () => {
+      if (expClearBtn && expClearChk) expClearBtn.disabled = !expClearChk.checked;
+    };
+
+    const onExpClearClick = () => {
+      if (!expClearChk || !expClearChk.checked) return;
+      if (typeof api.clearSessionLogs === 'function') api.clearSessionLogs(true);
+      expClearChk.checked = false;
+      if (expClearBtn) expClearBtn.disabled = true;
+      syncExportCounts();
+      syncLogbookCfgUi(api.getState());
+      showToast('Local export log cleared.', 'ok');
+      closeExpModal();
+    };
+
+    const onLbRetryClick = async () => {
+      if (typeof api.retryPendingLogs !== 'function') return;
+      const res = await api.retryPendingLogs();
+      if (res && res.sent > 0 && res.remaining === 0) {
+        showToast(`Uploaded ${res.sent} pending QSO${res.sent === 1 ? '' : 's'} to QRZ ✓`, 'ok');
+      } else if (res && res.remaining > 0) {
+        showToast(`Sent ${res.sent}, ${res.remaining} still pending`, 'warn');
+      }
+      syncLogbookCfgUi(api.getState());
+    };
+
+    const onLogBackdropClick = (e) => { if (e.target === logBackdrop) closeLogModal(); };
+    const onExpBackdropClick = (e) => { if (e.target === expBackdrop) closeExpModal(); };
+    const onWorkLogClick = (e) => {
+      e.stopPropagation();
+      openLogModal();
+    };
+
+    const onLbSyncClick = () => {
+      if (typeof api.syncLogbook === 'function') api.syncLogbook({ forceFull: false });
+    };
+
+    const onLbFullSyncClick = () => {
+      if (typeof api.syncLogbook === 'function') api.syncLogbook({ forceFull: true });
+    };
+
+    const onLbEyeClick = () => {
+      if (!cfgLbKey || !cfgLbEyeBtn) return;
+      const show = cfgLbKey.type === 'password';
+      cfgLbKey.type = show ? 'text' : 'password';
+      cfgLbEyeBtn.textContent = show ? 'Hide' : 'Show';
+    };
+
+    const onLbTestClick = async () => {
+      if (typeof api.testLogbookKey !== 'function') return;
+      const typed = cfgLbKey ? cfgLbKey.value.trim() : '';
+      const rem = cfgLbRemember ? Boolean(cfgLbRemember.checked) : false;
+      const res = await api.testLogbookKey(typed || undefined, rem);
+      if (res && res.ok && cfgLbKey) {
+        cfgLbKey.value = '';
+        cfgLbKey.type = 'password';
+        if (cfgLbEyeBtn) cfgLbEyeBtn.textContent = 'Show';
+        const masked = typeof api.getLogbookKeyMasked === 'function' ? api.getLogbookKeyMasked() : '';
+        cfgLbKey.placeholder = masked || 'Connected (hidden)';
+      }
+      syncLogbookCfgUi(api.getState());
+    };
+
+    const onLbRememberChange = () => {
+      if (typeof api.setLogbookRemember === 'function' && cfgLbRemember) {
+        api.setLogbookRemember(cfgLbRemember.checked);
+      }
+    };
+
+    const onLbDisconnectClick = () => {
+      if (typeof api.disconnectLogbook === 'function') api.disconnectLogbook();
+      if (cfgLbKey) {
+        cfgLbKey.value = '';
+        cfgLbKey.placeholder = 'XXXX-XXXX-XXXX-XXXX';
+      }
+      if (cfgLbRemember) cfgLbRemember.checked = false;
+      syncLogbookCfgUi(api.getState());
+    };
+
+    const onLbKeyKeyDown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        onLbTestClick();
+      }
+    };
+
     const openCfg = () => {
       if (!cfgBackdrop) return;
       const s = api.getState();
@@ -1780,6 +2831,21 @@
       }
       pendingPhotoFrame = s.photoFrame === 'circle' ? 'circle' : 'rounded';
       syncPhotoFrameSeg();
+      if (s.logbook) {
+        if (cfgLbKey) {
+          cfgLbKey.value = '';
+          const masked = typeof api.getLogbookKeyMasked === 'function' ? api.getLogbookKeyMasked() : '';
+          cfgLbKey.placeholder = s.logbook.hasKey && masked ? `${masked} (enter to replace)` : 'XXXX-XXXX-XXXX-XXXX';
+        }
+        if (cfgLbRemember) cfgLbRemember.checked = Boolean(s.logbook.remember);
+        if (cfgLbBand) cfgLbBand.value = s.logbook.band !== undefined ? s.logbook.band : '70cm';
+        if (cfgLbMode) cfgLbMode.value = s.logbook.modeOverride || 'auto';
+        if (cfgLbFreq) cfgLbFreq.value = s.logbook.freq || '';
+        if (cfgLbPwr) cfgLbPwr.value = s.logbook.txPwr || '';
+        if (cfgLbRstSent) cfgLbRstSent.value = s.logbook.rstSent || '59';
+        if (cfgLbRstRcvd) cfgLbRstRcvd.value = s.logbook.rstRcvd || '59';
+      }
+      syncLogbookCfgUi(s);
       setGeoStatus('');
       cfgBackdrop.classList.add('open');
       if (cfgCallsign) cfgCallsign.focus();
@@ -1801,6 +2867,16 @@
       if (typeof api.setPhotoFrame === 'function') {
         api.setPhotoFrame(pendingPhotoFrame);
       }
+      if (s.logbook && s.logbook.verified && typeof api.updateLogbookConfig === 'function') {
+        api.updateLogbookConfig({
+          band: cfgLbBand ? cfgLbBand.value : s.logbook.band,
+          modeOverride: cfgLbMode ? cfgLbMode.value : s.logbook.modeOverride,
+          freq: cfgLbFreq ? cfgLbFreq.value : s.logbook.freq,
+          txPwr: cfgLbPwr ? cfgLbPwr.value : s.logbook.txPwr,
+          rstSent: cfgLbRstSent ? cfgLbRstSent.value : s.logbook.rstSent,
+          rstRcvd: cfgLbRstRcvd ? cfgLbRstRcvd.value : s.logbook.rstRcvd
+        });
+      }
       if (cfgLayout && cfgLayout.value !== s.layout && typeof api.setLayout === 'function') {
         api.setLayout(cfgLayout.value);
       }
@@ -1809,7 +2885,9 @@
     const onBackdropClick = (e) => { if (e.target === cfgBackdrop) closeCfg(); };
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
-        if (cfgBackdrop && cfgBackdrop.classList.contains('open')) closeCfg();
+        if (expBackdrop && expBackdrop.classList.contains('open')) closeExpModal();
+        else if (logBackdrop && logBackdrop.classList.contains('open')) closeLogModal();
+        else if (cfgBackdrop && cfgBackdrop.classList.contains('open')) closeCfg();
         else if (openPicker && tgPopover) {
           openPicker = null;
           editingSlot = null;
@@ -1851,7 +2929,34 @@
     if (cfgSaveBtn) cfgSaveBtn.addEventListener('click', saveCfg);
     if (cfgDetectBtn) cfgDetectBtn.addEventListener('click', onDetectGrid);
     if (cfgPhotoFrameGroup) cfgPhotoFrameGroup.addEventListener('click', onPhotoFrameSegClick);
+    if (cfgLbEyeBtn) cfgLbEyeBtn.addEventListener('click', onLbEyeClick);
+    if (cfgLbTestBtn) cfgLbTestBtn.addEventListener('click', onLbTestClick);
+    if (cfgLbSyncBtn) cfgLbSyncBtn.addEventListener('click', onLbSyncClick);
+    if (cfgLbFullSyncBtn) cfgLbFullSyncBtn.addEventListener('click', onLbFullSyncClick);
+    if (cfgLbRetryBtn) cfgLbRetryBtn.addEventListener('click', onLbRetryClick);
+    if (cfgLbExportBtn) cfgLbExportBtn.addEventListener('click', openExpModal);
+    if (cfgLbRemember) cfgLbRemember.addEventListener('change', onLbRememberChange);
+    if (cfgLbDisconnectBtn) cfgLbDisconnectBtn.addEventListener('click', onLbDisconnectClick);
+    if (cfgLbKey) cfgLbKey.addEventListener('keydown', onLbKeyKeyDown);
     if (cfgBackdrop) cfgBackdrop.addEventListener('click', onBackdropClick);
+    if (wLogBtn) wLogBtn.addEventListener('click', onWorkLogClick);
+    if (logCloseBtn) logCloseBtn.addEventListener('click', closeLogModal);
+    if (logCancelBtn) logCancelBtn.addEventListener('click', closeLogModal);
+    if (logConfirmBtn) logConfirmBtn.addEventListener('click', onLogConfirmClick);
+    if (logOpenExportBtn) logOpenExportBtn.addEventListener('click', openExpModal);
+    if (logNowBtn) logNowBtn.addEventListener('click', onLogNowClick);
+    if (logDate) logDate.addEventListener('input', updateLogDupeBanner);
+    if (logBand) logBand.addEventListener('change', updateLogDupeBanner);
+    if (logMode) logMode.addEventListener('change', updateLogDupeBanner);
+    if (logRstRcvdMeter) logRstRcvdMeter.addEventListener('click', onLogRstRcvdClick);
+    if (logRstSentMeter) logRstSentMeter.addEventListener('click', onLogRstSentClick);
+    if (logBackdrop) logBackdrop.addEventListener('click', onLogBackdropClick);
+    if (expCloseBtn) expCloseBtn.addEventListener('click', closeExpModal);
+    if (expCancelBtn) expCancelBtn.addEventListener('click', closeExpModal);
+    if (expDownloadBtn) expDownloadBtn.addEventListener('click', onExpDownloadClick);
+    if (expClearChk) expClearChk.addEventListener('change', onExpClearChkChange);
+    if (expClearBtn) expClearBtn.addEventListener('click', onExpClearClick);
+    if (expBackdrop) expBackdrop.addEventListener('click', onExpBackdropClick);
     document.addEventListener('click', onDocClick);
     document.addEventListener('keydown', onKeyDown);
     window.addEventListener('resize', onResize);
@@ -1861,6 +2966,7 @@
       if (dot) {
         dot.className = 'tm-conn-dot ' + (s.connState === 'live' ? 'live' : (s.connState === 'err' || s.connState === 'offline') ? 'err' : '');
       }
+      syncLogbookCfgUi(s);
 
       if (myCallsignBadge) {
         myCallsignBadge.style.display = 'none';
@@ -1982,9 +3088,100 @@
       if (typeof api.unpinStation === 'function') api.unpinStation();
     };
 
+    const copyTextFallback = (text) => {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        return navigator.clipboard.writeText(text).catch(() => {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch {}
+          document.body.removeChild(ta);
+        });
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(ta);
+      return Promise.resolve();
+    };
+
+    const heroDmrIdEl = r('dmrId');
+    const heroDmrTextEl = r('dmrIdText');
+    const workDmrIdEl = r('wDmrId');
+    let heroCopyTimer = null;
+    let workCopyTimer = null;
+
+    const triggerCopyDmr = (rawId, wrapEl, textEl, isHero) => {
+      const numId = String(rawId || '').replace(/\D+/g, '');
+      if (!numId || !wrapEl) return;
+      copyTextFallback(numId);
+      wrapEl.classList.add('is-copied');
+      if (isHero) {
+        if (heroCopyTimer) clearTimeout(heroCopyTimer);
+        if (textEl) textEl.textContent = `Copied ${numId}`;
+        heroCopyTimer = setTimeout(() => {
+          heroCopyTimer = null;
+          wrapEl.classList.remove('is-copied');
+          const curId = state && state.active && state.active.id && state.active.id !== '0' ? state.active.id : '';
+          if (textEl && curId) textEl.textContent = `DMR ID: ${curId}`;
+        }, 1200);
+      } else {
+        if (workCopyTimer) clearTimeout(workCopyTimer);
+        const orig = wrapEl.dataset.origLine || wrapEl.textContent;
+        wrapEl.textContent = `Copied ${numId}`;
+        workCopyTimer = setTimeout(() => {
+          workCopyTimer = null;
+          wrapEl.classList.remove('is-copied');
+          if (wrapEl.dataset.origLine || orig) wrapEl.textContent = wrapEl.dataset.origLine || orig;
+        }, 1200);
+      }
+    };
+
+    const onHeroDmrClick = (e) => {
+      const id = state && state.active && state.active.id && state.active.id !== '0' ? state.active.id : '';
+      if (!id) return;
+      e.stopPropagation();
+      triggerCopyDmr(id, heroDmrIdEl, heroDmrTextEl, true);
+    };
+    const onHeroDmrKeyDown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onHeroDmrClick(e);
+      }
+    };
+    const onWorkDmrClick = (e) => {
+      const id = state && state.pinned && state.pinned.id && state.pinned.id !== '0' ? state.pinned.id : '';
+      if (!id) return;
+      e.stopPropagation();
+      triggerCopyDmr(id, workDmrIdEl, null, false);
+    };
+    const onWorkDmrKeyDown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onWorkDmrClick(e);
+      }
+    };
+
     if (heroNameEl) {
       heroNameEl.addEventListener('click', onHeroNameClick);
       heroNameEl.addEventListener('keydown', onHeroNameKeyDown);
+    }
+    if (heroDmrIdEl) {
+      heroDmrIdEl.addEventListener('click', onHeroDmrClick);
+      heroDmrIdEl.addEventListener('keydown', onHeroDmrKeyDown);
+    }
+    if (workDmrIdEl) {
+      workDmrIdEl.addEventListener('click', onWorkDmrClick);
+      workDmrIdEl.addEventListener('keydown', onWorkDmrKeyDown);
     }
     if (wCloseFab) wCloseFab.addEventListener('click', onWorkClose);
 
@@ -2157,10 +3354,45 @@
       const pList = pListEl;
       const sList = sListEl;
 
+      const lbReady = Boolean(s.logbook && s.logbook.verified && (s.logbook.syncedCount > 0 || s.logbook.lastSyncMs > 0));
+      const formatWbTitle = (info) => {
+        if (!info) return 'Not worked yet in QRZ Logbook';
+        const parts = [`Worked ${info.count}×`];
+        if (info.lastDate) parts.push(`Last ${info.lastDate}`);
+        const bm = [info.lastBand, info.lastSubmode || info.lastMode].filter(Boolean).join(' ');
+        if (bm) parts.push(bm);
+        if (info.confirmed) parts.push('Confirmed');
+        return parts.join(' • ');
+      };
+      const applyWbBadge = (el, call, isRow) => {
+        if (!el) return;
+        if (!lbReady || !call || typeof api.getWorkedInfo !== 'function') {
+          el.style.display = 'none';
+          return;
+        }
+        const info = api.getWorkedInfo(call);
+        el.style.display = 'inline-flex';
+        el.className = `tm-wb-badge ${info ? 'is-worked' : 'is-new'}${isRow ? ' is-row' : ''}`;
+        el.textContent = info ? '✓' : 'NEW';
+        el.title = formatWbTitle(info);
+      };
+      const wbRowHtml = (call) => {
+        if (!lbReady || !call || typeof api.getWorkedInfo !== 'function') return '';
+        const info = api.getWorkedInfo(call);
+        const cls = info ? 'is-worked' : 'is-new';
+        const txt = info ? '✓' : 'NEW';
+        const tip = escHtml(formatWbTitle(info));
+        return `<span class="tm-wb-badge ${cls} is-row" title="${tip}">${txt}</span>`;
+      };
+
+      const heroWbEl = r('heroWbBadge');
+      const workWbEl = r('workWbBadge');
+
       if (!s.primaryTg) {
         if (flagEl) flagEl.style.visibility = 'hidden';
         if (dmrIdEl) dmrIdEl.style.display = 'none';
         if (callEl) callEl.textContent = '—';
+        if (heroWbEl) heroWbEl.style.display = 'none';
         if (nameEl) nameEl.textContent = 'Select a primary TG';
         if (locEl) locEl.textContent = 'No active TG filter selected.';
         if (tgEl) tgEl.textContent = 'TG —';
@@ -2179,6 +3411,7 @@
         if (flagEl) flagEl.style.visibility = 'hidden';
         if (dmrIdEl) dmrIdEl.style.display = 'none';
         if (callEl) callEl.textContent = '—';
+        if (heroWbEl) heroWbEl.style.display = 'none';
         if (nameEl) nameEl.textContent = 'Standby';
         if (locEl) locEl.textContent = `Listening on ${formatPrimaryPillLabel(s.primaryTg)}…`;
         if (tgEl) tgEl.textContent = formatHeroTgLabel(s, s.primaryTg);
@@ -2197,6 +3430,7 @@
         const a = s.active;
         const lt = formatLocalTime(a.timezone);
         if (callEl && callEl.textContent !== a.cs) callEl.textContent = a.cs;
+        applyWbBadge(heroWbEl, a.cs, false);
         if (nameEl && nameEl.textContent !== a.name) nameEl.textContent = a.name;
         if (locEl && locEl.textContent !== a.location) locEl.textContent = a.location;
         const tgTxt = formatHeroTgLabel(s, a.tgNum);
@@ -2241,7 +3475,7 @@
           if (a.id && a.id !== '0') {
             dmrIdEl.style.display = 'flex';
             const idTxt = `DMR ID: ${a.id}`;
-            if (dmrIdTextEl && dmrIdTextEl.textContent !== idTxt) dmrIdTextEl.textContent = idTxt;
+            if (dmrIdTextEl && !heroCopyTimer && dmrIdTextEl.textContent !== idTxt) dmrIdTextEl.textContent = idTxt;
 
             const masterText = cleanMaster(a.master || a.linkName || '');
             if (dmrMasterEl) {
@@ -2266,8 +3500,10 @@
         }
       }
 
+      const wbStateSig = lbReady ? `1:${s.logbook.syncedCount}:${s.logbook.lastSyncMs}` : '0';
+
       if (pList && s.primaryHistory.length > 0) {
-        const nextPSig = s.primaryHistory
+        const nextPSig = wbStateSig + '#' + s.primaryHistory
           .map(r => `${r.call}|${r.name}|${r.tgNum}|${r.iso || ''}|${r.isLive ? 1 : 0}|${r.dur || ''}|${r.ts || 0}`)
           .join(';');
         if (pListSig !== nextPSig) {
@@ -2279,6 +3515,7 @@
               <div class="tm-call-cell">
                 ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="" loading="lazy">` : '<span class="tm-row-flag"></span>'}
                 <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${row.call} on QRZ.com" onclick="event.stopPropagation()">${row.call}</a>
+                ${wbRowHtml(row.call)}
               </div>
               <div class="tm-truncate tm-p-name" data-pidx="${idx}" style="cursor:pointer;" title="Pin ${escHtml(row.call)} to Working card">${escHtml(row.name)}</div>
               <div><span class="tm-tg-row-pill is-primary">${escHtml(formatRowTgLabel(row.tgNum))}</span></div>
@@ -2305,7 +3542,7 @@
             sList.innerHTML = `<div class="tm-empty">Waiting on ${escHtml(s.secondaryTgs.map(formatRowTgLabel).join(', '))}…</div>`;
           }
         } else {
-          const nextSSig = s.secondaryHistory
+          const nextSSig = wbStateSig + '#' + s.secondaryHistory
             .map(r => `${r.call}|${r.name || ''}|${r.tgNum}|${r.iso || ''}|${r.isLive ? 1 : 0}|${r.dur || ''}|${r.ts || 0}`)
             .join(';');
           if (sListSig !== nextSSig) {
@@ -2319,6 +3556,7 @@
                 <div class="tm-call-cell">
                   ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="" loading="lazy">` : '<span class="tm-row-flag"></span>'}
                   <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${escHtml(row.call)} on QRZ.com" onclick="event.stopPropagation()">${escHtml(row.call)}</a>
+                  ${wbRowHtml(row.call)}
                 </div>
                 <div class="tm-truncate tm-s-name" data-sidx="${idx}" style="cursor:pointer;" title="Pin ${escHtml(row.call)} to Working card">${escHtml(row.name || '—')}</div>
                 <div><button type="button" class="tm-tg-row-pill tm-tg-row-btn is-secondary" data-promote="${escHtml(row.tgNum)}" title="Switch Primary to ${escHtml(tgLabel)}">${escHtml(tgLabel)}</button></div>
@@ -2366,6 +3604,7 @@
             if (wCallEl.textContent !== pCall) wCallEl.textContent = pCall;
             if (wCallEl.getAttribute('href') !== qrzHref) wCallEl.setAttribute('href', qrzHref);
           }
+          applyWbBadge(workWbEl, pCall, false);
           if (wNameEl && wNameEl.textContent !== (p.name || '—')) wNameEl.textContent = p.name || '—';
           if (wTgEl) {
             const wTgTxt = p.tgNum ? formatHeroTgLabel(s, p.tgNum) : (cleanM || '—');
@@ -2402,10 +3641,12 @@
             ].filter(Boolean);
             if (idParts.length) {
               const idLine = idParts.join(' · ');
-              if (wDmrIdEl.textContent !== idLine) {
+              wDmrIdEl.dataset.origLine = idLine;
+              if (!workCopyTimer && wDmrIdEl.textContent !== idLine) {
                 wDmrIdEl.textContent = idLine;
-                wDmrIdEl.title = idLine;
               }
+              wDmrIdEl.title = pId ? `Click to copy DMR ID ${pId}` : idLine;
+              wDmrIdEl.classList.toggle('tm-copy-dmr', Boolean(pId));
               wDmrIdEl.style.display = 'block';
             } else {
               wDmrIdEl.style.display = 'none';
@@ -2474,9 +3715,21 @@
     return function unmount() {
       unsub();
       if (clockIv) clearInterval(clockIv);
+      if (toastTimer) clearTimeout(toastTimer);
+      if (logAutoCloseTimer) clearTimeout(logAutoCloseTimer);
+      if (heroCopyTimer) clearTimeout(heroCopyTimer);
+      if (workCopyTimer) clearTimeout(workCopyTimer);
       if (heroNameEl) {
         heroNameEl.removeEventListener('click', onHeroNameClick);
         heroNameEl.removeEventListener('keydown', onHeroNameKeyDown);
+      }
+      if (heroDmrIdEl) {
+        heroDmrIdEl.removeEventListener('click', onHeroDmrClick);
+        heroDmrIdEl.removeEventListener('keydown', onHeroDmrKeyDown);
+      }
+      if (workDmrIdEl) {
+        workDmrIdEl.removeEventListener('click', onWorkDmrClick);
+        workDmrIdEl.removeEventListener('keydown', onWorkDmrKeyDown);
       }
       if (wCloseFab) wCloseFab.removeEventListener('click', onWorkClose);
       if (heroRo) heroRo.disconnect();
@@ -2499,7 +3752,34 @@
       if (cfgSaveBtn) cfgSaveBtn.removeEventListener('click', saveCfg);
       if (cfgDetectBtn) cfgDetectBtn.removeEventListener('click', onDetectGrid);
       if (cfgPhotoFrameGroup) cfgPhotoFrameGroup.removeEventListener('click', onPhotoFrameSegClick);
+      if (cfgLbEyeBtn) cfgLbEyeBtn.removeEventListener('click', onLbEyeClick);
+      if (cfgLbTestBtn) cfgLbTestBtn.removeEventListener('click', onLbTestClick);
+      if (cfgLbSyncBtn) cfgLbSyncBtn.removeEventListener('click', onLbSyncClick);
+      if (cfgLbFullSyncBtn) cfgLbFullSyncBtn.removeEventListener('click', onLbFullSyncClick);
+      if (cfgLbRetryBtn) cfgLbRetryBtn.removeEventListener('click', onLbRetryClick);
+      if (cfgLbExportBtn) cfgLbExportBtn.removeEventListener('click', openExpModal);
+      if (cfgLbRemember) cfgLbRemember.removeEventListener('change', onLbRememberChange);
+      if (cfgLbDisconnectBtn) cfgLbDisconnectBtn.removeEventListener('click', onLbDisconnectClick);
+      if (cfgLbKey) cfgLbKey.removeEventListener('keydown', onLbKeyKeyDown);
       if (cfgBackdrop) cfgBackdrop.removeEventListener('click', onBackdropClick);
+      if (wLogBtn) wLogBtn.removeEventListener('click', onWorkLogClick);
+      if (logCloseBtn) logCloseBtn.removeEventListener('click', closeLogModal);
+      if (logCancelBtn) logCancelBtn.removeEventListener('click', closeLogModal);
+      if (logConfirmBtn) logConfirmBtn.removeEventListener('click', onLogConfirmClick);
+      if (logOpenExportBtn) logOpenExportBtn.removeEventListener('click', openExpModal);
+      if (logNowBtn) logNowBtn.removeEventListener('click', onLogNowClick);
+      if (logDate) logDate.removeEventListener('input', updateLogDupeBanner);
+      if (logBand) logBand.removeEventListener('change', updateLogDupeBanner);
+      if (logMode) logMode.removeEventListener('change', updateLogDupeBanner);
+      if (logRstRcvdMeter) logRstRcvdMeter.removeEventListener('click', onLogRstRcvdClick);
+      if (logRstSentMeter) logRstSentMeter.removeEventListener('click', onLogRstSentClick);
+      if (logBackdrop) logBackdrop.removeEventListener('click', onLogBackdropClick);
+      if (expCloseBtn) expCloseBtn.removeEventListener('click', closeExpModal);
+      if (expCancelBtn) expCancelBtn.removeEventListener('click', closeExpModal);
+      if (expDownloadBtn) expDownloadBtn.removeEventListener('click', onExpDownloadClick);
+      if (expClearChk) expClearChk.removeEventListener('change', onExpClearChkChange);
+      if (expClearBtn) expClearBtn.removeEventListener('click', onExpClearClick);
+      if (expBackdrop) expBackdrop.removeEventListener('click', onExpBackdropClick);
       if (tgAddBtn) tgAddBtn.removeEventListener('click', onAddTgSubmit);
       if (tgNumInput) tgNumInput.removeEventListener('keydown', onTgPopInputKeyDown);
       if (tgLabelInput) tgLabelInput.removeEventListener('keydown', onTgPopInputKeyDown);

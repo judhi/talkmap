@@ -28,7 +28,11 @@ Real-time amateur radio activity monitor for **BrandMeister DMR** and **D-STAR (
 - Increased maximum operator photo size on the map/globe marker overlay by **+20 px** (`140px` standard / `172px` 2K / `208px` 4K).
 - Removed the redundant top-middle callsign badge from the header bar for a cleaner workspace.
 - **QRZ-first lookup optimization (Phase 1)**: Expanded the QRZ XML proxy (`worker.js` and `server.js`) to extract `lat`, `lon` (with Maidenhead `grid` fallback), `addr2`, `state`, `country`, `land`, `ccode`, `dxcc`, `TimeZone`, `GMTOffset`, `cqzone`, `ituzone`, and `moddate` in the same cached call. TalkMap now uses QRZ as primary (with country-radius sanity check), falls back to HamDB only when QRZ misses or lacks coordinates, delays prefix weather briefly so Open-Meteo is called once at the exact location, and persists QRZ lookups in `localStorage` with TTL.
-- Updated cache-busting query tokens across all entry points and layouts to `v31`.
+- **BYOAK QRZ Logbook relay & Settings (Phase 2)**: Added stateless pass-through routes (`POST /logbook/status`, `/logbook/fetch`, `/logbook/insert` — `DELETE` intentionally disabled) on both `worker.js` and `server.js` using `X-QRZ-Logbook-Key` (never stored or logged server-side). Added an optional **QRZ Logbook** section in Settings with a **"Remember key on this device"** toggle and strict verification gating: logbook defaults and UI elements remain hidden until a live `STATUS=OK` check succeeds.
+- **QRZ Logbook Worked Before sync (Phase 3)**: After a live `STATUS=OK` verification, TalkMap incrementally syncs your QRZ Logbook via `AFTERLOGID` pagination into local browser `IndexedDB` (`talkmap_logbook_v1`) with `Sync` and `Full` refresh controls inside the verified Settings panel. Subtle `✓` (worked before) and `NEW` badges appear on the Hero card, Working card, and Primary/Secondary history rows — strictly hidden until verified and synced.
+- **Click/touch-to-copy DMR ID**: Clicking or tapping the numeric DMR ID on the Hero or Working card copies only the digits (with brief `"Copied <id>"` feedback and clipboard fallback) for all users.
+- **QRZ Quick Logger & ADIF Export (Phase 4)**: Adds a strictly gated `Log` button on the Working card opening an `ncs.html`-inspired confirmation modal with 5-bar VU-meter LED RST selectors (`51`–`59`), editable UTC date/time, configurable defaults (band, mode/auto DMR & D-STAR, freq, power, default RST Sent/Rcvd), non-blocking duplicate/worked-before alerts, instant local `IndexedDB` badge updates on success, an offline pending retry queue, and an ADIF (`.adi`) / CSV (`.csv`) export modal with checkbox-guarded local clear.
+- Updated cache-busting query tokens across all entry points and layouts to `v35`.
 
 ---
 
@@ -122,7 +126,7 @@ Default talkgroups, directory presets, layouts, themes, BrandMeister Socket.IO e
 ## Project Structure
 
 ```text
-├── index.html               # App entry point & asset loader (v31)
+├── index.html               # App entry point & asset loader (v35)
 ├── core-v2.js               # Thin boot & Shadow DOM layout loader
 ├── services.js              # BrandMeister Socket.IO, REF030C, QRZ, weather, state store & pinning
 ├── components.js            # UI shell, Hero & Working cards, lists, TG picker, settings, Hoseline drawer

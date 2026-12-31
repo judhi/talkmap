@@ -29,6 +29,11 @@
     idCache: 'talkmap_radioid_cache_v1',
     geoCache: 'talkmap_hamdb_cache_v1',
     qrzCache: 'talkmap_qrz_cache_v2',
+    logbookKey: 'talkmap_qrz_lb_key_v1',
+    logbookRemember: 'talkmap_qrz_lb_remember_v1',
+    logbookCfg: 'talkmap_qrz_lb_cfg_v1',
+    logbookSession: 'talkmap_qrz_lb_session_v1',
+    logbookPending: 'talkmap_qrz_lb_pending_v1',
     worldMap: 'webtion_world_110m_v1'
   };
 
@@ -853,6 +858,9 @@
   const QRZ_PROXY_URL = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
     ? 'https://talkmap.judhi.workers.dev'
     : '/api/qrz';
+  const LOGBOOK_PROXY_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+    ? 'https://talkmap.judhi.workers.dev/logbook'
+    : '/logbook';
   const QRZ_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
   const QRZ_MISS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
   let qrzCache = {};
@@ -1173,6 +1181,30 @@
       lsSet(LS.pinnedStation, JSON.stringify(p));
     }
 
+    const savedLbRemember = lsGet(LS.logbookRemember, '0') === '1';
+    let logbookApiKey = savedLbRemember ? String(lsGet(LS.logbookKey, '') || '').trim() : '';
+    let savedLbCfg = {};
+    try {
+      const rawLb = lsGet(LS.logbookCfg, '');
+      if (rawLb) savedLbCfg = JSON.parse(rawLb) || {};
+    } catch { savedLbCfg = {}; }
+
+    let savedLbSession = [];
+    try {
+      const rawSess = lsGet(LS.logbookSession, '');
+      const parsed = rawSess ? JSON.parse(rawSess) : [];
+      if (Array.isArray(parsed)) savedLbSession = parsed.slice(0, 500);
+    } catch { savedLbSession = []; }
+    let savedLbPending = [];
+    try {
+      const rawPend = lsGet(LS.logbookPending, '');
+      const parsed = rawPend ? JSON.parse(rawPend) : [];
+      if (Array.isArray(parsed)) savedLbPending = parsed.slice(0, 100);
+    } catch { savedLbPending = []; }
+
+    const VALID_BANDS = new Set(['70cm', '2m', '23cm', '1.25m', '6m', '10m', '15m', '20m', '40m', '80m', '']);
+    const VALID_MODES = new Set(['auto', 'DIGITALVOICE:DMR', 'DIGITALVOICE:DSTAR', 'DMR', 'DSTAR']);
+
     const state = {
       appName: cfg.appName,
       myCallsign: savedCallsign,
@@ -1190,7 +1222,36 @@
       active: null,
       pinned: loadPinnedStation(),
       primaryHistory: loadPrimaryHistory(),
-      secondaryHistory: loadSecondaryHistory()
+      secondaryHistory: loadSecondaryHistory(),
+      logbook: {
+        hasKey: Boolean(logbookApiKey),
+        remember: savedLbRemember,
+        verified: false, // STRICT: only true after live STATUS=OK!
+        checking: false,
+        callsign: '',
+        qsoCount: 0,
+        confirmedCount: 0,
+        dxccCount: 0,
+        lastCheckedMs: 0,
+        error: '',
+        syncing: false,
+        syncProgress: 0,
+        syncedCount: 0,
+        uniqueCalls: 0,
+        lastLogId: 0,
+        lastSyncMs: 0,
+        syncError: '',
+        logging: false,
+        retrying: false,
+        sessionCount: savedLbSession.length,
+        pendingCount: savedLbPending.length,
+        band: VALID_BANDS.has(savedLbCfg.band) ? savedLbCfg.band : '70cm',
+        modeOverride: VALID_MODES.has(savedLbCfg.modeOverride) ? savedLbCfg.modeOverride : 'auto',
+        freq: String(savedLbCfg.freq || '').replace(/[^0-9.]/g, '').slice(0, 14),
+        txPwr: String(savedLbCfg.txPwr || '').replace(/[^0-9.]/g, '').slice(0, 10),
+        rstSent: String(savedLbCfg.rstSent || '59').trim().slice(0, 8) || '59',
+        rstRcvd: String(savedLbCfg.rstRcvd || '59').trim().slice(0, 8) || '59'
+      }
     };
 
     const listeners = new Set();
@@ -1220,8 +1281,769 @@
         tgDirectory: state.tgDirectory.slice(),
         secondaryTgs: state.secondaryTgs.slice(),
         primaryHistory: state.primaryHistory.slice(),
-        secondaryHistory: state.secondaryHistory.slice()
+        secondaryHistory: state.secondaryHistory.slice(),
+        logbook: { ...state.logbook }
       };
+    }
+
+    function saveLogbookCfg() {
+      lsSet(LS.logbookCfg, JSON.stringify({
+        band: state.logbook.band,
+        modeOverride: state.logbook.modeOverride,
+        freq: state.logbook.freq,
+        txPwr: state.logbook.txPwr,
+        rstSent: state.logbook.rstSent,
+        rstRcvd: state.logbook.rstRcvd
+      }));
+    }
+
+    function getSuggestedLogMode(tgNum) {
+      const ov = state.logbook.modeOverride;
+      if (ov && ov !== 'auto') {
+        if (ov.includes(':')) {
+          const [mode, submode] = ov.split(':');
+          return { mode, submode };
+        }
+        return { mode: ov, submode: '' };
+      }
+      const isDstar = String(tgNum || '').trim().toUpperCase().startsWith('REF');
+      return isDstar
+        ? { mode: 'DIGITALVOICE', submode: 'DSTAR' }
+        : { mode: 'DIGITALVOICE', submode: 'DMR' };
+    }
+
+    function updateLogbookConfig(patch) {
+      if (!patch || typeof patch !== 'object') return;
+      if (typeof patch.band === 'string') {
+        const b = patch.band.trim();
+        state.logbook.band = VALID_BANDS.has(b) ? b : b.slice(0, 12);
+      }
+      if (typeof patch.modeOverride === 'string' && VALID_MODES.has(patch.modeOverride)) {
+        state.logbook.modeOverride = patch.modeOverride;
+      }
+      if (typeof patch.freq === 'string') {
+        state.logbook.freq = patch.freq.replace(/[^0-9.]/g, '').slice(0, 14);
+      }
+      if (typeof patch.txPwr === 'string') {
+        state.logbook.txPwr = patch.txPwr.replace(/[^0-9.]/g, '').slice(0, 10);
+      }
+      if (typeof patch.rstSent === 'string') {
+        state.logbook.rstSent = patch.rstSent.trim().slice(0, 8) || '59';
+      }
+      if (typeof patch.rstRcvd === 'string') {
+        state.logbook.rstRcvd = patch.rstRcvd.trim().slice(0, 8) || '59';
+      }
+      saveLogbookCfg();
+      emit(true);
+    }
+
+    function setLogbookRemember(remember) {
+      const flag = Boolean(remember);
+      state.logbook.remember = flag;
+      lsSet(LS.logbookRemember, flag ? '1' : '0');
+      if (flag && logbookApiKey && state.logbook.verified) {
+        lsSet(LS.logbookKey, logbookApiKey);
+      } else if (!flag) {
+        try { localStorage.removeItem(LS.logbookKey); } catch {}
+      }
+      emit(true);
+    }
+
+    const LB_IDB_NAME = 'talkmap_logbook_v1';
+    const LB_IDB_VER = 1;
+    let lbDbPromise = null;
+    let lbSyncActive = false;
+    const workedMap = new Map();
+    const seenQsoKeys = new Set();
+
+    function openLbDb() {
+      if (lbDbPromise) return lbDbPromise;
+      if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+      lbDbPromise = new Promise((resolve) => {
+        try {
+          const req = indexedDB.open(LB_IDB_NAME, LB_IDB_VER);
+          req.onupgradeneeded = (ev) => {
+            const db = ev.target.result;
+            if (!db.objectStoreNames.contains('qsos')) {
+              const os = db.createObjectStore('qsos', { keyPath: 'id' });
+              os.createIndex('by_call', 'call', { unique: false });
+            }
+            if (!db.objectStoreNames.contains('meta')) {
+              db.createObjectStore('meta', { keyPath: 'key' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch {
+          resolve(null);
+        }
+      });
+      return lbDbPromise;
+    }
+
+    function normalizeQsoDate(d) {
+      const s = String(d || '').replace(/\D/g, '');
+      if (s.length !== 8) return '';
+      return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+    }
+
+    function qsoKeyForRecord(rec) {
+      const lid = String(rec.logid || '').replace(/\D/g, '');
+      if (lid) return `L:${lid}`;
+      return `K:${stripCallsign(rec.call)}|${rec.qso_date || ''}|${rec.time_on || ''}|${rec.band || ''}|${rec.mode || ''}`;
+    }
+
+    function indexWorkedRecord(rec) {
+      const key = qsoKeyForRecord(rec);
+      if (seenQsoKeys.has(key)) return false;
+      seenQsoKeys.add(key);
+      const cs = stripCallsign(rec.call);
+      if (!cs) return false;
+      const d = String(rec.qso_date || '').replace(/\D/g, '');
+      const band = String(rec.band || '').trim().toLowerCase();
+      const mode = String(rec.mode || '').trim().toUpperCase();
+      const submode = String(rec.submode || '').trim().toUpperCase();
+      const isConf = rec.confirmed === 'Y' || rec.confirmed === 'C' || rec.confirmed === 'CONFIRMED';
+
+      const cur = workedMap.get(cs);
+      if (!cur) {
+        workedMap.set(cs, {
+          count: 1,
+          lastDateRaw: d,
+          lastDate: normalizeQsoDate(d),
+          lastBand: band,
+          lastMode: mode,
+          lastSubmode: submode,
+          confirmed: isConf,
+          bands: band ? [band] : []
+        });
+      } else {
+        cur.count += 1;
+        if (isConf) cur.confirmed = true;
+        if (band && !cur.bands.includes(band)) cur.bands.push(band);
+        if (d && (!cur.lastDateRaw || d >= cur.lastDateRaw)) {
+          cur.lastDateRaw = d;
+          cur.lastDate = normalizeQsoDate(d);
+          if (band) cur.lastBand = band;
+          if (mode) cur.lastMode = mode;
+          if (submode) cur.lastSubmode = submode;
+        }
+      }
+      return true;
+    }
+
+    async function clearLocalLogbookDb() {
+      workedMap.clear();
+      seenQsoKeys.clear();
+      const db = await openLbDb();
+      if (!db) return;
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(['qsos', 'meta'], 'readwrite');
+          tx.objectStore('qsos').clear();
+          tx.objectStore('meta').clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch {
+          resolve();
+        }
+      });
+    }
+
+    async function loadLocalLogbookIndex(expectedCallsign) {
+      const db = await openLbDb();
+      if (!db) return { lastLogId: 0, total: 0, lastSyncMs: 0, callsign: '' };
+      const meta = await new Promise((resolve) => {
+        try {
+          const tx = db.transaction('meta', 'readonly');
+          const req = tx.objectStore('meta').get('sync');
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        } catch {
+          resolve(null);
+        }
+      });
+      const storedCall = meta && meta.callsign ? String(meta.callsign).trim().toUpperCase() : '';
+      const expCall = String(expectedCallsign || '').trim().toUpperCase();
+      if (storedCall && expCall && storedCall !== expCall) {
+        await clearLocalLogbookDb();
+        return { lastLogId: 0, total: 0, lastSyncMs: 0, callsign: expCall };
+      }
+      workedMap.clear();
+      seenQsoKeys.clear();
+      let maxId = Number(meta && meta.lastLogId) || 0;
+      const loaded = await new Promise((resolve) => {
+        let count = 0;
+        try {
+          const tx = db.transaction('qsos', 'readonly');
+          const req = tx.objectStore('qsos').openCursor();
+          req.onsuccess = (ev) => {
+            const cursor = ev.target.result;
+            if (!cursor) { resolve(count); return; }
+            const rec = cursor.value;
+            if (rec) {
+              if (indexWorkedRecord(rec)) count += 1;
+              const lid = Number(String(rec.logid || '').replace(/\D/g, ''));
+              if (Number.isFinite(lid) && lid > maxId) maxId = lid;
+            }
+            cursor.continue();
+          };
+          req.onerror = () => resolve(count);
+        } catch {
+          resolve(count);
+        }
+      });
+      return {
+        lastLogId: maxId,
+        total: loaded,
+        lastSyncMs: Number(meta && meta.lastSyncMs) || 0,
+        callsign: storedCall || expCall
+      };
+    }
+
+    async function persistLogbookBatch(records, meta) {
+      const db = await openLbDb();
+      if (!db) return;
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(['qsos', 'meta'], 'readwrite');
+          const qsoStore = tx.objectStore('qsos');
+          for (const rec of records) {
+            const id = qsoKeyForRecord(rec);
+            qsoStore.put({
+              id,
+              logid: String(rec.logid || ''),
+              call: stripCallsign(rec.call),
+              qso_date: rec.qso_date || '',
+              time_on: rec.time_on || '',
+              band: rec.band || '',
+              mode: rec.mode || '',
+              submode: rec.submode || '',
+              confirmed: rec.confirmed || ''
+            });
+          }
+          tx.objectStore('meta').put({
+            key: 'sync',
+            callsign: String(meta.callsign || '').trim().toUpperCase(),
+            lastLogId: Number(meta.lastLogId) || 0,
+            totalQsos: Number(meta.totalQsos) || 0,
+            lastSyncMs: Number(meta.lastSyncMs) || 0
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch {
+          resolve();
+        }
+      });
+    }
+
+    function getWorkedInfo(rawCall) {
+      if (!state.logbook.verified) return null;
+      if (!state.logbook.lastSyncMs && state.logbook.syncedCount === 0) return null;
+      const cs = stripCallsign(rawCall);
+      if (!cs) return null;
+      const hit = workedMap.get(cs);
+      if (!hit) return null;
+      return {
+        count: hit.count,
+        lastDate: hit.lastDate,
+        lastBand: hit.lastBand,
+        lastMode: hit.lastMode,
+        lastSubmode: hit.lastSubmode,
+        confirmed: hit.confirmed,
+        bands: hit.bands.slice()
+      };
+    }
+
+    async function syncLogbook(opts = {}) {
+      if (!state.logbook.verified || !logbookApiKey) {
+        return { ok: false, error: 'Logbook key not verified.' };
+      }
+      if (lbSyncActive) {
+        return { ok: false, error: 'Sync already in progress.' };
+      }
+      lbSyncActive = true;
+      state.logbook.syncing = true;
+      state.logbook.syncError = '';
+      state.logbook.syncProgress = 0;
+      emit(true);
+
+      try {
+        const forceFull = Boolean(opts && opts.forceFull);
+        if (forceFull) {
+          await clearLocalLogbookDb();
+          state.logbook.lastLogId = 0;
+          state.logbook.syncedCount = 0;
+          state.logbook.uniqueCalls = 0;
+        } else if (seenQsoKeys.size === 0) {
+          const loaded = await loadLocalLogbookIndex(state.logbook.callsign);
+          state.logbook.lastLogId = loaded.lastLogId;
+          state.logbook.syncedCount = loaded.total;
+          state.logbook.uniqueCalls = workedMap.size;
+          state.logbook.lastSyncMs = loaded.lastSyncMs;
+          emit(true);
+        }
+
+        let afterLogId = Number(state.logbook.lastLogId) || 0;
+        let fetchedTotal = 0;
+        const MAX_PAGES = 60;
+        const PAGE_SIZE = 250;
+
+        for (let page = 0; page < MAX_PAGES; page++) {
+          if (!state.logbook.verified || !logbookApiKey) break;
+          const res = await callLogbookProxy('/fetch', { max: PAGE_SIZE, afterLogId });
+          if (!res.ok) {
+            state.logbook.syncError = res.error || 'Logbook sync failed.';
+            break;
+          }
+          const records = Array.isArray(res.records) ? res.records : [];
+          if (!records.length) break;
+
+          let pageMaxId = afterLogId;
+          let added = 0;
+          for (const rec of records) {
+            if (indexWorkedRecord(rec)) added += 1;
+            const lid = Number(String(rec.logid || '').replace(/\D/g, ''));
+            if (Number.isFinite(lid) && lid > pageMaxId) pageMaxId = lid;
+          }
+          fetchedTotal += records.length;
+          state.logbook.syncProgress = fetchedTotal;
+          state.logbook.syncedCount = seenQsoKeys.size;
+          state.logbook.uniqueCalls = workedMap.size;
+          state.logbook.lastLogId = pageMaxId;
+          state.logbook.lastSyncMs = Date.now();
+
+          await persistLogbookBatch(records, {
+            callsign: state.logbook.callsign,
+            lastLogId: pageMaxId,
+            totalQsos: seenQsoKeys.size,
+            lastSyncMs: state.logbook.lastSyncMs
+          });
+          emit(true);
+
+          if (records.length < PAGE_SIZE || pageMaxId <= afterLogId || added === 0 && pageMaxId === afterLogId) {
+            break;
+          }
+          afterLogId = pageMaxId;
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+
+        if (!state.logbook.syncError) {
+          state.logbook.lastSyncMs = Date.now();
+          await persistLogbookBatch([], {
+            callsign: state.logbook.callsign,
+            lastLogId: state.logbook.lastLogId,
+            totalQsos: seenQsoKeys.size,
+            lastSyncMs: state.logbook.lastSyncMs
+          });
+        }
+        return {
+          ok: !state.logbook.syncError,
+          fetched: fetchedTotal,
+          syncedCount: seenQsoKeys.size,
+          uniqueCalls: workedMap.size,
+          error: state.logbook.syncError
+        };
+      } catch (err) {
+        state.logbook.syncError = err instanceof Error ? err.message : 'Logbook sync failed.';
+        return { ok: false, error: state.logbook.syncError };
+      } finally {
+        lbSyncActive = false;
+        state.logbook.syncing = false;
+        emit(true);
+      }
+    }
+
+    let lbRetryActive = false;
+
+    function saveLbSessionAndPending() {
+      savedLbSession = savedLbSession.slice(0, 500);
+      savedLbPending = savedLbPending.slice(0, 100);
+      state.logbook.sessionCount = savedLbSession.length;
+      state.logbook.pendingCount = savedLbPending.length;
+      try { lsSet(LS.logbookSession, JSON.stringify(savedLbSession)); } catch {}
+      try { lsSet(LS.logbookPending, JSON.stringify(savedLbPending)); } catch {}
+    }
+
+    function normalizeLogQso(raw) {
+      const q = raw && typeof raw === 'object' ? raw : {};
+      const call = String(q.call || '').trim().toUpperCase();
+      const qso_date = String(q.qso_date || '').replace(/\D/g, '').slice(0, 8);
+      const time_on = String(q.time_on || '').replace(/\D/g, '').slice(0, 6);
+      const mode = String(q.mode || '').trim().toUpperCase().slice(0, 24);
+      const submode = String(q.submode || '').trim().toUpperCase().slice(0, 24);
+      const band = String(q.band || '').trim().slice(0, 12);
+      const freq = String(q.freq || '').replace(/[^0-9.]/g, '').slice(0, 14);
+      const tx_pwr = String(q.tx_pwr || '').replace(/[^0-9.]/g, '').slice(0, 10);
+      const rst_sent = String(q.rst_sent || state.logbook.rstSent || '59').trim().slice(0, 8) || '59';
+      const rst_rcvd = String(q.rst_rcvd || state.logbook.rstRcvd || '59').trim().slice(0, 8) || '59';
+      const station_callsign = String(q.station_callsign || state.myCallsign || state.logbook.callsign || '').trim().toUpperCase().slice(0, 16);
+      const my_gridsquare = String(q.my_gridsquare || state.homeGrid || '').trim().toUpperCase().slice(0, 10);
+      const gridsquare = String(q.gridsquare || '').trim().toUpperCase().slice(0, 10);
+      return {
+        call,
+        qso_date,
+        time_on,
+        band,
+        mode,
+        submode,
+        freq,
+        tx_pwr,
+        rst_sent,
+        rst_rcvd,
+        name: String(q.name || '').trim().slice(0, 64),
+        gridsquare,
+        qth: String(q.qth || '').trim().slice(0, 80),
+        country: String(q.country || '').trim().slice(0, 64),
+        my_gridsquare,
+        station_callsign,
+        comment: String(q.comment || '').trim().slice(0, 200)
+      };
+    }
+
+    function checkQsoDupe(rawCall, band, mode, qsoDate) {
+      const cs = stripCallsign(rawCall);
+      if (!cs) return { isSameDayDupe: false, sameDaySource: '', workedInfo: null };
+      const dateDigits = String(qsoDate || '').replace(/\D/g, '').slice(0, 8);
+      const workedInfo = getWorkedInfo(cs);
+      let isSameDayDupe = false;
+      let sameDaySource = '';
+      if (dateDigits.length === 8) {
+        const hitMem = workedMap.get(cs);
+        if (hitMem && hitMem.lastDateRaw === dateDigits) {
+          isSameDayDupe = true;
+          sameDaySource = 'qrz';
+        }
+        if (!isSameDayDupe && savedLbSession.some(r => stripCallsign(r.call) === cs && r.qso_date === dateDigits)) {
+          isSameDayDupe = true;
+          sameDaySource = 'session';
+        }
+        if (!isSameDayDupe && savedLbPending.some(r => stripCallsign(r.call) === cs && r.qso_date === dateDigits)) {
+          isSameDayDupe = true;
+          sameDaySource = 'pending';
+        }
+      }
+      return { isSameDayDupe, sameDaySource, workedInfo };
+    }
+
+    async function recordConfirmedLog(cleanQso, logid) {
+      const lidStr = String(logid || '').replace(/\D/g, '');
+      const rec = {
+        logid: lidStr,
+        call: cleanQso.call,
+        qso_date: cleanQso.qso_date,
+        time_on: cleanQso.time_on,
+        band: cleanQso.band,
+        mode: cleanQso.mode,
+        submode: cleanQso.submode,
+        confirmed: ''
+      };
+      indexWorkedRecord(rec);
+      const lidNum = Number(lidStr) || 0;
+      if (lidNum > state.logbook.lastLogId) state.logbook.lastLogId = lidNum;
+      state.logbook.syncedCount = Math.max(state.logbook.syncedCount, seenQsoKeys.size);
+      state.logbook.uniqueCalls = workedMap.size;
+      state.logbook.qsoCount = (Number(state.logbook.qsoCount) || 0) + 1;
+      if (!state.logbook.lastSyncMs) state.logbook.lastSyncMs = Date.now();
+      await persistLogbookBatch([rec], {
+        callsign: state.logbook.callsign,
+        lastLogId: state.logbook.lastLogId,
+        totalQsos: seenQsoKeys.size,
+        lastSyncMs: state.logbook.lastSyncMs
+      });
+      savedLbSession.unshift({
+        ...cleanQso,
+        id: lidStr ? `L:${lidStr}` : `S:${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        logid: lidStr,
+        status: 'confirmed',
+        loggedAt: Date.now()
+      });
+      saveLbSessionAndPending();
+    }
+
+    async function logQso(rawQso) {
+      if (!state.logbook.verified || !logbookApiKey) {
+        return { ok: false, error: 'Logbook key not verified.' };
+      }
+      const q = normalizeLogQso(rawQso);
+      if (!q.call || !/^[A-Z0-9/]{2,16}$/.test(q.call)) {
+        return { ok: false, invalid: true, error: 'Valid callsign is required.' };
+      }
+      if (q.qso_date.length !== 8) {
+        return { ok: false, invalid: true, error: 'Date must be YYYYMMDD.' };
+      }
+      if (q.time_on.length < 4) {
+        return { ok: false, invalid: true, error: 'Time (UTC) must be HHMM.' };
+      }
+      if (!q.mode) {
+        return { ok: false, invalid: true, error: 'Mode is required.' };
+      }
+
+      state.logbook.logging = true;
+      emit(true);
+      try {
+        const res = await callLogbookProxy('/insert', { qso: q });
+        if (res && res.ok) {
+          await recordConfirmedLog(q, res.logid || '');
+          return { ok: true, status: 'OK', logid: res.logid || '', qso: q };
+        }
+        const errMsg = (res && res.error) ? String(res.error) : 'QRZ Logbook insert failed.';
+        const isClientRejection = res && (res.status === 'AUTH' || /invalid qso|duplicate/i.test(errMsg));
+        if (!isClientRejection) {
+          const item = {
+            ...q,
+            id: `P:${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            status: 'pending',
+            queuedAt: Date.now(),
+            attempts: 1,
+            lastError: errMsg
+          };
+          savedLbPending.unshift(item);
+          saveLbSessionAndPending();
+          return { ok: false, queued: true, error: errMsg, item };
+        }
+        return { ok: false, queued: false, error: errMsg };
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : 'Unable to reach logbook relay.';
+        const item = {
+          ...q,
+          id: `P:${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          status: 'pending',
+          queuedAt: Date.now(),
+          attempts: 1,
+          lastError: errMsg
+        };
+        savedLbPending.unshift(item);
+        saveLbSessionAndPending();
+        return { ok: false, queued: true, error: errMsg, item };
+      } finally {
+        state.logbook.logging = false;
+        emit(true);
+      }
+    }
+
+    async function retryPendingLogs() {
+      if (!state.logbook.verified || !logbookApiKey) {
+        return { ok: false, sent: 0, remaining: savedLbPending.length, error: 'Logbook key not verified.' };
+      }
+      if (lbRetryActive || !savedLbPending.length) {
+        return { ok: true, sent: 0, remaining: savedLbPending.length };
+      }
+      lbRetryActive = true;
+      state.logbook.retrying = true;
+      emit(true);
+      let sent = 0;
+      const remaining = [];
+      try {
+        const snapshot = savedLbPending.slice().reverse();
+        for (const item of snapshot) {
+          const q = normalizeLogQso(item);
+          const res = await callLogbookProxy('/insert', { qso: q });
+          if (res && res.ok) {
+            await recordConfirmedLog(q, res.logid || '');
+            sent += 1;
+          } else {
+            remaining.unshift({
+              ...item,
+              attempts: (Number(item.attempts) || 0) + 1,
+              lastError: (res && res.error) ? String(res.error) : 'Retry failed'
+            });
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        savedLbPending = remaining;
+        saveLbSessionAndPending();
+        return { ok: remaining.length === 0, sent, remaining: remaining.length };
+      } finally {
+        lbRetryActive = false;
+        state.logbook.retrying = false;
+        emit(true);
+      }
+    }
+
+    function removePendingLog(id) {
+      const before = savedLbPending.length;
+      savedLbPending = savedLbPending.filter(x => x.id !== id);
+      if (savedLbPending.length !== before) {
+        saveLbSessionAndPending();
+        emit(true);
+      }
+    }
+
+    function clearSessionLogs(includePending = false) {
+      savedLbSession = [];
+      if (includePending) savedLbPending = [];
+      saveLbSessionAndPending();
+      emit(true);
+    }
+
+    function getLogExportRecords(scope = 'all') {
+      if (scope === 'session') return savedLbSession.slice();
+      if (scope === 'pending') return savedLbPending.slice();
+      return savedLbPending.concat(savedLbSession);
+    }
+
+    function disconnectLogbook() {
+      logbookApiKey = '';
+      state.logbook.hasKey = false;
+      state.logbook.verified = false;
+      state.logbook.checking = false;
+      state.logbook.callsign = '';
+      state.logbook.qsoCount = 0;
+      state.logbook.confirmedCount = 0;
+      state.logbook.dxccCount = 0;
+      state.logbook.lastCheckedMs = 0;
+      state.logbook.error = '';
+      state.logbook.syncing = false;
+      state.logbook.syncProgress = 0;
+      state.logbook.syncedCount = 0;
+      state.logbook.uniqueCalls = 0;
+      state.logbook.lastLogId = 0;
+      state.logbook.lastSyncMs = 0;
+      state.logbook.syncError = '';
+      try { localStorage.removeItem(LS.logbookKey); } catch {}
+      clearLocalLogbookDb();
+      emit(true);
+    }
+
+    async function callLogbookProxy(path, payload, keyOverride) {
+      const key = String(keyOverride !== undefined ? keyOverride : logbookApiKey || '').trim();
+      if (!key) {
+        return { ok: false, error: 'Enter your QRZ Logbook API key first.' };
+      }
+      const isWorkerProxy = LOGBOOK_PROXY_BASE.includes('workers.dev');
+      let res;
+      try {
+        res = await fetch(`${LOGBOOK_PROXY_BASE}${path}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-QRZ-Logbook-Key': key
+          },
+          body: JSON.stringify(payload || {})
+        });
+      } catch (err) {
+        if (isWorkerProxy) {
+          return {
+            ok: false,
+            status: 'NETWORK',
+            error: 'Cannot reach the TalkMap Cloudflare Worker logbook relay. Please redeploy the latest worker.js.'
+          };
+        }
+        return {
+          ok: false,
+          status: 'NETWORK',
+          error: err instanceof Error ? err.message : 'Unable to reach logbook relay.'
+        };
+      }
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        const rawErr = String(json.error || '').trim();
+        if (isWorkerProxy && /invalid or missing \?call=/i.test(rawErr)) {
+          return {
+            ok: false,
+            status: 'OUTDATED_WORKER',
+            error: 'The deployed Cloudflare Worker does not have /logbook/* routes yet. Please redeploy worker.js.'
+          };
+        }
+        if (res.status === 404) {
+          return {
+            ok: false,
+            status: 'NOT_FOUND',
+            error: 'Logbook relay endpoint not found (404).'
+          };
+        }
+        return { ok: false, status: json.status || 'FAIL', error: rawErr || `Request failed (${res.status})` };
+      }
+      return json;
+    }
+
+    async function testLogbookKey(rawKey, rememberOpt) {
+      const keyToTest = String(rawKey !== undefined ? rawKey : logbookApiKey || '').trim();
+      const shouldRemember = rememberOpt !== undefined ? Boolean(rememberOpt) : state.logbook.remember;
+      if (!keyToTest) {
+        state.logbook.error = 'Please enter your QRZ Logbook API key.';
+        state.logbook.verified = false;
+        emit(true);
+        return { ok: false, error: state.logbook.error };
+      }
+      if (!/^[A-Za-z0-9-]{6,64}$/.test(keyToTest)) {
+        state.logbook.error = 'Key format looks invalid (use letters, digits, and hyphens).';
+        state.logbook.verified = false;
+        emit(true);
+        return { ok: false, error: state.logbook.error };
+      }
+
+      state.logbook.checking = true;
+      state.logbook.error = '';
+      emit(true);
+
+      try {
+        const result = await callLogbookProxy('/status', {}, keyToTest);
+        state.logbook.checking = false;
+        if (!result.ok) {
+          if (keyToTest === logbookApiKey) {
+            state.logbook.verified = false;
+          }
+          state.logbook.error = result.error || 'Key verification failed.';
+          emit(true);
+          return result;
+        }
+        const prevCall = state.logbook.callsign;
+        const nextCall = String(result.callsign || '').trim().toUpperCase();
+        logbookApiKey = keyToTest;
+        state.logbook.hasKey = true;
+        state.logbook.verified = true;
+        state.logbook.remember = shouldRemember;
+        state.logbook.callsign = nextCall;
+        state.logbook.qsoCount = Number(result.count) || 0;
+        state.logbook.confirmedCount = Number(result.confirmed) || 0;
+        state.logbook.dxccCount = Number(result.dxccCount) || 0;
+        state.logbook.lastCheckedMs = Date.now();
+        state.logbook.error = '';
+        lsSet(LS.logbookRemember, shouldRemember ? '1' : '0');
+        if (shouldRemember) {
+          lsSet(LS.logbookKey, keyToTest);
+        } else {
+          try { localStorage.removeItem(LS.logbookKey); } catch {}
+        }
+        if (prevCall && nextCall && prevCall !== nextCall) {
+          workedMap.clear();
+          seenQsoKeys.clear();
+          state.logbook.lastLogId = 0;
+          state.logbook.syncedCount = 0;
+          state.logbook.uniqueCalls = 0;
+          state.logbook.lastSyncMs = 0;
+        }
+        emit(true);
+        setTimeout(() => {
+          if (state.logbook.verified && !lbSyncActive) {
+            syncLogbook({ forceFull: false });
+          }
+        }, 50);
+        return result;
+      } catch (err) {
+        state.logbook.checking = false;
+        state.logbook.verified = false;
+        state.logbook.error = err instanceof Error ? err.message : 'Unable to reach logbook relay.';
+        emit(true);
+        return { ok: false, error: state.logbook.error };
+      }
+    }
+
+    function getLogbookKeyMasked() {
+      if (!logbookApiKey) return '';
+      if (logbookApiKey.length <= 8) return '••••';
+      return `${logbookApiKey.slice(0, 4)}••••${logbookApiKey.slice(-4)}`;
+    }
+
+    // Silently re-verify a remembered key on startup; log UI stays hidden until STATUS=OK
+    if (logbookApiKey && savedLbRemember) {
+      setTimeout(() => {
+        if (logbookApiKey && !state.logbook.verified && !state.logbook.checking) {
+          testLogbookKey(logbookApiKey, true);
+        }
+      }, 600);
     }
 
     function resetWatchdog(cs, id, tgNum) {
@@ -2258,6 +3080,26 @@
       isLockedChannel,
       pinStation,
       unpinStation,
+      testLogbookKey,
+      disconnectLogbook,
+      updateLogbookConfig,
+      setLogbookRemember,
+      getSuggestedLogMode,
+      getLogbookKeyMasked,
+      fetchLogbookPage: (opts) => state.logbook.verified
+        ? callLogbookProxy('/fetch', opts || {})
+        : Promise.resolve({ ok: false, error: 'Logbook key not verified.' }),
+      insertLogbookQso: (qso) => state.logbook.verified
+        ? callLogbookProxy('/insert', { qso })
+        : Promise.resolve({ ok: false, error: 'Logbook key not verified.' }),
+      syncLogbook,
+      getWorkedInfo,
+      logQso,
+      retryPendingLogs,
+      removePendingLog,
+      clearSessionLogs,
+      getLogExportRecords,
+      checkQsoDupe,
       ingest,
       ingestRef030
     };

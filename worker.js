@@ -159,6 +159,204 @@ async function fetchQrzProfile(env, call, imgVer) {
   return { status: 200, payload };
 }
 
+function decodeHtmlEntities(str) {
+  return String(str || "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;/g, "'")
+    .replace(/&#x27;/gi, "'");
+}
+
+function readLogbookKey(request) {
+  const key = String(request.headers.get("X-QRZ-Logbook-Key") || "").trim();
+  if (!key || key.length > 64 || !/^[A-Za-z0-9-]+$/.test(key)) return null;
+  return key;
+}
+
+const QRZ_KNOWN_KEYS = "RESULT|STATUS|REASON|COUNT|CONFIRMED|CONFIRM|DXCC_COUNT|DXCC|LOGID|LOGIDS|DATA|EXTENDED|CALLSIGN|CALL|USER|BOOKID|BOOK|LOGBOOK|MODE|SUBMODE|OPTION|NAME|START_DATE|END_DATE|OWNER|TOTAL|ACTION|MESSAGE|ERROR|ADIF";
+const QRZ_KV_SPLIT_RE = new RegExp(`[\\r\\n]*&(?=(?:${QRZ_KNOWN_KEYS})=)|[\\r\\n]+(?=[A-Za-z0-9_]+=)`, "i");
+
+function parseQrzKvResponse(rawText) {
+  const out = {};
+  let text = String(rawText || "").replace(/^\uFEFF/, "").trim();
+  if (!text) return out;
+  // Normalize HTML-escaped ampersands only before known field keys (preserves &lt;/&amp; inside ADIF)
+  text = text.replace(new RegExp(`&amp;(?=(?:${QRZ_KNOWN_KEYS})=)`, "gi"), "&");
+
+  // Separate ADIF payload first so its contents are never split or decoded as URL params
+  let head = text;
+  const adifMatch = text.match(/(?:^|[&\r\n])ADIF=/i);
+  if (adifMatch) {
+    const idx = adifMatch.index;
+    const prefixLen = /^adif=/i.test(adifMatch[0]) ? 5 : 6;
+    head = text.slice(0, idx);
+    let adifVal = text.slice(idx + prefixLen);
+    const tailMatch = adifVal.match(/&(?=(?:RESULT|STATUS|REASON|EXTENDED|LOGID|LOGIDS|COUNT)=)/i);
+    if (tailMatch && tailMatch.index > 0) {
+      const tail = adifVal.slice(tailMatch.index + 1);
+      adifVal = adifVal.slice(0, tailMatch.index);
+      head = head ? `${head}&${tail}` : tail;
+    }
+    out.ADIF = adifVal;
+  }
+
+  const parts = head.split(QRZ_KV_SPLIT_RE);
+  for (const part of parts) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) continue;
+    const k = part.slice(0, eq).trim().toUpperCase();
+    const v = part.slice(eq + 1);
+    try {
+      out[k] = decodeURIComponent(v.replace(/\+/g, " ")).trim();
+    } catch {
+      out[k] = v.trim();
+    }
+  }
+
+  if (out.DATA && typeof out.DATA === "string" && out.DATA.includes("=")) {
+    const nestedParts = out.DATA.split(/[&\r\n,;]+/);
+    for (const np of nestedParts) {
+      const neq = np.indexOf("=");
+      if (neq <= 0) continue;
+      const nk = np.slice(0, neq).trim().toUpperCase();
+      if (!out[nk]) out[nk] = np.slice(neq + 1).trim();
+    }
+  }
+  return out;
+}
+
+function getQrzResultStatus(kv) {
+  const resVal = String(kv.RESULT || "").trim().toUpperCase();
+  const stVal = String(kv.STATUS || "").trim().toUpperCase();
+  if (resVal === "OK" || stVal === "OK") return "OK";
+  if (resVal === "AUTH" || stVal === "AUTH") return "AUTH";
+  return resVal || stVal || "";
+}
+
+function buildSanitizedPreview(rawText, apiKey) {
+  let s = String(rawText || "").replace(/[\r\n\t]+/g, " ").trim();
+  if (apiKey) {
+    s = s.split(apiKey).join("[REDACTED]");
+  }
+  s = s.replace(/\bKEY=[^&\s]+/gi, "KEY=[REDACTED]");
+  return s.slice(0, 160);
+}
+
+function formatQrzError(kv, httpStatus, fallback) {
+  let reason = String(kv.REASON || "").replace(/&EXTENDED=.*$/i, "").trim();
+  const wrapped = reason.match(/REASON:\s*([\s\S]*?)(?:\s+EXTENDED:\s*([\s\S]*))?$/i);
+  if (wrapped) {
+    const main = String(wrapped[1] || "").trim();
+    const ext = String(wrapped[2] || "").trim();
+    reason = ext ? `${main} (${ext})` : main;
+  }
+  if (reason) return reason;
+  const errField = String(kv.ERROR || kv.MESSAGE || "").trim();
+  if (errField) return errField;
+  const extField = String(kv.EXTENDED || "").trim();
+  if (extField) return extField;
+  if (fallback) return fallback;
+  return `QRZ Logbook request failed (HTTP ${httpStatus}).`;
+}
+
+function parseAdifRecords(adifRaw) {
+  const unescaped = decodeHtmlEntities(adifRaw);
+  const bodyStart = unescaped.search(/<eoh>/i);
+  const body = bodyStart >= 0 ? unescaped.slice(bodyStart + 5) : unescaped;
+  const chunks = body.split(/<eor>/i);
+  const records = [];
+  const fieldRe = /<([a-z0-9_]+):(\d+)(?::[a-z])?>/gi;
+  for (const chunk of chunks) {
+    if (!chunk || !chunk.trim()) continue;
+    const rec = {};
+    let m;
+    fieldRe.lastIndex = 0;
+    while ((m = fieldRe.exec(chunk)) !== null) {
+      const name = m[1].toLowerCase();
+      const len = Number(m[2]);
+      if (!Number.isFinite(len) || len < 0 || len > 4096) continue;
+      const start = m.index + m[0].length;
+      rec[name] = chunk.slice(start, start + len).trim();
+      fieldRe.lastIndex = start + len;
+    }
+    if (rec.call) {
+      records.push({
+        call: rec.call.toUpperCase(),
+        qso_date: rec.qso_date || "",
+        time_on: rec.time_on || "",
+        band: rec.band || "",
+        mode: rec.mode || "",
+        submode: rec.submode || "",
+        freq: rec.freq || "",
+        comment: rec.comment || "",
+        name: rec.name || "",
+        gridsquare: rec.gridsquare || "",
+        qth: rec.qth || "",
+        country: rec.country || "",
+        dxcc: rec.dxcc || "",
+        logid: rec.app_qrzlog_logid || rec.logid || "",
+        confirmed: String(rec.app_qrzlog_status || rec.qsl_rcvd || "").toUpperCase(),
+      });
+    }
+  }
+  return records;
+}
+
+function adifField(name, val) {
+  const clean = String(val || "").replace(/[\r\n]+/g, " ").trim();
+  if (!clean) return "";
+  return `<${name}:${clean.length}>${clean}`;
+}
+
+function buildAdifFromQso(qso) {
+  if (!qso || typeof qso !== "object") return null;
+  const call = String(qso.call || "").trim().toUpperCase();
+  if (!CALLSIGN_RE.test(call)) return null;
+  const qsoDate = String(qso.qso_date || "").replace(/\D/g, "").slice(0, 8);
+  const timeOn = String(qso.time_on || "").replace(/\D/g, "").slice(0, 6);
+  const mode = String(qso.mode || "").trim().toUpperCase().slice(0, 24);
+  if (qsoDate.length !== 8 || timeOn.length < 4 || !mode) return null;
+
+  const fields = [
+    adifField("CALL", call),
+    adifField("QSO_DATE", qsoDate),
+    adifField("TIME_ON", timeOn),
+    adifField("BAND", String(qso.band || "").trim().slice(0, 12)),
+    adifField("MODE", mode),
+    adifField("SUBMODE", String(qso.submode || "").trim().toUpperCase().slice(0, 24)),
+    adifField("FREQ", String(qso.freq || "").replace(/[^0-9.]/g, "").slice(0, 14)),
+    adifField("TX_PWR", String(qso.tx_pwr || "").replace(/[^0-9.]/g, "").slice(0, 10)),
+    adifField("RST_SENT", String(qso.rst_sent || "59").trim().slice(0, 8)),
+    adifField("RST_RCVD", String(qso.rst_rcvd || "59").trim().slice(0, 8)),
+    adifField("NAME", String(qso.name || "").trim().slice(0, 64)),
+    adifField("GRIDSQUARE", String(qso.gridsquare || "").trim().toUpperCase().slice(0, 10)),
+    adifField("QTH", String(qso.qth || "").trim().slice(0, 80)),
+    adifField("COUNTRY", String(qso.country || "").trim().slice(0, 64)),
+    adifField("MY_GRIDSQUARE", String(qso.my_gridsquare || "").trim().toUpperCase().slice(0, 10)),
+    adifField("STATION_CALLSIGN", String(qso.station_callsign || "").trim().toUpperCase().slice(0, 16)),
+    adifField("COMMENT", String(qso.comment || "").trim().slice(0, 200)),
+  ].filter(Boolean);
+
+  return fields.join(" ") + " <EOR>";
+}
+
+async function callQrzLogbookApi(paramsObj) {
+  const body = new URLSearchParams(paramsObj);
+  const res = await fetch("https://logbook.qrz.com/api", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": "TalkMap/3.0",
+    },
+    body: body.toString(),
+  });
+  const text = await res.text();
+  return { ok: res.ok, status: res.status, raw: text, kv: parseQrzKvResponse(text) };
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -379,8 +577,8 @@ export default {
     const origin = request.headers.get("Origin");
     const corsHeaders = {
       "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-      "Access-Control-Allow-Methods": "GET, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, X-QRZ-Logbook-Key",
     };
 
     if (request.method === "OPTIONS") {
@@ -388,6 +586,177 @@ export default {
     }
     if (origin && origin !== ALLOWED_ORIGIN) {
       return new Response("Forbidden", { status: 403 });
+    }
+
+    // --- Stateless BYOAK QRZ Logbook Relay (never stores/logs keys; no DELETE) ---
+    if (
+      url.pathname === "/logbook/status" ||
+      url.pathname === "/logbook/fetch" ||
+      url.pathname === "/logbook/insert"
+    ) {
+      const lbHeaders = {
+        ...corsHeaders,
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      };
+      if (request.method !== "POST") {
+        return new Response(JSON.stringify({ ok: false, error: "Method not allowed" }), {
+          status: 405,
+          headers: lbHeaders,
+        });
+      }
+
+      const apiKey = readLogbookKey(request);
+      if (!apiKey) {
+        return new Response(JSON.stringify({ ok: false, error: "Missing or invalid X-QRZ-Logbook-Key header" }), {
+          status: 400,
+          headers: lbHeaders,
+        });
+      }
+
+      let body = {};
+      try {
+        const parsed = await request.json();
+        if (parsed && typeof parsed === "object") body = parsed;
+      } catch {
+        body = {};
+      }
+
+      try {
+        if (url.pathname === "/logbook/status") {
+          const upstream = await callQrzLogbookApi({ KEY: apiKey, ACTION: "STATUS" });
+          const st = getQrzResultStatus(upstream.kv);
+          const hasMeta = Boolean(
+            upstream.kv.COUNT !== undefined ||
+            upstream.kv.CONFIRM !== undefined ||
+            upstream.kv.CONFIRMED !== undefined ||
+            upstream.kv.DXCC_COUNT !== undefined ||
+            upstream.kv.CALLSIGN ||
+            upstream.kv.BOOKID
+          );
+          const isOk = st === "OK" || (!st && upstream.status === 200 && hasMeta && !upstream.kv.REASON && !upstream.kv.ERROR);
+          if (!isOk) {
+            const keys = Object.keys(upstream.kv).filter((k) => k !== "ADIF");
+            const preview = buildSanitizedPreview(upstream.raw, apiKey);
+            const fallback = st === "AUTH"
+              ? "Invalid QRZ Logbook API key or XML Logbook Data subscription required."
+              : `QRZ Logbook status check failed (HTTP ${upstream.status}${st ? `, status=${st}` : ""}${keys.length ? `, keys=[${keys.join(",")}]` : ""}${preview ? `, body="${preview}"` : ""}).`;
+            return new Response(
+              JSON.stringify({
+                ok: false,
+                status: st || "FAIL",
+                error: formatQrzError(upstream.kv, upstream.status, fallback),
+              }),
+              { status: st === "AUTH" ? 401 : 400, headers: lbHeaders }
+            );
+          }
+          const countRaw = upstream.kv.COUNT || upstream.kv.CONFIRM || "0";
+          const count = Number(String(countRaw).replace(/\D/g, "")) || 0;
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              status: "OK",
+              callsign: String(upstream.kv.CALLSIGN || upstream.kv.CALL || "").trim().toUpperCase(),
+              count,
+              confirmed: Number(String(upstream.kv.CONFIRMED || "0").replace(/\D/g, "")) || 0,
+              dxccCount: Number(String(upstream.kv.DXCC_COUNT || "0").replace(/\D/g, "")) || 0,
+            }),
+            { status: 200, headers: lbHeaders }
+          );
+        }
+
+        if (url.pathname === "/logbook/fetch") {
+          const maxNum = Math.min(500, Math.max(1, Number(body.max) || 250));
+          const afterId = Math.max(0, Number(body.afterLogId) || 0);
+          const opts = [`MAX:${maxNum}`];
+          if (afterId > 0) opts.push(`AFTERLOGID:${afterId}`);
+          const callFilter = String(body.call || "").trim().toUpperCase();
+          if (callFilter && CALLSIGN_RE.test(callFilter)) {
+            opts.push(`CALL:${callFilter}`);
+          }
+          const upstream = await callQrzLogbookApi({
+            KEY: apiKey,
+            ACTION: "FETCH",
+            OPTION: opts.join(","),
+          });
+          const st = getQrzResultStatus(upstream.kv);
+          const reasonText = formatQrzError(upstream.kv, upstream.status, "");
+          const isEmptyAfterWatermark =
+            st !== "AUTH" &&
+            (/no\s+(?:log\s+|matching\s+)?(?:records?|qs|entries|match)|not found|0\s+records|empty/i.test(reasonText) ||
+              (st === "OK" && !upstream.kv.ADIF));
+          if (st !== "OK" && !isEmptyAfterWatermark) {
+            const fallback = st === "AUTH"
+              ? "Invalid QRZ Logbook API key."
+              : `QRZ Logbook fetch failed (HTTP ${upstream.status}).`;
+            return new Response(
+              JSON.stringify({
+                ok: false,
+                status: st || "FAIL",
+                error: reasonText || fallback,
+              }),
+              { status: st === "AUTH" ? 401 : 400, headers: lbHeaders }
+            );
+          }
+          const records = upstream.kv.ADIF ? parseAdifRecords(upstream.kv.ADIF) : [];
+          let maxLogId = afterId;
+          for (const r of records) {
+            const n = Number(String(r.logid || "").replace(/\D/g, ""));
+            if (Number.isFinite(n) && n > maxLogId) maxLogId = n;
+          }
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              status: "OK",
+              count: records.length,
+              maxLogId,
+              records,
+            }),
+            { status: 200, headers: lbHeaders }
+          );
+        }
+
+        // /logbook/insert
+        const adif = buildAdifFromQso(body.qso);
+        if (!adif) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Invalid QSO fields (call, qso_date YYYYMMDD, time_on HHMM, mode required)." }),
+            { status: 400, headers: lbHeaders }
+          );
+        }
+        const upstream = await callQrzLogbookApi({
+          KEY: apiKey,
+          ACTION: "INSERT",
+          ADIF: adif,
+        });
+        const st = getQrzResultStatus(upstream.kv);
+        if (st !== "OK") {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              status: st,
+              error: formatQrzError(upstream.kv, upstream.status, `QRZ Logbook insert failed (HTTP ${upstream.status}).`),
+            }),
+            { status: st === "AUTH" ? 401 : 400, headers: lbHeaders }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            status: "OK",
+            logid: upstream.kv.LOGID || "",
+          }),
+          { status: 200, headers: lbHeaders }
+        );
+      } catch (err) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: err instanceof Error ? err.message : "QRZ Logbook relay error",
+          }),
+          { status: 502, headers: lbHeaders }
+        );
+      }
     }
 
     // --- REF030 D-STAR Last Heard JSON Proxy (8s edge cache) ---
