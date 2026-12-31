@@ -1459,8 +1459,11 @@
         if (r.tgNum === info.tgNum && r.isLive) { r.isLive = false; r.ts = now; }
       });
       state.secondaryHistory = state.secondaryHistory.filter(r => !(r.tgNum === info.tgNum && r.call === info.cs));
+      const cachedName = (info.id && idCache[info.id] && idCache[info.id].name) || '';
+      const rowName = (info.name && String(info.name).trim()) || cachedName || '—';
       state.secondaryHistory.unshift({
         call: info.cs,
+        name: rowName,
         iso: geo.iso,
         tgNum: info.tgNum,
         ts: now,

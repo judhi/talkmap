@@ -563,7 +563,7 @@
 /* Bottom panels */
 .tm-bottom {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 6fr) minmax(0, 4fr);
   gap: 12px;
   width: 100%;
   align-items: stretch;
@@ -626,13 +626,26 @@
 }
 
 .tm-p-row {
-  grid-template-columns: minmax(96px, 1.1fr) minmax(70px, 1fr) minmax(110px, 1.3fr) 54px 54px;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 7.4ch 4.4ch 4.6ch;
+  min-width: 0;
+  width: 100%;
+  font-size: clamp(0.76rem, 1.25vw, 0.88rem);
 }
+.tm-p-row > * { min-width: 0; }
+.tm-p-row .tm-call-cell { color: #f472b6; overflow: hidden; }
+.tm-p-row .tm-master { font-size: inherit; }
+.tm-p-row .tm-master, .tm-p-row .tm-right { white-space: nowrap; }
 
 .tm-s-row {
-  grid-template-columns: minmax(96px, 1fr) 64px 54px;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 5.6ch 4.6ch;
+  min-width: 0;
+  width: 100%;
+  font-size: clamp(0.76rem, 1.25vw, 0.88rem);
   cursor: pointer;
 }
+.tm-s-row > * { min-width: 0; }
+.tm-s-row .tm-call-cell { overflow: hidden; }
+.tm-s-row .tm-right { white-space: nowrap; }
 
 .tm-s-row:hover {
   background: var(--tm-accent-bg);
@@ -715,8 +728,12 @@
     display: none;
   }
   .tm-p-row {
-    grid-template-columns: minmax(82px, 1fr) minmax(52px, 1fr) minmax(48px, auto) 40px 40px;
-    gap: 6px;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 7.4ch 4.4ch 4.6ch;
+    gap: 5px;
+  }
+  .tm-s-row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 5.6ch 4.6ch;
+    gap: 5px;
   }
 }
 

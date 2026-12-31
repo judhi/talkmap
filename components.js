@@ -357,18 +357,73 @@
           .tm-select:hover {
             background: rgba(255, 255, 255, 0.08) !important;
           }
+          .tm-brand {
+            font-size: 0.84rem !important;
+            gap: 4px !important;
+          }
           .tm-top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
           .tm-top-center {
             display: inline-flex;
             align-items: center;
             font-family: var(--tm-mono);
-            font-size: clamp(0.75rem, 2vw, 0.9rem);
-            font-weight: 700;
-            letter-spacing: 0.06em;
-            color: var(--tm-accent);
+            font-size: clamp(0.72rem, 1.8vw, 0.86rem);
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            color: #fbbf24;
             white-space: nowrap;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          .tm-theme-wrap {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+          }
+          .tm-theme-icon {
+            display: none;
+            width: 16px;
+            height: 16px;
+            color: #ffffff;
+            pointer-events: none;
           }
           .tm-top-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+          @media (max-width: 720px), (orientation: portrait) {
+            .tm-theme-wrap {
+              width: 26px;
+              height: 26px;
+              border-radius: 6px;
+            }
+            .tm-theme-wrap:hover {
+              background: rgba(255, 255, 255, 0.08);
+            }
+            .tm-theme-icon {
+              display: block;
+            }
+            .tm-topbar .tm-select {
+              display: block !important;
+              position: absolute !important;
+              inset: 0 !important;
+              width: 100% !important;
+              height: 100% !important;
+              padding: 0 !important;
+              margin: 0 !important;
+              opacity: 0 !important;
+              cursor: pointer !important;
+              -webkit-appearance: none !important;
+              appearance: none !important;
+            }
+            .tm-brand {
+              font-size: 0.74rem !important;
+              gap: 3px !important;
+            }
+            .tm-top-center {
+              font-size: 0.72rem;
+              letter-spacing: 0.04em;
+            }
+          }
 
           .tm-alert-btn-top {
             position: relative;
@@ -671,6 +726,50 @@
             outline-offset: 2px;
             border-radius: 3px;
           }
+          .tm-p-row {
+            grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 7.4ch 4.4ch 4.6ch !important;
+            gap: clamp(5px, 1vw, 10px) !important;
+            padding: 5px 8px !important;
+            font-size: clamp(0.76rem, 1.25vw, 0.88rem) !important;
+            min-width: 0;
+            width: 100%;
+          }
+          .tm-p-row.is-live,
+          .tm-s-row.is-live {
+            padding-left: 5px !important;
+          }
+          .tm-p-row > *,
+          .tm-s-row > * {
+            min-width: 0;
+          }
+          .tm-p-row .tm-call-cell {
+            color: #f472b6 !important;
+            overflow: hidden;
+          }
+          .tm-p-row .tm-master {
+            font-size: inherit !important;
+          }
+          .tm-p-row .tm-master,
+          .tm-p-row .tm-right,
+          .tm-s-row .tm-right {
+            white-space: nowrap;
+          }
+          @media (orientation: landscape) {
+            .tm-bottom:not(.no-secondary) {
+              grid-template-columns: minmax(0, 6fr) minmax(0, 4fr) !important;
+            }
+          }
+          .tm-s-row {
+            grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 5.6ch 4.6ch !important;
+            gap: clamp(5px, 1vw, 10px) !important;
+            padding: 5px 8px !important;
+            font-size: clamp(0.76rem, 1.25vw, 0.88rem) !important;
+            min-width: 0;
+            width: 100%;
+          }
+          .tm-s-row .tm-call-cell {
+            overflow: hidden;
+          }
         </style>
         <div class="tm-topbar-wrap">
           <header class="tm-topbar" data-ref="topbar">
@@ -680,10 +779,16 @@
                 <span>TalkMap</span><span class="tm-brand-accent">by A65IV</span>
               </div>
             </div>
-            <div class="tm-top-center" data-ref="myCallsignBadge">—</div>
+            <div class="tm-top-center" data-ref="myCallsignBadge" style="display:none"></div>
             <div class="tm-top-right">
               <button class="tm-btn" data-ref="listenBtn" type="button" title="Open Hoseline audio">🔊</button>
-              <select class="tm-select" data-ref="themeSelect" title="Color scheme"></select>
+              <span class="tm-theme-wrap" title="Color scheme">
+                <svg class="tm-theme-icon" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 7 12 13 18 7"></polyline>
+                  <polyline points="6 13 12 19 18 13"></polyline>
+                </svg>
+                <select class="tm-select" data-ref="themeSelect" title="Color scheme" aria-label="Color scheme"></select>
+              </span>
               <div class="tm-home-meta" data-ref="homeMeta">
                 <span data-ref="clock">--:--:--</span>
                 <span class="tm-conn-dot" data-ref="connDot"></span>
@@ -806,6 +911,7 @@
 
     const r = (name) => root.querySelector(`[data-ref="${name}"]`);
     const themeSel = r('themeSelect');
+    const myCallsignBadge = r('myCallsignBadge');
     const listenBtn = r('listenBtn');
     const alertTopBtn = r('alertTopBtn');
     const alertTopBadge = r('alertTopBadge');
@@ -1251,6 +1357,12 @@
         dot.className = 'tm-conn-dot ' + (s.connState === 'live' ? 'live' : (s.connState === 'err' || s.connState === 'offline') ? 'err' : '');
       }
 
+      if (myCallsignBadge) {
+        const cs = String(s.myCallsign || '').trim().toUpperCase();
+        if (myCallsignBadge.textContent !== cs) myCallsignBadge.textContent = cs;
+        myCallsignBadge.style.display = cs ? 'inline-flex' : 'none';
+      }
+
       if (themeSel) {
         const rawList = Array.isArray(s.themes) && s.themes.length ? s.themes : ['dark'];
         const list = rawList.map(t => String(t).trim().toLowerCase()).filter(Boolean);
@@ -1542,7 +1654,7 @@
           }
         } else {
           const nextSSig = s.secondaryHistory
-            .map(r => `${r.call}|${r.tgNum}|${r.iso || ''}|${r.isLive ? 1 : 0}|${r.ts || 0}`)
+            .map(r => `${r.call}|${r.name || ''}|${r.tgNum}|${r.iso || ''}|${r.isLive ? 1 : 0}|${r.ts || 0}`)
             .join(';');
           if (sListSig !== nextSSig) {
             sListSig = nextSSig;
@@ -1550,8 +1662,9 @@
               <div class="tm-s-row${row.isLive ? ' is-live' : ''}" data-promote="${row.tgNum}">
                 <div class="tm-call-cell">
                   ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="" loading="lazy">` : '<span class="tm-row-flag"></span>'}
-                  <span>${row.call}</span>
+                  <span class="tm-truncate">${row.call}</span>
                 </div>
+                <div class="tm-truncate">${escHtml(row.name || '—')}</div>
                 <div class="tm-right tm-mono">${row.tgNum}</div>
                 <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}"${!row.isLive ? ` data-sago-idx="${idx}"` : ''}>${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
               </div>
