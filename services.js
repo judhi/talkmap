@@ -25,6 +25,7 @@
     theme: 'talkmap_theme_v1',
     layout: 'talkmap_layout_v1',
     photoFrame: 'talkmap_photo_frame_v1',
+    pinnedStation: 'talkmap_pinned_station_v1',
     idCache: 'talkmap_radioid_cache_v1',
     geoCache: 'talkmap_hamdb_cache_v1',
     worldMap: 'webtion_world_110m_v1'
@@ -106,13 +107,31 @@
   function ssSet(key, val) {
     try { sessionStorage.setItem(key, val); } catch {}
   }
+  const BUILTIN_CHANNELS = [
+    { id: 'REF030C', tg: 'REF030C', label: 'REF030C (D-STAR)', source: 'ref030', locked: true }
+  ];
+  const BUILTIN_MAP = new Map(BUILTIN_CHANNELS.map(c => [c.tg, c]));
+  const REF030_PROXY_URL = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+    ? 'https://talkmap.judhi.workers.dev/ref030'
+    : '/api/ref030';
+
+  function isLockedChannel(val) {
+    return BUILTIN_MAP.has(String(val ?? '').trim().toUpperCase());
+  }
   function normalizeTg(val) {
-    const d = String(val ?? '').replace(/\D+/g, '');
+    const raw = String(val ?? '').trim().toUpperCase();
+    if (BUILTIN_MAP.has(raw)) return raw;
+    const d = raw.replace(/\D+/g, '');
     return d ? String(Number(d)) : '';
   }
   function isValidCallsign(cs) {
     const s = String(cs || '').trim().toUpperCase();
     return Boolean(s && s !== 'UNKNOWN' && !/^(ID|TG)\s+\d+$/.test(s));
+  }
+
+  function stripMasterPrefix(val) {
+    const s = String(val || '').trim().replace(/^M:\s*/i, '').trim();
+    return (!s || s === '--' || s === '—') ? '' : s;
   }
 
   // =========================================================================
@@ -903,11 +922,22 @@
         const tg = normalizeTg(raw && raw.tg);
         if (!tg || seen.has(tg)) continue;
         seen.add(tg);
+        const builtin = BUILTIN_MAP.get(tg);
+        if (builtin) {
+          out.push({ ...builtin });
+          continue;
+        }
         const fromDir = dirMap.get(tg);
         const label = (raw && String(raw.label || '').trim()) ||
           (fromDir && String(fromDir.label || '').trim()) ||
           `TG ${tg}`;
         out.push({ id: tg, label, tg });
+      }
+      for (const builtin of BUILTIN_CHANNELS) {
+        if (!seen.has(builtin.tg)) {
+          seen.add(builtin.tg);
+          out.push({ ...builtin });
+        }
       }
       return out;
     }
@@ -1014,6 +1044,30 @@
       if (document.hidden) flushAllPending();
     });
 
+    function loadPinnedStation() {
+      try {
+        const raw = lsGet(LS.pinnedStation, '');
+        if (!raw) return null;
+        const p = JSON.parse(raw);
+        if (!p || !isValidCallsign(p.call)) return null;
+        return {
+          ...p,
+          call: String(p.call).trim().toUpperCase(),
+          master: stripMasterPrefix(p.master)
+        };
+      } catch {
+        return null;
+      }
+    }
+
+    function savePinnedStation(p) {
+      if (!p) {
+        try { localStorage.removeItem(LS.pinnedStation); } catch {}
+        return;
+      }
+      lsSet(LS.pinnedStation, JSON.stringify(p));
+    }
+
     const state = {
       appName: cfg.appName,
       myCallsign: savedCallsign,
@@ -1029,6 +1083,7 @@
       secondaryTgs: savedSecondary,
       isTx: false,
       active: null,
+      pinned: loadPinnedStation(),
       primaryHistory: loadPrimaryHistory(),
       secondaryHistory: loadSecondaryHistory()
     };
@@ -1089,6 +1144,12 @@
         const { km, brg } = haversine(state.homeCoord, state.active.coord);
         state.active.distKm = km;
         state.active.bearing = brg;
+      }
+      if (state.pinned && state.pinned.coord && Number.isFinite(state.pinned.coord.lat) && Number.isFinite(state.pinned.coord.lon)) {
+        const { km, brg } = haversine(state.homeCoord, state.pinned.coord);
+        state.pinned.distKm = km;
+        state.pinned.bearing = brg;
+        savePinnedStation(state.pinned);
       }
       emit(true);
       return true;
@@ -1158,6 +1219,8 @@
       const cleanTg = normalizeTg(tg);
       if (!cleanTg || index < 0 || index >= state.channels.length) return false;
       const prev = state.channels[index];
+      if (prev && (prev.locked || isLockedChannel(prev.tg))) return false;
+      if (isLockedChannel(cleanTg)) return false;
       const oldTg = prev.tg;
       const cleanLabel = String(label || `TG ${cleanTg}`).trim();
 
@@ -1190,6 +1253,7 @@
     function addChannel(tg, label) {
       const cleanTg = normalizeTg(tg);
       if (!cleanTg) return false;
+      if (isLockedChannel(cleanTg)) return true;
       const fromDir = dirMap.get(cleanTg);
       const cleanLabel = String(label || '').trim() ||
         (fromDir && String(fromDir.label || '').trim()) ||
@@ -1207,8 +1271,8 @@
 
     function removeChannel(tg) {
       const cleanTg = normalizeTg(tg);
-      if (!cleanTg) return false;
-      const next = state.channels.filter(c => c.tg !== cleanTg);
+      if (!cleanTg || isLockedChannel(cleanTg)) return false;
+      const next = state.channels.filter(c => c.tg !== cleanTg || c.locked);
       if (next.length === state.channels.length) return false;
       state.channels = next;
       lsSet(LS.channels, JSON.stringify(state.channels));
@@ -1236,6 +1300,180 @@
       return true;
     }
 
+    function matchesPinned(call, id) {
+      if (!state.pinned) return false;
+      const pCall = String(state.pinned.call || '').toUpperCase();
+      const c = String(call || '').trim().toUpperCase();
+      if (c && pCall && c === pCall) return true;
+      const pId = state.pinned.id && state.pinned.id !== '0' ? String(state.pinned.id) : '';
+      const i = id && id !== '0' ? String(id) : '';
+      return Boolean(pId && i && pId === i);
+    }
+
+    function syncPinnedLiveMeta(call, id, meta) {
+      if (!matchesPinned(call, id) || !state.pinned) return;
+      let changed = false;
+      if (meta.id && meta.id !== '0' && state.pinned.id !== meta.id) {
+        state.pinned.id = String(meta.id);
+        changed = true;
+      }
+      const cleanMaster = stripMasterPrefix(meta.master);
+      if (cleanMaster && state.pinned.master !== cleanMaster) {
+        state.pinned.master = cleanMaster;
+        changed = true;
+      }
+      if (meta.tgNum && state.pinned.tgNum !== meta.tgNum) {
+        state.pinned.tgNum = meta.tgNum;
+        changed = true;
+      }
+      if (meta.slot && state.pinned.slot !== meta.slot) {
+        state.pinned.slot = meta.slot;
+        changed = true;
+      }
+      if (meta.name && (!state.pinned.name || state.pinned.name === '—' || state.pinned.name === 'BrandMeister Operator' || state.pinned.name === 'D-STAR Operator')) {
+        state.pinned.name = meta.name;
+        changed = true;
+      }
+      if (meta.ts && (!state.pinned.lastHeardMs || meta.ts > state.pinned.lastHeardMs)) {
+        state.pinned.lastHeardMs = meta.ts;
+        changed = true;
+      }
+      if (changed) savePinnedStation(state.pinned);
+    }
+
+    function enrichPinnedStation(cs) {
+      const targetCall = String(cs || '').trim().toUpperCase();
+      if (!targetCall) return;
+      const prefixGeo = lookupGeo(targetCall);
+      const bigCountries = new Set(['us', 'ca', 'ru', 'au', 'br', 'cn', 'id']);
+      const maxKm = bigCountries.has(prefixGeo.iso) ? 6500 : 2500;
+
+      const applyPinnedCoord = (lat, lon, city, isExact) => {
+        if (!state.pinned || state.pinned.call !== targetCall) return;
+        const { km, brg } = haversine(state.homeCoord, { lat, lon });
+        state.pinned.coord = { lat, lon };
+        state.pinned.distKm = km;
+        state.pinned.bearing = brg;
+        if (isExact) state.pinned.hasExactGeo = true;
+        if (city && (isExact || !state.pinned.location)) state.pinned.location = city;
+        savePinnedStation(state.pinned);
+        emit();
+        if (!state.pinned.weather || !state.pinned.timezone || isExact) {
+          resolveWeather(lat, lon, (wx) => {
+            if (!wx || !state.pinned || state.pinned.call !== targetCall) return;
+            state.pinned.weather = wx;
+            if (wx.timezone) state.pinned.timezone = wx.timezone;
+            savePinnedStation(state.pinned);
+            emit();
+          });
+        }
+      };
+
+      if (state.pinned && state.pinned.call === targetCall && !state.pinned.hasExactGeo) {
+        resolveCallsignGeo(targetCall, (exact) => {
+          if (!exact || !state.pinned || state.pinned.call !== targetCall) return;
+          if (prefixGeo.iso) {
+            const check = haversine(prefixGeo, { lat: exact.lat, lon: exact.lon });
+            if (check.km > maxKm) return;
+          }
+          applyPinnedCoord(exact.lat, exact.lon, exact.city || '', true);
+        });
+      }
+
+      if (state.pinned && state.pinned.call === targetCall && (!state.pinned.weather || !state.pinned.timezone)) {
+        const c = state.pinned.coord;
+        if (c && Number.isFinite(c.lat) && Number.isFinite(c.lon)) {
+          resolveWeather(c.lat, c.lon, (wx) => {
+            if (!wx || !state.pinned || state.pinned.call !== targetCall) return;
+            state.pinned.weather = wx;
+            if (wx.timezone) state.pinned.timezone = wx.timezone;
+            savePinnedStation(state.pinned);
+            emit();
+          });
+        } else if (prefixGeo && Number.isFinite(prefixGeo.lat) && Number.isFinite(prefixGeo.lon)) {
+          applyPinnedCoord(prefixGeo.lat, prefixGeo.lon, prefixGeo.country || '', false);
+        }
+      }
+
+      if (state.pinned && state.pinned.call === targetCall && (!state.pinned.image || !state.pinned.name || state.pinned.name === '—' || state.pinned.name === 'BrandMeister Operator' || state.pinned.name === 'D-STAR Operator')) {
+        resolveQrzProfile(targetCall, (qrz) => {
+          if (!qrz || !state.pinned || state.pinned.call !== targetCall) return;
+          let changed = false;
+          if (qrz.image && state.pinned.image !== qrz.image) {
+            state.pinned.image = qrz.image;
+            changed = true;
+          }
+          const qrzName = [qrz.fname, qrz.name].filter(Boolean).join(' ').trim();
+          if (qrzName && (!state.pinned.name || state.pinned.name === '—' || state.pinned.name === 'BrandMeister Operator' || state.pinned.name === 'D-STAR Operator')) {
+            state.pinned.name = qrzName;
+            changed = true;
+          }
+          if (changed) {
+            savePinnedStation(state.pinned);
+            emit();
+          }
+        });
+      }
+    }
+
+    function pinStation(source) {
+      if (!source) return false;
+      const call = String(source.call || source.cs || '').trim().toUpperCase();
+      if (!isValidCallsign(call)) return false;
+      const isActiveMatch = state.active && String(state.active.cs || '').toUpperCase() === call;
+      const merged = isActiveMatch ? { ...state.active, ...source } : { ...source };
+      const geo = lookupGeo(call);
+      const rawCoord = (merged.coord && Number.isFinite(merged.coord.lat) && Number.isFinite(merged.coord.lon))
+        ? { lat: merged.coord.lat, lon: merged.coord.lon }
+        : (isActiveMatch && state.active.coord ? { lat: state.active.coord.lat, lon: state.active.coord.lon } : { lat: geo.lat, lon: geo.lon });
+      const { km, brg } = haversine(state.homeCoord, rawCoord);
+      const dmrId =
+        (source.id && source.id !== '0' ? String(source.id) : '') ||
+        (source.dmrId && source.dmrId !== '0' ? String(source.dmrId) : '') ||
+        (isActiveMatch && state.active.id && state.active.id !== '0' ? String(state.active.id) : '');
+      const master = stripMasterPrefix(
+        (source.master && source.master !== '--' ? source.master : '') ||
+        (isActiveMatch ? (state.active.master || state.active.linkName || '') : '')
+      );
+      const prevSame = state.pinned && state.pinned.call === call ? state.pinned : null;
+      const hasExact = Boolean(
+        merged.hasExactGeo ||
+        (isActiveMatch && state.active.hasExactGeo) ||
+        (prevSame && prevSame.hasExactGeo)
+      );
+
+      state.pinned = {
+        call,
+        id: dmrId || (prevSame ? prevSame.id : ''),
+        name: (merged.name && merged.name !== '—' ? merged.name : '') || (prevSame ? prevSame.name : '') || '—',
+        iso: merged.iso || (isActiveMatch ? state.active.iso : '') || geo.iso || '',
+        location: (merged.location && merged.location !== '—' ? merged.location : '') || (prevSame ? prevSame.location : '') || geo.country || '',
+        master: master || (prevSame ? prevSame.master : ''),
+        tgNum: merged.tgNum || (prevSame ? prevSame.tgNum : ''),
+        slot: merged.slot || (prevSame ? prevSame.slot : ''),
+        coord: hasExact && prevSame && prevSame.coord && !merged.hasExactGeo ? prevSame.coord : rawCoord,
+        hasExactGeo: hasExact,
+        distKm: Number.isFinite(merged.distKm) ? merged.distKm : km,
+        bearing: Number.isFinite(merged.bearing) ? merged.bearing : brg,
+        weather: merged.weather || (isActiveMatch ? state.active.weather : null) || (prevSame ? prevSame.weather : null) || null,
+        timezone: merged.timezone || (isActiveMatch ? state.active.timezone : '') || (prevSame ? prevSame.timezone : '') || '',
+        image: (merged.image ? String(merged.image).trim() : '') || (isActiveMatch && state.active.image ? String(state.active.image).trim() : '') || (prevSame ? prevSame.image : '') || '',
+        pinnedAt: Date.now(),
+        lastHeardMs: merged.ts || merged.startMs || Date.now()
+      };
+      savePinnedStation(state.pinned);
+      emit(true);
+      enrichPinnedStation(call);
+      return true;
+    }
+
+    function unpinStation() {
+      if (!state.pinned) return;
+      state.pinned = null;
+      savePinnedStation(null);
+      emit(true);
+    }
+
     function syncRowEnrichment(cs, tgNum, patch) {
       const row = state.primaryHistory.find(
         r => r.call === cs && r.tgNum === tgNum
@@ -1243,6 +1481,16 @@
       if (row) {
         Object.assign(row, patch);
         savePrimaryHistory(state.primaryHistory);
+      }
+      if (state.pinned && state.pinned.call === cs) {
+        let changed = false;
+        Object.keys(patch).forEach((k) => {
+          if (patch[k] !== undefined && patch[k] !== null && patch[k] !== '') {
+            state.pinned[k] = k === 'master' ? stripMasterPrefix(patch[k]) : patch[k];
+            changed = true;
+          }
+        });
+        if (changed) savePinnedStation(state.pinned);
       }
     }
 
@@ -1297,10 +1545,18 @@
       }
 
       resolveQrzProfile(cs, (qrz) => {
-        if (!qrz || !qrz.image) return;
-        syncRowEnrichment(cs, tgNum, { image: qrz.image });
+        if (!qrz) return;
+        const patch = {};
+        if (qrz.image) patch.image = qrz.image;
+        const qrzName = [qrz.fname, qrz.name].filter(Boolean).join(' ').trim();
+        if (qrzName && state.active && state.active.cs === cs && state.active.tgNum === tgNum &&
+            (!state.active.name || state.active.name === 'D-STAR Operator' || state.active.name === 'BrandMeister Operator')) {
+          state.active.name = qrzName;
+          patch.name = qrzName;
+        }
+        if (Object.keys(patch).length) syncRowEnrichment(cs, tgNum, patch);
         if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
-        state.active.image = qrz.image;
+        if (qrz.image) state.active.image = qrz.image;
         emit();
       });
     }
@@ -1388,6 +1644,14 @@
         startMs: now
       };
 
+      syncPinnedLiveMeta(info.cs, info.id, {
+        id: info.id,
+        master: info.master,
+        tgNum: info.tgNum,
+        slot: info.slot,
+        name: info.name,
+        ts: now
+      });
       resetWatchdog(info.cs, info.id, info.tgNum);
       emit();
       enrichActiveLocationAndWeather(info.cs, info.tgNum);
@@ -1495,6 +1759,14 @@
       if (state.secondaryHistory.length > maxSec) {
         state.secondaryHistory.length = maxSec;
       }
+      syncPinnedLiveMeta(info.cs, info.id, {
+        id: info.id,
+        master: info.master,
+        tgNum: info.tgNum,
+        slot: info.slot,
+        name: rowName,
+        ts: now
+      });
       saveSecondaryHistory(state.secondaryHistory);
       emit();
     }
@@ -1570,6 +1842,220 @@
       if (isSecondary) handleSecondaryEvent(info, false);
     }
 
+    let ref030HoldTimer = null;
+    const ref030Seen = new Set();
+
+    function applyRef030Active(entry, geo, isLiveNow) {
+      const hasExact = Number.isFinite(entry.lat) && Number.isFinite(entry.lon) && (entry.lat !== 0 || entry.lon !== 0);
+      const coord = hasExact ? { lat: entry.lat, lon: entry.lon } : { lat: geo.lat, lon: geo.lon };
+      const { km, brg } = haversine(state.homeCoord, coord);
+      state.isTx = Boolean(isLiveNow);
+      state.active = {
+        id: '',
+        cs: entry.call,
+        name: entry.message || 'D-STAR Operator',
+        location: geo.country,
+        iso: geo.iso,
+        coord,
+        hasExactGeo: hasExact,
+        tgNum: 'REF030C',
+        slot: 'D-STAR',
+        master: 'REF030C',
+        distKm: km,
+        bearing: brg,
+        label: `${entry.call} • ${geo.country}`,
+        weather: null,
+        timezone: '',
+        image: '',
+        startMs: entry.tsMs || Date.now()
+      };
+      if (hasExact) {
+        resolveWeather(coord.lat, coord.lon, (wx) => {
+          if (!state.active || state.active.cs !== entry.call || state.active.tgNum !== 'REF030C') return;
+          state.active.weather = wx;
+          state.active.timezone = wx.timezone;
+          syncRowEnrichment(entry.call, 'REF030C', { weather: wx, timezone: wx.timezone });
+          emit();
+        });
+      }
+      syncPinnedLiveMeta(entry.call, '', {
+        master: 'REF030C',
+        tgNum: 'REF030C',
+        slot: 'D-STAR',
+        name: entry.message || '',
+        ts: entry.tsMs || Date.now()
+      });
+      enrichActiveLocationAndWeather(entry.call, 'REF030C');
+    }
+
+    function ingestRef030(entries, isBootstrap = false) {
+      const list = Array.isArray(entries) ? entries.filter(e => e && isValidCallsign(e.call)) : [];
+      if (!list.length) return;
+      const tgNum = 'REF030C';
+      const isPrimary = state.primaryTg === tgNum;
+      const isSecondary = state.secondaryTgs.includes(tgNum);
+      if (!isPrimary && !isSecondary) return;
+
+      const fresh = [];
+      for (const e of list) {
+        const key = `${e.call}|${e.tsMs || e.timeUtc || ''}`;
+        if (!ref030Seen.has(key)) {
+          ref030Seen.add(key);
+          fresh.push(e);
+        }
+      }
+      if (ref030Seen.size > 400) {
+        const arr = Array.from(ref030Seen).slice(-200);
+        ref030Seen.clear();
+        arr.forEach(k => ref030Seen.add(k));
+      }
+
+      const now = Date.now();
+      const chronological = fresh.slice().sort((a, b) => (a.tsMs || 0) - (b.tsMs || 0));
+
+      if (isBootstrap) {
+        const seed = list.slice(0, 12).slice().reverse();
+        if (isPrimary) {
+          for (const e of seed) {
+            const geo = lookupGeo(e.call);
+            const dup = state.primaryHistory.some(r => r.tgNum === tgNum && r.call === e.call && r.ts === (e.tsMs || 0));
+            if (dup) continue;
+            state.primaryHistory.unshift({
+              id: '',
+              call: e.call,
+              name: e.message || 'D-STAR Operator',
+              iso: geo.iso,
+              tgNum,
+              slot: 'D-STAR',
+              master: 'REF030C',
+              location: geo.country,
+              weather: null,
+              timezone: '',
+              dur: 'D-STAR',
+              ts: e.tsMs || now,
+              isLive: false
+            });
+          }
+          if (state.primaryHistory.length > maxPri) state.primaryHistory.length = maxPri;
+          savePrimaryHistory(state.primaryHistory);
+          if (!state.active && list[0]) {
+            const top = list[0];
+            const recent = top.tsMs > 0 && (now - top.tsMs) < 90000;
+            applyRef030Active(top, lookupGeo(top.call), recent);
+            if (recent) {
+              clearTimeout(ref030HoldTimer);
+              ref030HoldTimer = setTimeout(() => {
+                if (state.primaryTg === tgNum && state.active && state.active.cs === top.call) {
+                  state.isTx = false;
+                  emit(true);
+                }
+              }, 18000);
+            }
+          }
+        }
+        if (isSecondary) {
+          for (const e of seed) {
+            const geo = lookupGeo(e.call);
+            const dup = state.secondaryHistory.some(r => r.tgNum === tgNum && r.call === e.call && r.ts === (e.tsMs || 0));
+            if (dup) continue;
+            state.secondaryHistory.unshift({
+              call: e.call,
+              name: e.message || 'D-STAR Operator',
+              id: '',
+              master: 'REF030C',
+              iso: geo.iso,
+              tgNum,
+              dur: 'D-STAR',
+              startMs: e.tsMs || now,
+              ts: e.tsMs || now,
+              isLive: false
+            });
+          }
+          if (state.secondaryHistory.length > maxSec) state.secondaryHistory.length = maxSec;
+          saveSecondaryHistory(state.secondaryHistory);
+        }
+        emit(true);
+        return;
+      }
+
+      if (!chronological.length) return;
+      for (const e of chronological) {
+        if (window.TalkMapAlert && typeof window.TalkMapAlert.handleTransmission === 'function') {
+          window.TalkMapAlert.handleTransmission({ call: e.call, name: e.message || '', tg: tgNum, ts: e.tsMs || now });
+        }
+        const geo = lookupGeo(e.call);
+        const recent = !e.tsMs || (now - e.tsMs) < 120000;
+
+        if (isPrimary) {
+          state.primaryHistory.forEach(r => {
+            if (r.tgNum === tgNum && r.isLive) {
+              r.isLive = false;
+              r.dur = 'D-STAR';
+            }
+          });
+          state.primaryHistory.unshift({
+            id: '',
+            call: e.call,
+            name: e.message || 'D-STAR Operator',
+            iso: geo.iso,
+            tgNum,
+            slot: 'D-STAR',
+            master: 'REF030C',
+            location: geo.country,
+            weather: null,
+            timezone: '',
+            dur: recent ? '0s' : 'D-STAR',
+            ts: e.tsMs || now,
+            isLive: recent
+          });
+          if (state.primaryHistory.length > maxPri) state.primaryHistory.length = maxPri;
+          savePrimaryHistory(state.primaryHistory);
+          applyRef030Active(e, geo, recent);
+          clearTimeout(ref030HoldTimer);
+          if (recent) {
+            ref030HoldTimer = setTimeout(() => {
+              state.primaryHistory.forEach(r => {
+                if (r.tgNum === tgNum && r.call === e.call && r.isLive) {
+                  r.isLive = false;
+                  r.dur = 'D-STAR';
+                }
+              });
+              savePrimaryHistory(state.primaryHistory);
+              if (state.primaryTg === tgNum && state.active && state.active.cs === e.call) {
+                state.isTx = false;
+              }
+              emit(true);
+            }, 18000);
+          }
+        }
+
+        if (isSecondary) {
+          state.secondaryHistory.forEach(r => {
+            if (r.tgNum === tgNum && r.isLive) {
+              r.isLive = false;
+              r.dur = 'D-STAR';
+            }
+          });
+          state.secondaryHistory = state.secondaryHistory.filter(r => !(r.tgNum === tgNum && r.call === e.call));
+          state.secondaryHistory.unshift({
+            call: e.call,
+            name: e.message || 'D-STAR Operator',
+            id: '',
+            master: 'REF030C',
+            iso: geo.iso,
+            tgNum,
+            dur: 'D-STAR',
+            startMs: e.tsMs || now,
+            ts: e.tsMs || now,
+            isLive: false
+          });
+          if (state.secondaryHistory.length > maxSec) state.secondaryHistory.length = maxSec;
+          saveSecondaryHistory(state.secondaryHistory);
+        }
+      }
+      emit(true);
+    }
+
     const api = {
       getSnapshot,
       subscribe(fn) { listeners.add(fn); fn(getSnapshot()); return () => listeners.delete(fn); },
@@ -1584,7 +2070,11 @@
       updateChannel,
       addChannel,
       removeChannel,
-      ingest
+      isLockedChannel,
+      pinStation,
+      unpinStation,
+      ingest,
+      ingestRef030
     };
     window.__tmStoreV2 = api;
     return api;
@@ -1617,10 +2107,57 @@
     return socket;
   }
 
+  function connectRef030(store) {
+    let wasActive = false;
+    let inFlight = false;
+    let bootstrapped = false;
+
+    const isWatching = (snap) =>
+      snap.primaryTg === 'REF030C' || (Array.isArray(snap.secondaryTgs) && snap.secondaryTgs.includes('REF030C'));
+
+    async function poll(forceBootstrap = false) {
+      if (inFlight || document.hidden) return;
+      const snap = store.getSnapshot();
+      if (!isWatching(snap)) return;
+      inFlight = true;
+      try {
+        const res = await fetch(`${REF030_PROXY_URL}?module=C`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && Array.isArray(data.entries)) {
+          store.ingestRef030(data.entries, forceBootstrap || !bootstrapped);
+          bootstrapped = true;
+        }
+      } catch {
+        // retry on next interval
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    store.subscribe((snap) => {
+      const active = isWatching(snap);
+      if (active && !wasActive) {
+        wasActive = true;
+        poll(true);
+      } else if (!active && wasActive) {
+        wasActive = false;
+      }
+    });
+
+    const iv = setInterval(() => {
+      if (wasActive && !document.hidden) poll(false);
+    }, 10000);
+
+    return () => clearInterval(iv);
+  }
+
   // Public v2 contract (isolated from live core.js)
   window.__tmServicesV2 = {
     LS,
     DEFAULT_CONFIG,
+    BUILTIN_CHANNELS,
+    isLockedChannel,
     lsGet,
     lsSet,
     ssGet,
@@ -1636,8 +2173,10 @@
     resolveCallsignGeo,
     resolveWeather,
     stripCallsign,
+    stripMasterPrefix,
     resolveQrzProfile,
     createStore,
-    connectHose
+    connectHose,
+    connectRef030
   };
 })();

@@ -112,6 +112,108 @@ export default {
       return new Response("Forbidden", { status: 403 });
     }
 
+    // --- REF030 D-STAR Last Heard JSON Proxy (8s edge cache) ---
+    if (url.pathname === "/ref030") {
+      const moduleFilter = (url.searchParams.get("module") || "C").trim().toUpperCase().slice(0, 1) || "C";
+      const cache = caches.default;
+      const cacheKey = new Request(`https://talkmap.judhi.workers.dev/ref030?module=${encodeURIComponent(moduleFilter)}`);
+      const cachedRes = await cache.match(cacheKey);
+      if (cachedRes) {
+        const body = await cachedRes.text();
+        return new Response(body, {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json", "X-Cache": "HIT" },
+        });
+      }
+
+      const decodeHtml = (s) => String(s || "")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&amp;/gi, "&")
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/&quot;/gi, '"')
+        .replace(/&#0*39;/g, "'")
+        .replace(/&#x27;/gi, "'");
+
+      try {
+        const upstream = await fetch("http://ref030.dstargateway.org/", {
+          cf: { cacheTtl: 8, cacheEverything: true },
+        });
+        if (!upstream.ok) {
+          return new Response(JSON.stringify({ error: `REF030 upstream HTTP ${upstream.status}`, entries: [] }), {
+            status: 502,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        const html = await upstream.text();
+        const markerIdx = html.search(/Last\s+Heard/i);
+        const slice = markerIdx >= 0 ? html.slice(markerIdx) : html;
+        const tblMatch = slice.match(/<table\b[^>]*>([\s\S]*?)<\/table>/i);
+        const entries = [];
+        if (tblMatch) {
+          const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+          let rm;
+          while ((rm = rowRegex.exec(tblMatch[1])) !== null) {
+            const cellMatches = [...rm[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)];
+            if (cellMatches.length < 4) continue;
+            const callHtml = cellMatches[0][1];
+            const rawCall = decodeHtml(callHtml.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim().toUpperCase();
+            if (!rawCall || rawCall === "CALLSIGN") continue;
+            const call = rawCall.split(/\s+/)[0].replace(/[^A-Z0-9/]/g, "");
+            if (!call) continue;
+
+            const mod = decodeHtml(cellMatches[2][1].replace(/<[^>]+>/g, " ")).replace(/\s+/g, "").toUpperCase();
+            if (moduleFilter !== "ALL" && mod !== moduleFilter) continue;
+
+            const msg = decodeHtml(cellMatches[1][1].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+            const timeRaw = decodeHtml(cellMatches[3][1].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+            const tm = timeRaw.match(/(\d{4})\/(\d{2})\/(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/);
+            const tsMs = tm
+              ? Date.UTC(Number(tm[1]), Number(tm[2]) - 1, Number(tm[3]), Number(tm[4]), Number(tm[5]), Number(tm[6]))
+              : 0;
+
+            let lat = null;
+            let lon = null;
+            const coordMatch = callHtml.match(/q=(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/i);
+            if (coordMatch) {
+              const pLat = Number(coordMatch[1]);
+              const pLon = Number(coordMatch[2]);
+              if (Number.isFinite(pLat) && Number.isFinite(pLon) && (pLat !== 0 || pLon !== 0)) {
+                lat = pLat;
+                lon = pLon;
+              }
+            }
+
+            entries.push({ call, message: msg, module: mod, timeUtc: timeRaw, tsMs, lat, lon });
+          }
+        }
+
+        const payload = JSON.stringify({
+          module: moduleFilter,
+          source: "ref030.dstargateway.org",
+          fetchedAt: Date.now(),
+          entries,
+        });
+        const toCache = new Response(payload, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "public, max-age=8",
+          },
+        });
+        ctx.waitUntil(cache.put(cacheKey, toCache.clone()));
+        return new Response(payload, {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json", "X-Cache": "MISS" },
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({ error: err instanceof Error ? err.message : "REF030 fetch failed", entries: [] }), {
+          status: 502,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
     const call = url.searchParams.get("call")?.trim().toUpperCase();
     if (!call) {
       return new Response(JSON.stringify({ error: "Missing ?call=" }), {

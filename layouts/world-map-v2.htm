@@ -1,5 +1,5 @@
 <!-- TalkMap v2 Layout: Flat World Map (consolidated with layout-base.css + marker-overlay.js) -->
-<link rel="stylesheet" href="./layout-base.css?v=v24" />
+<link rel="stylesheet" href="./layout-base.css?v=v30" />
 
 <!-- Optional layout-specific override (uncomment to restore 55dvh bottom panel on mobile)
 <style>
@@ -54,15 +54,18 @@
 
   const mainEl = shadow.querySelector('.tm-main');
   const heroEl = shadow.querySelector('.tm-talker-card');
+  const workingEl = shadow.querySelector('.tm-working-card');
   const bottomEl = shadow.getElementById('tmBottom');
 
   function measureLayout() {
     const w = viewW, h = viewH;
     const vert = w <= h;
     const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
+    const workRect = workingEl ? workingEl.getBoundingClientRect() : null;
+    const hasWork = Boolean(workRect && workRect.height > 0);
     if (vert) {
       const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
-      const topBound = heroRect ? heroRect.bottom : h * 0.25;
+      const topBound = hasWork ? workRect.bottom : (heroRect ? heroRect.bottom : h * 0.25);
       const bottomBound = (bottomRect && bottomRect.top > topBound) ? bottomRect.top : h * 0.55;
       focusX = w * 0.5;
       focusY = (topBound + bottomBound) / 2;
@@ -70,9 +73,13 @@
       focusX = (heroRect && heroRect.width > 0)
         ? heroRect.right + (w - heroRect.right) / 2
         : w * 0.62;
-      focusY = (heroRect && heroRect.height > 0)
-        ? heroRect.top + heroRect.height / 2
-        : h * 0.36;
+      if (hasWork && heroRect && heroRect.height > 0) {
+        focusY = heroRect.bottom;
+      } else {
+        focusY = (heroRect && heroRect.height > 0)
+          ? heroRect.top + heroRect.height / 2
+          : h * 0.36;
+      }
     }
   }
 
@@ -144,6 +151,7 @@
     });
     if (mainEl) ro.observe(mainEl);
     if (heroEl) ro.observe(heroEl);
+    if (workingEl) ro.observe(workingEl);
     if (bottomEl) ro.observe(bottomEl);
   }
 

@@ -61,14 +61,30 @@
     return `${raw} TG${tg}`;
   }
 
+  function isNumericTg(tg) {
+    return /^\d+$/.test(String(tg || '').trim());
+  }
+
   function formatPrimaryPillLabel(tg) {
     const clean = String(tg || '').trim();
-    return clean ? `TG ${clean}` : 'TG —';
+    if (!clean) return 'TG —';
+    return isNumericTg(clean) ? `TG ${clean}` : clean;
+  }
+
+  function formatRowTgLabel(tg) {
+    const clean = String(tg || '').trim();
+    if (!clean) return '—';
+    return isNumericTg(clean) ? `TG ${clean}` : clean;
   }
 
   function formatHeroTgLabel(s, tg) {
     const clean = String(tg || '').trim();
     if (!clean) return 'TG —';
+    if (!isNumericTg(clean)) {
+      const channels = (s && Array.isArray(s.channels)) ? s.channels : [];
+      const match = channels.find(c => String(c.tg) === clean);
+      return (match && match.label) ? String(match.label).trim() : clean;
+    }
     const channels = (s && Array.isArray(s.channels)) ? s.channels : [];
     const dir = (s && Array.isArray(s.tgDirectory)) ? s.tgDirectory : [];
     const match =
@@ -115,6 +131,14 @@
       .replace(/"/g, '&quot;');
   }
 
+  function cleanMaster(val) {
+    if (window.__tmServicesV2 && typeof window.__tmServicesV2.stripMasterPrefix === 'function') {
+      return window.__tmServicesV2.stripMasterPrefix(val);
+    }
+    const s = String(val || '').trim().replace(/^M:\s*/i, '').trim();
+    return (!s || s === '--' || s === '—') ? '' : s;
+  }
+
   function openTalkerPopup(row, activeFallback, photoFrame) {
     if (!row) return;
     const isSameAsActive = activeFallback &&
@@ -134,10 +158,11 @@
       (row.id && row.id !== '0' ? row.id : '') ||
       (row.dmrId && row.dmrId !== '0' ? row.dmrId : '') ||
       (isSameAsActive && activeFallback.id && activeFallback.id !== '0' ? activeFallback.id : '');
-    const master =
+    const master = cleanMaster(
       (row.master && row.master !== '--' ? row.master : '') ||
       (isSameAsActive && (activeFallback.master || activeFallback.linkName)) ||
-      '';
+      ''
+    );
     const tgNum = src.tgNum || '';
     const slot = src.slot ? ` • TS${src.slot}` : '';
     const location = src.location || src.address || '';
@@ -383,7 +408,7 @@
         ${flagUrl ? `<img class="flag" src="${escHtml(flagUrl)}" alt="">` : ''}
         <div class="call">${escHtml(call)}</div>
       </div>
-      ${tgNum ? `<div class="tg">TG ${escHtml(tgNum)}${escHtml(slot)}</div>` : ''}
+      ${tgNum ? `<div class="tg">${escHtml(formatRowTgLabel(tgNum))}${escHtml(slot)}</div>` : ''}
     </div>
     <div class="body">
       <div class="photo-box" id="opPhotoWrap">${photoHtml}</div>
@@ -896,6 +921,12 @@
           .tm-tg-chip-x:hover {
             opacity: 1; background: rgba(255, 255, 255, 0.16);
           }
+          .tm-tg-chip-lock {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 16px; height: 16px; color: inherit; opacity: 0.65;
+            margin-left: 1px; margin-right: 1px; flex-shrink: 0;
+          }
+          .tm-tg-chip-lock svg { width: 11px; height: 11px; display: block; }
 
           .tm-btn.is-audio-open {
             border-color: var(--tm-accent);
@@ -1071,7 +1102,6 @@
                 <span>TalkMap</span><span class="tm-brand-by">by A65IV</span>
               </div>
             </div>
-            <div class="tm-top-center" data-ref="myCallsignBadge" style="display:none"></div>
             <div class="tm-top-right">
               <button class="tm-btn tm-icon-btn" data-ref="listenBtn" type="button" title="Toggle inline Hoseline audio" aria-label="Toggle Hoseline audio">
                 <svg class="tm-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1164,7 +1194,7 @@
                 </div>
               </div>
               <div class="tm-callsign" data-ref="callsign">—</div>
-              <div class="tm-name" data-ref="name">Select a primary TG</div>
+              <div class="tm-name tm-name-clickable" data-ref="name" role="button" tabindex="0" title="Click to pin to Working card">Select a primary TG</div>
             </div>
             <div class="tm-card-right">
               <div class="tm-tg-pill" data-ref="tg">TG —</div>
@@ -1175,6 +1205,41 @@
           </div>
           <div class="tm-card-bottom">
             <span class="tm-location" data-ref="location">No active TG filter selected.</span>
+          </div>
+        </section>
+        <section class="tm-working-card" data-ref="workingCard" style="display:none" aria-label="Pinned station">
+          <button type="button" class="tm-work-close-fab" data-ref="wCloseFab" title="Unpin card" aria-label="Unpin card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+          <div class="tm-work-wide">
+            <div class="tm-work-w-top">
+              <div class="tm-work-w-idbar">
+                <img class="tm-work-w-flag" data-ref="wFlag" alt="" style="visibility:hidden">
+                <div class="tm-work-w-dmr" data-ref="wDmrId" style="display:none;"></div>
+              </div>
+              <div class="tm-work-w-topright">
+                <div class="tm-work-w-wx" data-ref="wWxPill" style="display:none">—</div>
+                <div class="tm-work-w-tg" data-ref="wTg">—</div>
+              </div>
+            </div>
+            <div class="tm-work-w-body">
+              <div class="tm-work-wide-photo" data-ref="wwAvatar">
+                <img data-ref="wwPhoto" alt="" referrerpolicy="no-referrer" style="display:none" />
+                <svg data-ref="wwPhotoFallback" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c0-3.2 3.1-5.5 7-5.5s7 2.3 7 5.5"/></svg>
+              </div>
+              <div class="tm-work-w-mid">
+                <div class="tm-work-w-callrow">
+                  <a class="tm-work-callsign" data-ref="wCallsign" href="#" target="_blank" rel="noopener noreferrer">—</a>
+                  <span class="tm-work-tx-tag">ON AIR</span>
+                </div>
+                <div class="tm-work-w-name" data-ref="wName">—</div>
+                <div class="tm-work-w-loc" data-ref="wLocation">—</div>
+              </div>
+              <div class="tm-work-w-clock">
+                <div class="tm-work-w-time" data-ref="wTime">--:--</div>
+                <div class="tm-work-w-date" data-ref="wDate">—</div>
+              </div>
+            </div>
           </div>
         </section>
       `;
@@ -1423,6 +1488,7 @@
       const tg = String((ch && ch.tg) || '').trim();
       const label = String((ch && ch.label) || '').trim();
       if (!tg) return '';
+      if (!isNumericTg(tg)) return label || tg;
       if (!label) return `TG ${tg}`;
       if (new RegExp(`\\b${tg}\\b`).test(label)) return label;
       return `${label} (${tg})`;
@@ -1435,11 +1501,11 @@
       if (tgPopTitle) {
         tgPopTitle.textContent = isSecMode
           ? `Secondary TGs (${s.secondaryTgs.length} active)`
-          : `Primary TG${s.primaryTg ? ` (active: TG ${s.primaryTg})` : ''}`;
+          : `Primary TG${s.primaryTg ? ` (active: ${formatPrimaryPillLabel(s.primaryTg)})` : ''}`;
       }
 
       const nextSig = `${openPicker}|${s.primaryTg || ''}|${(s.secondaryTgs || []).join(',')}|` +
-        slots.map(ch => `${ch.tg}:${ch.label}`).join(';');
+        slots.map(ch => `${ch.tg}:${ch.label}:${ch.locked ? 1 : 0}`).join(';');
       if (lastTgPopSig !== nextSig) {
         lastTgPopSig = nextSig;
         if (!slots.length) {
@@ -1448,15 +1514,18 @@
           tgPopGrid.innerHTML = slots.map(ch => {
             const text = escHtml(formatChipLabel(ch));
             const tg = escHtml(ch.tg);
+            const isLocked = Boolean(ch.locked);
             const cls = isSecMode
               ? (s.secondaryTgs.includes(ch.tg) ? ' is-secondary' : ' is-dim')
               : (s.primaryTg === ch.tg ? ' is-primary' : '');
             const title = isSecMode
               ? `Click to toggle monitoring ${text}`
               : `Click to select ${text}`;
+            const tail = isLocked
+              ? `<span class="tm-tg-chip-lock" title="Built-in channel (cannot be removed)" aria-label="Built-in channel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>`
+              : `<button type="button" class="tm-tg-chip-x" data-remove-tg="${tg}" title="Remove ${tg}" aria-label="Remove ${tg}">×</button>`;
             return `<span class="tm-tg-chip${cls}" data-tg-chip="${tg}" role="button" tabindex="0" title="${title}">` +
-              `<span>${text}</span>` +
-              `<button type="button" class="tm-tg-chip-x" data-remove-tg="${tg}" title="Remove TG ${tg}" aria-label="Remove TG ${tg}">×</button>` +
+              `<span>${text}</span>${tail}` +
             `</span>`;
           }).join('');
         }
@@ -1585,8 +1654,19 @@
 
     const syncHoseDrawer = (tg) => {
       const cleanTg = String(tg || '').trim();
+      const canHose = isNumericTg(cleanTg);
+      if (listenBtn) {
+        listenBtn.style.opacity = canHose ? '' : '0.45';
+        listenBtn.title = canHose
+          ? 'Toggle inline Hoseline audio'
+          : 'Hoseline audio is only available for BrandMeister DMR TGs';
+      }
       if (hoseTitle) {
-        hoseTitle.textContent = cleanTg ? `Hoseline • TG ${cleanTg}` : 'Hoseline';
+        hoseTitle.textContent = cleanTg ? `Hoseline • ${formatPrimaryPillLabel(cleanTg)}` : 'Hoseline';
+      }
+      if (!canHose && hoseOpen) {
+        closeHoseDrawer();
+        return;
       }
       if (!hoseOpen || !hoseFrame) return;
       if (cleanTg && hoseLoadedTg !== cleanTg) {
@@ -1607,7 +1687,7 @@
         return;
       }
       const tg = String((state && state.primaryTg) || '').trim();
-      if (!tg) return;
+      if (!tg || !isNumericTg(tg)) return;
       hoseOpen = true;
       if (hoseDrawer) hoseDrawer.classList.add('open');
       if (listenBtn) listenBtn.classList.add('is-audio-open');
@@ -1615,7 +1695,7 @@
     };
     const onHosePopout = () => {
       const tg = String((state && state.primaryTg) || '').trim();
-      if (!tg) return;
+      if (!tg || !isNumericTg(tg)) return;
       closeHoseDrawer();
       api.openHoseline(tg);
     };
@@ -1739,10 +1819,12 @@
         }
       }
     };
+    let syncWorkingHeightFn = null;
     const onResize = () => {
       if (openPicker) {
         positionPopover(getVisibleAnchor(openPicker));
       }
+      if (typeof syncWorkingHeightFn === 'function') syncWorkingHeightFn();
     };
 
     if (primaryBadge) primaryBadge.addEventListener('click', onPrimaryBadgeClick);
@@ -1781,9 +1863,7 @@
       }
 
       if (myCallsignBadge) {
-        const cs = String(s.myCallsign || '').trim().toUpperCase();
-        if (myCallsignBadge.textContent !== cs) myCallsignBadge.textContent = cs;
-        myCallsignBadge.style.display = cs ? 'inline-flex' : 'none';
+        myCallsignBadge.style.display = 'none';
       }
 
       if (themeSel) {
@@ -1812,7 +1892,14 @@
       if (tabPrimaryBadge && tabPrimaryBadge.textContent !== primaryTxt) {
         tabPrimaryBadge.textContent = primaryTxt;
       }
-      if (hoseOpen) {
+      if (listenBtn) {
+        const canHose = isNumericTg(s.primaryTg);
+        listenBtn.style.opacity = canHose ? '' : '0.45';
+        listenBtn.title = canHose
+          ? 'Toggle inline Hoseline audio'
+          : 'Hoseline audio is only available for BrandMeister DMR TGs';
+      }
+      if (hoseOpen || !isNumericTg(s.primaryTg)) {
         syncHoseDrawer(s.primaryTg);
       }
 
@@ -1836,11 +1923,70 @@
 
     const pListEl = r('primaryList');
     const sListEl = r('secondaryList');
+    const heroCardEl = root.querySelector('.tm-talker-card');
+    const heroNameEl = r('name');
+    const workingCardEl = r('workingCard');
+    const wCloseFab = r('wCloseFab');
+    const wwPhotoEl = r('wwPhoto');
+    const wwPhotoFallbackEl = r('wwPhotoFallback');
     let pListSig = '';
     let sListSig = '';
     let wxSig = '';
+    let wWxSig = '';
     let lastFlagSrc = '';
+    let lastWFlagSrc = '';
+    let lastWwPhotoSrc = '';
     let lastTabSecSig = '';
+
+    const syncWorkingHeight = () => {
+      if (!workingCardEl || !heroCardEl || workingCardEl.style.display === 'none') return;
+      if (workingCardEl.style.height) workingCardEl.style.height = '';
+      if (window.innerWidth <= window.innerHeight) {
+        if (workingCardEl.style.width) workingCardEl.style.width = '';
+        return;
+      }
+      const rect = heroCardEl.getBoundingClientRect();
+      const w = Math.round(rect.width);
+      if (w > 0) {
+        const nextW = `${w}px`;
+        if (workingCardEl.style.width !== nextW) workingCardEl.style.width = nextW;
+      }
+    };
+    syncWorkingHeightFn = syncWorkingHeight;
+
+    let heroRo = null;
+    if (typeof ResizeObserver === 'function' && heroCardEl) {
+      heroRo = new ResizeObserver(syncWorkingHeight);
+      heroRo.observe(heroCardEl);
+    }
+
+    const onWwPhotoError = () => {
+      if (wwPhotoEl) wwPhotoEl.style.display = 'none';
+      if (wwPhotoFallbackEl) wwPhotoFallbackEl.style.display = 'block';
+    };
+    if (wwPhotoEl) wwPhotoEl.addEventListener('error', onWwPhotoError);
+
+    const onHeroNameClick = (e) => {
+      if (!state || !state.active) return;
+      e.stopPropagation();
+      if (typeof api.pinStation === 'function') api.pinStation(state.active);
+    };
+    const onHeroNameKeyDown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onHeroNameClick(e);
+      }
+    };
+    const onWorkClose = (e) => {
+      e.stopPropagation();
+      if (typeof api.unpinStation === 'function') api.unpinStation();
+    };
+
+    if (heroNameEl) {
+      heroNameEl.addEventListener('click', onHeroNameClick);
+      heroNameEl.addEventListener('keydown', onHeroNameKeyDown);
+    }
+    if (wCloseFab) wCloseFab.addEventListener('click', onWorkClose);
 
     const onPrimaryListClick = (e) => {
       const target = e.target && e.target.closest ? e.target.closest('.tm-p-name') : null;
@@ -1848,7 +1994,7 @@
       e.stopPropagation();
       const idx = Number(target.getAttribute('data-pidx'));
       const row = state && Array.isArray(state.primaryHistory) ? state.primaryHistory[idx] : null;
-      if (row) openTalkerPopup(row, state.active, state.photoFrame);
+      if (row && typeof api.pinStation === 'function') api.pinStation(row);
     };
 
     const enrichAndPatchPopup = (win, row) => {
@@ -1907,10 +2053,7 @@
         e.stopPropagation();
         const idx = Number(nameTarget.getAttribute('data-sidx'));
         const row = state && Array.isArray(state.secondaryHistory) ? state.secondaryHistory[idx] : null;
-        if (row) {
-          const win = openTalkerPopup(row, state.active, state.photoFrame);
-          enrichAndPatchPopup(win, row);
-        }
+        if (row && typeof api.pinStation === 'function') api.pinStation(row);
         return;
       }
       const tgBtn = e.target && e.target.closest ? e.target.closest('[data-promote]') : null;
@@ -1931,6 +2074,13 @@
         const dateEl = r('talkerDate');
         if (timeEl && timeEl.textContent !== lt.time) timeEl.textContent = lt.time;
         if (dateEl && dateEl.textContent !== lt.date) dateEl.textContent = lt.date;
+      }
+      if (s.pinned) {
+        const plt = formatLocalTime(s.pinned.timezone);
+        const wtEl = r('wTime');
+        const wdEl = r('wDate');
+        if (wtEl && wtEl.textContent !== plt.time) wtEl.textContent = plt.time;
+        if (wdEl && wdEl.textContent !== plt.date) wdEl.textContent = plt.date;
       }
       if (pListEl && Array.isArray(s.primaryHistory) && s.primaryHistory.length > 0) {
         const nowMs = Date.now();
@@ -1975,7 +2125,11 @@
 
     function renderData(s) {
       const hasSecondary = Array.isArray(s.secondaryTgs) && s.secondaryTgs.length > 0;
-      if (tmRoot) tmRoot.setAttribute('data-state', s.isTx ? 'tx' : 'idle');
+      const hasPinned = Boolean(s.pinned && s.pinned.call);
+      if (tmRoot) {
+        tmRoot.setAttribute('data-state', s.isTx ? 'tx' : 'idle');
+        tmRoot.setAttribute('data-has-working', hasPinned ? '1' : '0');
+      }
       if (tmBottom) tmBottom.classList.toggle('no-secondary', !hasSecondary);
       if (tabSecondaryBtn) {
         const secHasLive = (s.secondaryHistory || []).some(row => row && row.isLive);
@@ -2026,7 +2180,7 @@
         if (dmrIdEl) dmrIdEl.style.display = 'none';
         if (callEl) callEl.textContent = '—';
         if (nameEl) nameEl.textContent = 'Standby';
-        if (locEl) locEl.textContent = `Listening on TG ${s.primaryTg}…`;
+        if (locEl) locEl.textContent = `Listening on ${formatPrimaryPillLabel(s.primaryTg)}…`;
         if (tgEl) tgEl.textContent = formatHeroTgLabel(s, s.primaryTg);
         if (timeEl) timeEl.textContent = '--:--';
         if (dateEl) dateEl.textContent = '—';
@@ -2036,7 +2190,7 @@
           const emptySig = `empty:wait:${s.primaryTg}`;
           if (pListSig !== emptySig) {
             pListSig = emptySig;
-            pList.innerHTML = `<div class="tm-empty">Waiting for activity on TG ${s.primaryTg}…</div>`;
+            pList.innerHTML = `<div class="tm-empty">Waiting for activity on ${escHtml(formatPrimaryPillLabel(s.primaryTg))}…</div>`;
           }
         }
       } else {
@@ -2089,7 +2243,7 @@
             const idTxt = `DMR ID: ${a.id}`;
             if (dmrIdTextEl && dmrIdTextEl.textContent !== idTxt) dmrIdTextEl.textContent = idTxt;
 
-            const masterText = a.master || a.linkName || '';
+            const masterText = cleanMaster(a.master || a.linkName || '');
             if (dmrMasterEl) {
               if (masterText) {
                 if (dmrMasterEl.textContent !== masterText) {
@@ -2126,8 +2280,8 @@
                 ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="" loading="lazy">` : '<span class="tm-row-flag"></span>'}
                 <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${row.call} on QRZ.com" onclick="event.stopPropagation()">${row.call}</a>
               </div>
-              <div class="tm-truncate tm-p-name" data-pidx="${idx}" style="cursor:pointer;" title="Open ${escHtml(row.call)} card">${escHtml(row.name)}</div>
-              <div><span class="tm-tg-row-pill is-primary">TG ${escHtml(row.tgNum)}</span></div>
+              <div class="tm-truncate tm-p-name" data-pidx="${idx}" style="cursor:pointer;" title="Pin ${escHtml(row.call)} to Working card">${escHtml(row.name)}</div>
+              <div><span class="tm-tg-row-pill is-primary">${escHtml(formatRowTgLabel(row.tgNum))}</span></div>
               <div class="tm-right tm-mono"${row.isLive ? ` data-dur-idx="${idx}"` : ''}>${durTxt}</div>
               <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}"${!row.isLive ? ` data-ago-idx="${idx}"` : ''}>${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
             </div>`;
@@ -2148,7 +2302,7 @@
           const emptySig = `empty:wait:${s.secondaryTgs.join(',')}`;
           if (sListSig !== emptySig) {
             sListSig = emptySig;
-            sList.innerHTML = `<div class="tm-empty">Waiting on TG ${s.secondaryTgs.join(', ')}…</div>`;
+            sList.innerHTML = `<div class="tm-empty">Waiting on ${escHtml(s.secondaryTgs.map(formatRowTgLabel).join(', '))}…</div>`;
           }
         } else {
           const nextSSig = s.secondaryHistory
@@ -2160,13 +2314,14 @@
             sList.innerHTML = s.secondaryHistory.map((row, idx) => {
               const started = row.startMs || row.ts || nowMs;
               const durTxt = row.isLive ? `${Math.max(0, Math.floor((nowMs - started) / 1000))}s` : (row.dur || '—');
+              const tgLabel = formatRowTgLabel(row.tgNum);
               return `<div class="tm-s-row${row.isLive ? ' is-live' : ''}">
                 <div class="tm-call-cell">
                   ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="" loading="lazy">` : '<span class="tm-row-flag"></span>'}
                   <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${escHtml(row.call)} on QRZ.com" onclick="event.stopPropagation()">${escHtml(row.call)}</a>
                 </div>
-                <div class="tm-truncate tm-s-name" data-sidx="${idx}" style="cursor:pointer;" title="Open ${escHtml(row.call)} card">${escHtml(row.name || '—')}</div>
-                <div><button type="button" class="tm-tg-row-pill tm-tg-row-btn is-secondary" data-promote="${escHtml(row.tgNum)}" title="Switch Primary to TG ${escHtml(row.tgNum)}">TG ${escHtml(row.tgNum)}</button></div>
+                <div class="tm-truncate tm-s-name" data-sidx="${idx}" style="cursor:pointer;" title="Pin ${escHtml(row.call)} to Working card">${escHtml(row.name || '—')}</div>
+                <div><button type="button" class="tm-tg-row-pill tm-tg-row-btn is-secondary" data-promote="${escHtml(row.tgNum)}" title="Switch Primary to ${escHtml(tgLabel)}">${escHtml(tgLabel)}</button></div>
                 <div class="tm-right tm-mono"${row.isLive ? ` data-sdur-idx="${idx}"` : ''}>${durTxt}</div>
                 <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}"${!row.isLive ? ` data-sago-idx="${idx}"` : ''}>${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
               </div>`;
@@ -2174,6 +2329,126 @@
           } else {
             tickTimes(s);
           }
+        }
+      }
+
+      if (workingCardEl) {
+        if (!hasPinned) {
+          workingCardEl.style.display = 'none';
+          workingCardEl.classList.remove('is-tx');
+          wWxSig = '';
+        } else {
+          const p = s.pinned;
+          const pCall = String(p.call || '').toUpperCase();
+          const aCall = s.active ? String(s.active.cs || '').toUpperCase() : '';
+          const pId = p.id && p.id !== '0' ? String(p.id) : '';
+          const aId = s.active && s.active.id && s.active.id !== '0' ? String(s.active.id) : '';
+          const isPinnedTx = Boolean(s.isTx && s.active && ((aCall && aCall === pCall) || (pId && aId && pId === aId)));
+
+          workingCardEl.style.display = '';
+          workingCardEl.classList.toggle('is-tx', isPinnedTx);
+
+          const wFlagEl = r('wFlag');
+          const wDmrIdEl = r('wDmrId');
+          const wCallEl = r('wCallsign');
+          const wNameEl = r('wName');
+          const wLocEl = r('wLocation');
+          const wTgEl = r('wTg');
+          const wTimeEl = r('wTime');
+          const wDateEl = r('wDate');
+          const wWxEl = r('wWxPill');
+
+          const plt = formatLocalTime(p.timezone);
+          const cleanM = cleanMaster(p.master);
+          const qrzHref = qrzUrl(pCall);
+
+          if (wCallEl) {
+            if (wCallEl.textContent !== pCall) wCallEl.textContent = pCall;
+            if (wCallEl.getAttribute('href') !== qrzHref) wCallEl.setAttribute('href', qrzHref);
+          }
+          if (wNameEl && wNameEl.textContent !== (p.name || '—')) wNameEl.textContent = p.name || '—';
+          if (wTgEl) {
+            const wTgTxt = p.tgNum ? formatHeroTgLabel(s, p.tgNum) : (cleanM || '—');
+            if (wTgEl.textContent !== wTgTxt) wTgEl.textContent = wTgTxt;
+          }
+          if (wTimeEl && wTimeEl.textContent !== plt.time) wTimeEl.textContent = plt.time;
+          if (wDateEl && wDateEl.textContent !== plt.date) wDateEl.textContent = plt.date;
+
+          const locParts = [
+            p.location || '',
+            Number.isFinite(p.distKm) ? `${p.distKm.toLocaleString()} km` : '',
+            Number.isFinite(p.bearing) ? `${p.bearing}°` : ''
+          ].filter(Boolean);
+          const wLocTxt = locParts.join(' · ') || '—';
+          if (wLocEl && wLocEl.textContent !== wLocTxt) wLocEl.textContent = wLocTxt;
+
+          if (wFlagEl) {
+            if (p.iso) {
+              const nextSrc = `https://flagcdn.com/w80/${p.iso}.png`;
+              if (lastWFlagSrc !== nextSrc) {
+                lastWFlagSrc = nextSrc;
+                wFlagEl.src = nextSrc;
+              }
+              wFlagEl.style.visibility = 'visible';
+            } else {
+              wFlagEl.style.visibility = 'hidden';
+            }
+          }
+
+          if (wDmrIdEl) {
+            const idParts = [
+              pId ? `ID ${pId}` : '',
+              cleanM || ''
+            ].filter(Boolean);
+            if (idParts.length) {
+              const idLine = idParts.join(' · ');
+              if (wDmrIdEl.textContent !== idLine) {
+                wDmrIdEl.textContent = idLine;
+                wDmrIdEl.title = idLine;
+              }
+              wDmrIdEl.style.display = 'block';
+            } else {
+              wDmrIdEl.style.display = 'none';
+            }
+          }
+
+          if (wWxEl) {
+            if (p.weather) {
+              const nextWxSig = `${p.weather.icon}|${p.weather.tempC}|${p.weather.desc || ''}`;
+              wWxEl.style.display = 'inline-flex';
+              if (wWxSig !== nextWxSig) {
+                wWxSig = nextWxSig;
+                const tempF = Math.round((p.weather.tempC * 9) / 5 + 32);
+                wWxEl.innerHTML =
+                  `<span class="tm-wx-icon">${p.weather.icon}</span>` +
+                  `<span class="tm-wx-temp">${p.weather.tempC}°C</span>` +
+                  `<span class="tm-wx-f">${tempF}°F</span>`;
+                wWxEl.title = p.weather.desc || '';
+              }
+            } else {
+              wWxEl.style.display = 'none';
+              wWxSig = '';
+            }
+          }
+
+          const rawImg = p.image ? String(p.image).trim().replace(/^http:\/\//i, 'https://') : '';
+          const wwAvatarEl = r('wwAvatar');
+          if (wwAvatarEl) wwAvatarEl.classList.toggle('is-circle', s.photoFrame === 'circle');
+          if (wwPhotoEl && wwPhotoFallbackEl) {
+            if (rawImg) {
+              if (lastWwPhotoSrc !== rawImg) {
+                lastWwPhotoSrc = rawImg;
+                wwPhotoEl.src = rawImg;
+              }
+              wwPhotoEl.style.display = 'block';
+              wwPhotoFallbackEl.style.display = 'none';
+            } else {
+              lastWwPhotoSrc = '';
+              wwPhotoEl.style.display = 'none';
+              wwPhotoFallbackEl.style.display = 'block';
+            }
+          }
+          syncWorkingHeight();
         }
       }
     }
@@ -2191,7 +2466,7 @@
       const c = r('clock');
       if (c) c.textContent = formatClock(new Date());
       syncTopAlertBadge();
-      if (state.active || state.primaryHistory.length || state.secondaryHistory.length) {
+      if (state.active || state.pinned || state.primaryHistory.length || state.secondaryHistory.length) {
         tickTimes(state);
       }
     }, 1000);
@@ -2199,6 +2474,13 @@
     return function unmount() {
       unsub();
       if (clockIv) clearInterval(clockIv);
+      if (heroNameEl) {
+        heroNameEl.removeEventListener('click', onHeroNameClick);
+        heroNameEl.removeEventListener('keydown', onHeroNameKeyDown);
+      }
+      if (wCloseFab) wCloseFab.removeEventListener('click', onWorkClose);
+      if (heroRo) heroRo.disconnect();
+      if (wwPhotoEl) wwPhotoEl.removeEventListener('error', onWwPhotoError);
       if (pListEl) pListEl.removeEventListener('click', onPrimaryListClick);
       if (sListEl) sListEl.removeEventListener('click', onSecondaryListClick);
       if (primaryBadge) primaryBadge.removeEventListener('click', onPrimaryBadgeClick);

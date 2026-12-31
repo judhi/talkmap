@@ -104,6 +104,96 @@ app.get('/live-card.svg', async (req, res) => {
   res.send(svg);
 });
 
+// --- REF030 D-STAR Last Heard JSON Proxy (8s in-memory cache) ---
+const ref030Cache = new Map();
+const REF030_TTL_MS = 8000;
+
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;/g, "'")
+    .replace(/&#x27;/gi, "'");
+}
+
+function parseRef030LastHeard(html, moduleFilter) {
+  const markerIdx = html.search(/Last\s+Heard/i);
+  const slice = markerIdx >= 0 ? html.slice(markerIdx) : html;
+  const tblMatch = slice.match(/<table\b[^>]*>([\s\S]*?)<\/table>/i);
+  const entries = [];
+  if (!tblMatch) return entries;
+
+  const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+  let rm;
+  while ((rm = rowRegex.exec(tblMatch[1])) !== null) {
+    const cellMatches = [...rm[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)];
+    if (cellMatches.length < 4) continue;
+    const callHtml = cellMatches[0][1];
+    const rawCall = decodeHtmlEntities(callHtml.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().toUpperCase();
+    if (!rawCall || rawCall === 'CALLSIGN') continue;
+    const call = rawCall.split(/\s+/)[0].replace(/[^A-Z0-9/]/g, '');
+    if (!call) continue;
+
+    const mod = decodeHtmlEntities(cellMatches[2][1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, '').toUpperCase();
+    if (moduleFilter !== 'ALL' && mod !== moduleFilter) continue;
+
+    const msg = decodeHtmlEntities(cellMatches[1][1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const timeRaw = decodeHtmlEntities(cellMatches[3][1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const tm = timeRaw.match(/(\d{4})\/(\d{2})\/(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/);
+    const tsMs = tm
+      ? Date.UTC(Number(tm[1]), Number(tm[2]) - 1, Number(tm[3]), Number(tm[4]), Number(tm[5]), Number(tm[6]))
+      : 0;
+
+    let lat = null;
+    let lon = null;
+    const coordMatch = callHtml.match(/q=(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/i);
+    if (coordMatch) {
+      const pLat = Number(coordMatch[1]);
+      const pLon = Number(coordMatch[2]);
+      if (Number.isFinite(pLat) && Number.isFinite(pLon) && (pLat !== 0 || pLon !== 0)) {
+        lat = pLat;
+        lon = pLon;
+      }
+    }
+
+    entries.push({ call, message: msg, module: mod, timeUtc: timeRaw, tsMs, lat, lon });
+  }
+  return entries;
+}
+
+app.get('/api/ref030', async (req, res) => {
+  const moduleFilter = String(req.query.module || 'C').trim().toUpperCase().slice(0, 1) || 'C';
+  const cached = ref030Cache.get(moduleFilter);
+  if (cached && cached.expiresAt > Date.now()) {
+    res.setHeader('X-Cache', 'HIT');
+    return res.json(cached.data);
+  }
+  try {
+    const upstream = await fetch('http://ref030.dstargateway.org/');
+    if (!upstream.ok) {
+      return res.status(502).json({ error: `REF030 upstream HTTP ${upstream.status}`, entries: [] });
+    }
+    const html = await upstream.text();
+    const data = {
+      module: moduleFilter,
+      source: 'ref030.dstargateway.org',
+      fetchedAt: Date.now(),
+      entries: parseRef030LastHeard(html, moduleFilter),
+    };
+    ref030Cache.set(moduleFilter, { data, expiresAt: Date.now() + REF030_TTL_MS });
+    res.setHeader('X-Cache', 'MISS');
+    return res.json(data);
+  } catch (err) {
+    return res.status(502).json({
+      error: err instanceof Error ? err.message : 'REF030 fetch failed',
+      entries: [],
+    });
+  }
+});
+
 // --- QRZ XML Lookup Proxy (ported from worker.js, in-memory cache) ---
 app.get('/api/qrz', async (req, res) => {
   const call = String(req.query.call || '').trim().toUpperCase();

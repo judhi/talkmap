@@ -1,5 +1,5 @@
 <!-- TalkMap v2 Layout: Blue Globe (consolidated with layout-base.css + marker-overlay.js) -->
-<link rel="stylesheet" href="./layout-base.css?v=v24" />
+<link rel="stylesheet" href="./layout-base.css?v=v30" />
 
 <div class="tm-root" id="tmRoot" data-state="idle">
   <canvas class="tm-map-canvas" id="tmGlobeCanvas"></canvas>
@@ -58,6 +58,7 @@
 
   const mainEl = shadow.querySelector('.tm-main');
   const heroEl = shadow.querySelector('.tm-talker-card');
+  const workingEl = shadow.querySelector('.tm-working-card');
   const bottomEl = shadow.getElementById('tmBottom');
 
   function measureLayout() {
@@ -65,9 +66,11 @@
     const h = viewH;
     const vert = w <= h;
     const heroRect = heroEl ? heroEl.getBoundingClientRect() : null;
+    const workRect = workingEl ? workingEl.getBoundingClientRect() : null;
+    const hasWork = Boolean(workRect && workRect.height > 0);
     if (vert) {
       const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
-      const topBound = heroRect ? heroRect.bottom : h * 0.25;
+      const topBound = hasWork ? workRect.bottom : (heroRect ? heroRect.bottom : h * 0.25);
       const bottomBound = (bottomRect && bottomRect.top > topBound) ? bottomRect.top : h * 0.55;
       cx = w * 0.5;
       cy = (topBound + bottomBound) / 2;
@@ -75,9 +78,13 @@
       cx = (heroRect && heroRect.width > 0)
         ? heroRect.right + (w - heroRect.right) / 2
         : w * 0.62;
-      cy = (heroRect && heroRect.height > 0)
-        ? heroRect.top + heroRect.height / 2
-        : h * 0.43;
+      if (hasWork && heroRect && heroRect.height > 0) {
+        cy = heroRect.bottom;
+      } else {
+        cy = (heroRect && heroRect.height > 0)
+          ? heroRect.top + heroRect.height / 2
+          : h * 0.43;
+      }
     }
   }
 
@@ -137,6 +144,7 @@
     });
     if (mainEl) ro.observe(mainEl);
     if (heroEl) ro.observe(heroEl);
+    if (workingEl) ro.observe(workingEl);
     if (bottomEl) ro.observe(bottomEl);
   }
 

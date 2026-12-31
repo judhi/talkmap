@@ -94,7 +94,7 @@
       const boxH = is4k ? 34 : is2k ? 28 : 24;
       const pillFontPx = is4k ? 17 : is2k ? 14 : 12;
       const screenMargin = 16;
-      const baseSize = is4k ? 188 : is2k ? 152 : 120;
+      const baseSize = is4k ? 208 : is2k ? 172 : 140;
       const rawZoom = (opts && Number.isFinite(opts.zoom) && opts.zoom > 0) ? opts.zoom : 1;
       const t = Math.max(0, Math.min(1, (rawZoom - 1.0) / 2.0));
       const zoomScale = 0.5 + 0.5 * t;

@@ -10,7 +10,7 @@
     return;
   }
 
-  const { LS, DEFAULT_CONFIG, lsGet, lsSet, haversine, loadWorldRings, createStore, connectHose } = svc;
+  const { LS, DEFAULT_CONFIG, lsGet, lsSet, haversine, loadWorldRings, createStore, connectHose, connectRef030 } = svc;
 
   const AVAILABLE_LAYOUTS = [
     'world-map-v2'
@@ -19,8 +19,8 @@
   async function mountLayout(hostEl, layoutName, api) {
     const [themeCss, layoutHtml] = await Promise.all([
       // Option 1: backticks (evaluates Date.now())
-      fetch(`./themes.css?v=v24`).then(r => (r.ok ? r.text() : '')),
-      fetch(`./layouts/${layoutName}.htm?v=v24`).then(r => {
+      fetch(`./themes.css?v=v30`).then(r => (r.ok ? r.text() : '')),
+      fetch(`./layouts/${layoutName}.htm?v=v30`).then(r => {
         if (!r.ok) throw new Error(`Layout not found: ${layoutName}`);
         return r.text();
       })
@@ -156,6 +156,13 @@
       setPhotoFrame: (style) => {
         if (typeof store.setPhotoFrame === 'function') store.setPhotoFrame(style);
       },
+      pinStation: (source) => {
+        if (typeof store.pinStation === 'function') return store.pinStation(source);
+        return false;
+      },
+      unpinStation: () => {
+        if (typeof store.unpinStation === 'function') store.unpinStation();
+      },
       loadWorldRings: () => loadWorldRings(cfg.worldAtlasUrl),
       haversine,
       getPalette: () => {
@@ -190,6 +197,7 @@
     lsSet(LS.layout, currentLayout);
     notifyAll();
     connectHose(cfg, store);
+    if (typeof connectRef030 === 'function') connectRef030(store);
   }
 
   boot().catch(err => console.error('TalkMap v2 boot error:', err));
