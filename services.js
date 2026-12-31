@@ -24,6 +24,7 @@
     secondaryHistory: 'talkmap_secondary_history_v1',
     theme: 'talkmap_theme_v1',
     layout: 'talkmap_layout_v1',
+    photoFrame: 'talkmap_photo_frame_v1',
     idCache: 'talkmap_radioid_cache_v1',
     geoCache: 'talkmap_hamdb_cache_v1',
     worldMap: 'webtion_world_110m_v1'
@@ -1021,6 +1022,7 @@
       channels: savedChannels,
       tgDirectory: dirList.length ? dirList : savedChannels,
       theme: lsGet(LS.theme, cfg.defaultTheme),
+      photoFrame: lsGet(LS.photoFrame, 'rounded') === 'circle' ? 'circle' : 'rounded',
       themes: cfg.themes || ['dark'],
       connState: 'connecting',
       primaryTg: savedPrimary || null,
@@ -1105,6 +1107,13 @@
       state.theme = themeName;
       lsSet(LS.theme, themeName);
       if (hostEl) hostEl.setAttribute('data-theme', themeName);
+      emit(true);
+    }
+
+    function setPhotoFrame(style) {
+      const clean = style === 'circle' ? 'circle' : 'rounded';
+      state.photoFrame = clean;
+      lsSet(LS.photoFrame, clean);
       emit(true);
     }
 
@@ -1288,11 +1297,11 @@
       }
 
       resolveQrzProfile(cs, (qrz) => {
+        if (!qrz || !qrz.image) return;
+        syncRowEnrichment(cs, tgNum, { image: qrz.image });
         if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
-        if (qrz && qrz.image) {
-          state.active.image = qrz.image;
-          emit();
-        }
+        state.active.image = qrz.image;
+        emit();
       });
     }
 
@@ -1448,7 +1457,10 @@
 
       if (isStop) {
         if (existing) {
+          const started = existing.startMs || existing.ts || now;
+          const durSec = Math.max(1, Math.round((now - started) / 1000));
           existing.isLive = false;
+          existing.dur = `${durSec}s`;
           existing.ts = now;
           saveSecondaryHistory(state.secondaryHistory);
           emit();
@@ -1458,7 +1470,12 @@
 
       if (existing) return;
       state.secondaryHistory.forEach(r => {
-        if (r.tgNum === info.tgNum && r.isLive) { r.isLive = false; r.ts = now; }
+        if (r.tgNum === info.tgNum && r.isLive) {
+          const started = r.startMs || r.ts || now;
+          r.isLive = false;
+          r.dur = `${Math.max(1, Math.round((now - started) / 1000))}s`;
+          r.ts = now;
+        }
       });
       state.secondaryHistory = state.secondaryHistory.filter(r => !(r.tgNum === info.tgNum && r.call === info.cs));
       const cachedName = (info.id && idCache[info.id] && idCache[info.id].name) || '';
@@ -1466,8 +1483,12 @@
       state.secondaryHistory.unshift({
         call: info.cs,
         name: rowName,
+        id: info.id || '',
+        master: info.master || '',
         iso: geo.iso,
         tgNum: info.tgNum,
+        dur: '',
+        startMs: now,
         ts: now,
         isLive: true
       });
@@ -1556,6 +1577,7 @@
       setHomeGrid,
       setMyCallsign,
       setTheme,
+      setPhotoFrame,
       setPrimaryTg,
       toggleSecondaryTg,
       setSecondaryTgs,

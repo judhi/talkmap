@@ -113,22 +113,63 @@
     .photo-wrap {
       width: 100%;
       border-radius: 10px;
-      overflow: hidden;
       background: #0f172a;
       border: 1px solid var(--border);
       margin-bottom: 0.85rem;
+      padding: 1.25rem 1rem;
       text-align: center;
     }
 
-    #operator-photo {
+    .photo-pair {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 1.25rem;
+    }
+
+    .photo-pair.visible {
+      display: flex;
+    }
+
+    .photo-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .photo-frame {
+      width: 120px;
+      height: 120px;
+      overflow: hidden;
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      flex: 0 0 auto;
+    }
+
+    .photo-frame.rounded {
+      border-radius: 12px;
+    }
+
+    .photo-frame.circle {
+      border-radius: 50%;
+    }
+
+    .photo-frame img {
       display: block;
       width: 100%;
-      max-height: 360px;
+      height: 100%;
       object-fit: cover;
+      object-position: center;
+    }
+
+    .photo-caption {
+      font-size: 0.72rem;
+      color: var(--muted);
     }
 
     .no-photo {
-      padding: 2rem 1rem;
+      padding: 0.75rem 0;
       color: var(--muted);
       font-size: 0.9rem;
     }
@@ -170,7 +211,20 @@
 
     <section id="result" aria-live="polite">
       <div class="photo-wrap">
-        <img id="operator-photo" alt="Operator photo" style="display: none;" />
+        <div id="photo-pair" class="photo-pair">
+          <div class="photo-item">
+            <div class="photo-frame rounded">
+              <img id="operator-photo-rounded" alt="Operator photo (rounded square)" />
+            </div>
+            <span class="photo-caption">Rounded square</span>
+          </div>
+          <div class="photo-item">
+            <div class="photo-frame circle">
+              <img id="operator-photo-circle" alt="Operator photo (circle)" />
+            </div>
+            <span class="photo-caption">Circle</span>
+          </div>
+        </div>
         <div id="no-photo" class="no-photo" style="display: none;">
           No photo available on QRZ for this callsign.
         </div>
@@ -193,7 +247,9 @@
     const button = document.getElementById("submit-btn");
     const statusEl = document.getElementById("status");
     const resultEl = document.getElementById("result");
-    const photoEl = document.getElementById("operator-photo");
+    const photoPairEl = document.getElementById("photo-pair");
+    const photoRoundedEl = document.getElementById("operator-photo-rounded");
+    const photoCircleEl = document.getElementById("operator-photo-circle");
     const noPhotoEl = document.getElementById("no-photo");
     const callEl = document.getElementById("res-call");
     const nameEl = document.getElementById("res-name");
@@ -204,6 +260,14 @@
       statusEl.className = isError ? "error" : "";
     }
 
+    function showNoPhoto() {
+      photoPairEl.classList.remove("visible");
+      noPhotoEl.style.display = "block";
+    }
+
+    photoRoundedEl.addEventListener("error", showNoPhoto);
+    photoCircleEl.addEventListener("error", showNoPhoto);
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const call = input.value.trim().toUpperCase();
@@ -211,7 +275,9 @@
 
       button.disabled = true;
       resultEl.classList.remove("visible");
-      photoEl.style.display = "none";
+      photoPairEl.classList.remove("visible");
+      photoRoundedEl.removeAttribute("src");
+      photoCircleEl.removeAttribute("src");
       noPhotoEl.style.display = "none";
       setStatus(`Looking up ${call}...`);
 
@@ -232,10 +298,16 @@
           .join(" • ");
         locEl.textContent = loc;
 
-        if (data.image) {
-          photoEl.src = data.image;
-          photoEl.alt = `${callEl.textContent} QRZ photo`;
-          photoEl.style.display = "block";
+        const cleanImgUrl = data.image
+          ? String(data.image).trim().replace(/^http:\/\//i, "https://")
+          : "";
+
+        if (cleanImgUrl) {
+          photoRoundedEl.src = cleanImgUrl;
+          photoCircleEl.src = cleanImgUrl;
+          photoRoundedEl.alt = `${callEl.textContent} QRZ photo (rounded square)`;
+          photoCircleEl.alt = `${callEl.textContent} QRZ photo (circle)`;
+          photoPairEl.classList.add("visible");
         } else {
           noPhotoEl.style.display = "block";
         }

@@ -115,7 +115,7 @@
       .replace(/"/g, '&quot;');
   }
 
-  function openTalkerPopup(row, activeFallback) {
+  function openTalkerPopup(row, activeFallback, photoFrame) {
     if (!row) return;
     const isSameAsActive = activeFallback &&
       String(activeFallback.cs || '').toUpperCase() === String(row.call || '').toUpperCase();
@@ -125,6 +125,11 @@
     const name = src.name || '—';
     const iso = src.iso || '';
     const flagUrl = iso ? `https://flagcdn.com/w160/${iso}.png` : '';
+    const rawImg =
+      (row.image ? String(row.image).trim() : '') ||
+      (isSameAsActive && activeFallback.image ? String(activeFallback.image).trim() : '');
+    const imgUrl = rawImg ? rawImg.replace(/^http:\/\//i, 'https://') : '';
+    const isCircle = photoFrame === 'circle';
     const dmrId =
       (row.id && row.id !== '0' ? row.id : '') ||
       (row.dmrId && row.dmrId !== '0' ? row.dmrId : '') ||
@@ -139,8 +144,8 @@
     const wx = src.weather || null;
     const lt = formatLocalTime(src.timezone);
 
-    const w = 600;
-    const h = 400;
+    const w = 400;
+    const h = 300;
     const left = Math.max(0, Math.round((screen.width - w) / 2));
     const top = Math.max(0, Math.round((screen.height - h) / 2));
 
@@ -151,172 +156,322 @@
     );
     if (!win) return;
 
+    const metaParts = [
+      dmrId ? `ID ${dmrId}` : '',
+      master ? `${master}` : '',
+      location ? location : ''
+    ].filter(Boolean);
+    const metaLine = metaParts.join(' • ') || '—';
+
+    const wxHtml = wx
+      ? `<div class="wx-row">
+           <span class="wx-icon">${escHtml(wx.icon || '🌤️')}</span>
+           <div class="wx-vals">
+             <span class="wx-c">${escHtml(wx.tempC)}°C</span>
+             <span class="wx-sub">${escHtml(Math.round((wx.tempC * 9) / 5 + 32))}°F${Number.isFinite(wx.windKmh) ? ` • ${escHtml(wx.windKmh)} km/h` : ''}</span>
+           </div>
+         </div>`
+      : `<div class="wx-empty">Weather unavailable</div>`;
+
+    const photoHtml = imgUrl
+      ? `<img id="opPhoto" src="${escHtml(imgUrl)}" alt="${escHtml(call)} photo" referrerpolicy="no-referrer" />
+         <div id="opFallback" class="photo-fallback" style="display:none" aria-hidden="true">
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c0-3.2 3.1-5.5 7-5.5s7 2.3 7 5.5"/></svg>
+         </div>`
+      : `<div class="photo-fallback" aria-hidden="true">
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c0-3.2 3.1-5.5 7-5.5s7 2.3 7 5.5"/></svg>
+         </div>`;
+
     win.document.open();
     win.document.write(`<!doctype html>
 <html>
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>${escHtml(call)} — TalkMap</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; width: 100%; overflow: hidden; }
     body {
-      height: 100vh;
       display: flex;
-      align-items: center;
+      align-items: stretch;
       justify-content: center;
-      background: radial-gradient(circle at 50% 25%, #0a1628, #050a14 75%);
+      background: radial-gradient(circle at 50% 20%, #0d1d34, #060b16 80%);
       color: #f1f5f9;
       font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-      padding: 20px;
-      overflow: hidden;
+      padding: clamp(8px, 3vw, 14px);
     }
     .card {
       width: 100%;
-      max-width: 560px;
-      background: rgba(13, 24, 44, 0.72);
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      border-radius: 16px;
-      padding: 22px 24px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-    }
-    .top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 16px;
-    }
-    .left { min-width: 0; flex: 1; }
-    .flag-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-    .flag {
-      width: 52px;
-      height: 34px;
-      object-fit: cover;
-      border-radius: 4px;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.35);
-    }
-    .dmr-box {
       display: flex;
       flex-direction: column;
-      gap: 1px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.8rem;
-      line-height: 1.25;
-      color: #94a3b8;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      padding: 4px 9px;
-      border-radius: 6px;
-      background: rgba(9, 17, 32, 0.82);
+      justify-content: space-between;
+      gap: clamp(8px, 2.8vh, 12px);
+      background: rgba(15, 25, 44, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 14px;
+      padding: clamp(10px, 3.8vw, 16px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      min-height: 0;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+    .head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .flag {
+      width: 34px;
+      height: 22px;
+      object-fit: cover;
+      border-radius: 3px;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
     }
     .call {
-      font-size: 3rem;
+      font-size: clamp(1.35rem, 6.2vw, 1.85rem);
       font-weight: 800;
-      line-height: 1.02;
+      line-height: 1;
+      letter-spacing: 0.01em;
       background: linear-gradient(90deg, #7dd3fc, #38bdf8, #34d399);
       -webkit-background-clip: text;
       background-clip: text;
       -webkit-text-fill-color: transparent;
       color: #38bdf8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tg {
+      flex-shrink: 0;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      color: #7dd3fc;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .body {
+      display: flex;
+      align-items: center;
+      gap: clamp(12px, 3.8vw, 18px);
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+    .photo-box {
+      width: clamp(88px, 32vh, 114px);
+      height: clamp(88px, 32vh, 114px);
+      flex: 0 0 auto;
+      overflow: hidden;
+      border-radius: ${isCircle ? '50%' : '12px'};
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: #0b1424;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .photo-box img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+    }
+    .photo-fallback {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #64748b;
+    }
+    .photo-fallback svg {
+      width: 48%;
+      height: 48%;
+    }
+    .info {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
     }
     .name {
-      font-size: 1.35rem;
+      font-size: clamp(0.95rem, 4.2vw, 1.18rem);
       font-weight: 600;
-      margin-top: 8px;
       color: #f8fafc;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .right {
+    .time-block {
       display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      text-align: right;
-      flex-shrink: 0;
-    }
-    .tg {
-      background: rgba(56, 189, 248, 0.14);
-      border: 1px solid rgba(56, 189, 248, 0.4);
-      color: #38bdf8;
-      padding: 4px 11px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      margin-bottom: 10px;
-    }
-    .wx {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 1.85rem;
-      color: #f6c945;
-      line-height: 1.1;
-    }
-    .wx-temps {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      line-height: 1;
-    }
-    .wx-f {
-      font-size: 1rem;
-      color: #b48b1d;
-      opacity: 0.8;
-      margin-top: 2px;
+      align-items: baseline;
+      gap: 7px;
+      flex-wrap: wrap;
     }
     .time {
-      margin-top: 6px;
-      font-size: 1.15rem;
-      font-weight: 500;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: clamp(1.18rem, 5.2vw, 1.5rem);
+      font-weight: 600;
+      color: #f8fafc;
       font-variant-numeric: tabular-nums;
+      line-height: 1.05;
     }
     .date {
-      font-size: 0.78rem;
+      font-size: 0.72rem;
       color: #94a3b8;
+      white-space: nowrap;
     }
-    .bottom {
-      margin-top: 14px;
-      padding-top: 10px;
-      border-top: 1px solid rgba(148, 163, 184, 0.18);
-      font-size: 0.92rem;
-      color: #cbd5e1;
+    .wx-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 2px;
+    }
+    .wx-icon {
+      font-size: 1.35rem;
+      line-height: 1;
+    }
+    .wx-vals {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+    }
+    .wx-c {
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: #fbbf24;
+      font-variant-numeric: tabular-nums;
+    }
+    .wx-sub {
+      font-size: 0.7rem;
+      color: #94a3b8;
+      font-variant-numeric: tabular-nums;
+    }
+    .wx-empty {
+      font-size: 0.76rem;
+      color: #64748b;
+    }
+    .foot {
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      padding-top: 7px;
+      font-size: 0.74rem;
+      color: #94a3b8;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
     }
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="top">
-      <div class="left">
-        <div class="flag-row">
-          ${flagUrl ? `<img class="flag" src="${escHtml(flagUrl)}" alt="">` : ''}
-          <div class="dmr-box">
-            <span>${escHtml(dmrId ? `DMR ID: ${dmrId}` : 'DMR ID: —')}</span>
-            ${master ? `<span>M: ${escHtml(master)}</span>` : ''}
-          </div>
-        </div>
+    <div class="head">
+      <div class="head-left">
+        ${flagUrl ? `<img class="flag" src="${escHtml(flagUrl)}" alt="">` : ''}
         <div class="call">${escHtml(call)}</div>
-        <div class="name">${escHtml(name)}</div>
       </div>
-      <div class="right">
-        ${tgNum ? `<div class="tg">TG ${escHtml(tgNum)}${escHtml(slot)}</div>` : ''}
-        ${wx ? `<div class="wx"><span>${escHtml(wx.icon)}</span><div class="wx-temps"><span>${escHtml(wx.tempC)}°C</span><span class="wx-f">${escHtml(Math.round((wx.tempC * 9) / 5 + 32))}°F</span></div></div>` : ''}
-        <div class="time">${escHtml(lt.time)}</div>
-        <div class="date">${escHtml(lt.date)}</div>
+      ${tgNum ? `<div class="tg">TG ${escHtml(tgNum)}${escHtml(slot)}</div>` : ''}
+    </div>
+    <div class="body">
+      <div class="photo-box" id="opPhotoWrap">${photoHtml}</div>
+      <div class="info">
+        <div class="name" id="opName" title="${escHtml(name)}">${escHtml(name)}</div>
+        <div class="time-block">
+          <span class="time" id="opTime">${escHtml(lt.time)}</span>
+          <span class="date" id="opDate">${escHtml(lt.date)}</span>
+        </div>
+        <div id="opWxWrap">${wxHtml}</div>
       </div>
     </div>
-    <div class="bottom">${escHtml(location || '—')}</div>
+    <div class="foot" id="opFoot" title="${escHtml(metaLine)}">${escHtml(metaLine)}</div>
   </div>
+  <script>
+    (function () {
+      var img = document.getElementById('opPhoto');
+      var fb = document.getElementById('opFallback');
+      if (img && fb) {
+        img.addEventListener('error', function () {
+          img.style.display = 'none';
+          fb.style.display = 'flex';
+        });
+      }
+    })();
+  </script>
 </body>
 </html>`);
     win.document.close();
     win.focus();
+    return win;
+  }
+
+  function patchTalkerPopup(win, patch) {
+    if (!win || win.closed || !patch) return;
+    const doc = win.document;
+    if (!doc) return;
+    if (patch.image) {
+      const wrap = doc.getElementById('opPhotoWrap');
+      if (wrap && !doc.getElementById('opPhoto')) {
+        const cleanUrl = String(patch.image).trim().replace(/^http:\/\//i, 'https://');
+        const img = doc.createElement('img');
+        img.id = 'opPhoto';
+        img.src = cleanUrl;
+        img.alt = 'Operator photo';
+        img.referrerPolicy = 'no-referrer';
+        const fb = doc.createElement('div');
+        fb.id = 'opFallback';
+        fb.className = 'photo-fallback';
+        fb.style.display = 'none';
+        fb.setAttribute('aria-hidden', 'true');
+        fb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c0-3.2 3.1-5.5 7-5.5s7 2.3 7 5.5"/></svg>';
+        img.addEventListener('error', () => {
+          img.style.display = 'none';
+          fb.style.display = 'flex';
+        });
+        wrap.innerHTML = '';
+        wrap.appendChild(img);
+        wrap.appendChild(fb);
+      }
+    }
+    if (patch.timezone) {
+      const lt = formatLocalTime(patch.timezone);
+      const tEl = doc.getElementById('opTime');
+      const dEl = doc.getElementById('opDate');
+      if (tEl) tEl.textContent = lt.time;
+      if (dEl) dEl.textContent = lt.date;
+    }
+    if (patch.weather) {
+      const wx = patch.weather;
+      const wxWrap = doc.getElementById('opWxWrap');
+      if (wxWrap) {
+        wxWrap.innerHTML = `<div class="wx-row">
+          <span class="wx-icon">${escHtml(wx.icon || '🌤️')}</span>
+          <div class="wx-vals">
+            <span class="wx-c">${escHtml(wx.tempC)}°C</span>
+            <span class="wx-sub">${escHtml(Math.round((wx.tempC * 9) / 5 + 32))}°F${Number.isFinite(wx.windKmh) ? ` • ${escHtml(wx.windKmh)} km/h` : ''}</span>
+          </div>
+        </div>`;
+      }
+    }
+    if (patch.metaLine) {
+      const fEl = doc.getElementById('opFoot');
+      if (fEl) {
+        fEl.textContent = patch.metaLine;
+        fEl.title = patch.metaLine;
+      }
+    }
   }
 
   function mount(root, api) {
@@ -359,7 +514,15 @@
           }
           .tm-brand {
             font-size: 0.84rem !important;
+            align-items: baseline !important;
             gap: 4px !important;
+          }
+          .tm-brand-by {
+            color: var(--tm-accent);
+            font-size: 0.72em;
+            font-weight: 500;
+            opacity: 0.78;
+            letter-spacing: 0.02em;
           }
           .tm-top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
           .tm-top-center {
@@ -487,7 +650,36 @@
           }
           .tm-cfg-input:focus,
           .tm-cfg-select:focus { border-color: var(--tm-accent); }
+          .tm-cfg-seg {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+          }
+          .tm-cfg-seg-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            padding: 8px 10px; border-radius: 8px;
+            border: 1px solid var(--tm-border); background: var(--tm-surface);
+            color: var(--tm-muted); font-size: 0.8rem; font-weight: 600;
+            cursor: pointer; transition: 0.14s ease;
+          }
+          .tm-cfg-seg-btn:hover { color: var(--tm-text); border-color: var(--tm-accent); }
+          .tm-cfg-seg-btn.active {
+            border-color: var(--tm-accent); background: var(--tm-accent-bg); color: var(--tm-accent);
+          }
+          .tm-cfg-seg-icon {
+            width: 12px; height: 12px; border: 1.5px solid currentColor; display: inline-block; flex-shrink: 0;
+          }
+          .tm-cfg-seg-icon.rounded { border-radius: 3px; }
+          .tm-cfg-seg-icon.circle { border-radius: 50%; }
           .tm-cfg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+          .tm-ui-icon {
+            width: 16px; height: 16px; display: block; flex-shrink: 0;
+          }
+          .tm-ui-icon-sm {
+            width: 14px; height: 14px; display: block; flex-shrink: 0;
+          }
+          .tm-icon-btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            color: var(--tm-text);
+          }
 
           .tm-head-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
           .tm-head-sep { color: var(--tm-muted); opacity: 0.6; }
@@ -705,6 +897,46 @@
             opacity: 1; background: rgba(255, 255, 255, 0.16);
           }
 
+          .tm-btn.is-audio-open {
+            border-color: var(--tm-accent);
+            background: var(--tm-accent-bg);
+            color: var(--tm-accent);
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.35);
+          }
+          .tm-hose-drawer {
+            display: none; position: fixed; top: 52px; right: 12px; z-index: 9990;
+            width: min(440px, calc(100vw - 24px));
+            height: min(300px, calc(100vh - 96px));
+            flex-direction: column;
+            background: var(--tm-popover-bg, #0f172a);
+            border: 1px solid var(--tm-border);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6);
+          }
+          .tm-hose-drawer.open { display: flex; }
+          .tm-hose-head {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 8px; padding: 7px 10px;
+            background: var(--tm-pill-bg, rgba(15, 23, 42, 0.92));
+            border-bottom: 1px solid var(--tm-border);
+            font-size: 0.74rem; font-weight: 700; color: var(--tm-text);
+            flex: 0 0 auto;
+          }
+          .tm-hose-actions {
+            display: inline-flex; align-items: center; gap: 6px;
+          }
+          .tm-hose-btn {
+            background: transparent; border: 1px solid var(--tm-border);
+            color: var(--tm-muted); border-radius: 6px; padding: 2px 7px;
+            font-size: 0.72rem; cursor: pointer; line-height: 1.25;
+          }
+          .tm-hose-btn:hover { color: var(--tm-text); border-color: var(--tm-accent); }
+          .tm-hose-frame {
+            flex: 1 1 auto; width: 100%; height: 100%;
+            border: none; background: #0a0f1a;
+          }
+
           .tm-call-link,
           .tm-call-link:link,
           .tm-call-link:visited,
@@ -726,8 +958,12 @@
             outline-offset: 2px;
             border-radius: 3px;
           }
+          .tm-col-head.primary,
+          .tm-col-head.secondary {
+            grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 9.8ch 4.4ch 4.6ch !important;
+          }
           .tm-p-row {
-            grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 7.4ch 4.4ch 4.6ch !important;
+            grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 9.8ch 4.4ch 4.6ch !important;
             gap: clamp(5px, 1vw, 10px) !important;
             padding: 5px 8px !important;
             font-size: clamp(0.76rem, 1.25vw, 0.88rem) !important;
@@ -756,11 +992,11 @@
           }
           @media (orientation: landscape) {
             .tm-bottom:not(.no-secondary) {
-              grid-template-columns: minmax(0, 6fr) minmax(0, 4fr) !important;
+              grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
             }
           }
           .tm-s-row {
-            grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 5.6ch 4.6ch !important;
+            grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 9.8ch 4.4ch 4.6ch !important;
             gap: clamp(5px, 1vw, 10px) !important;
             padding: 5px 8px !important;
             font-size: clamp(0.76rem, 1.25vw, 0.88rem) !important;
@@ -768,7 +1004,63 @@
             width: 100%;
           }
           .tm-s-row .tm-call-cell {
+            color: var(--tm-live) !important;
             overflow: hidden;
+          }
+          .tm-p-row:hover,
+          .tm-s-row:hover {
+            background: var(--tm-accent-bg);
+          }
+          .tm-tg-row-pill,
+          .tm-tg-row-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2px 9px;
+            border-radius: 999px;
+            border: 1px solid var(--tm-accent);
+            background: var(--tm-accent-bg);
+            color: var(--tm-accent);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.92em;
+            font-weight: 600;
+            line-height: 1.25;
+            white-space: nowrap;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: 0.14s ease;
+          }
+          .tm-tg-row-pill.is-secondary,
+          .tm-tg-row-btn.is-secondary {
+            border-color: var(--tm-live);
+            background: var(--tm-live-bg);
+            color: var(--tm-live);
+            cursor: pointer;
+          }
+          .tm-tg-row-btn.is-secondary:hover {
+            filter: brightness(1.18);
+            box-shadow: 0 0 8px var(--tm-live-bg);
+          }
+          @media (min-width: 1920px) and (orientation: landscape) {
+            .tm-brand { font-size: 0.98rem !important; }
+            .tm-top-center { font-size: 0.96rem !important; }
+            .tm-ui-icon { width: 19px; height: 19px; }
+            .tm-p-row, .tm-s-row {
+              padding: 7px 10px !important;
+              font-size: 0.96rem !important;
+            }
+          }
+          @media (min-width: 2560px) and (orientation: landscape) {
+            .tm-brand { font-size: 1.24rem !important; gap: 6px !important; }
+            .tm-top-center { font-size: 1.22rem !important; }
+            .tm-ui-icon { width: 24px; height: 24px; }
+            .tm-ui-icon-sm { width: 18px; height: 18px; }
+            .tm-alert-badge { min-width: 20px; height: 20px; font-size: 0.78rem; }
+            .tm-p-row, .tm-s-row {
+              padding: 9px 12px !important;
+              font-size: 1.15rem !important;
+            }
           }
         </style>
         <div class="tm-topbar-wrap">
@@ -776,12 +1068,18 @@
             <div class="tm-top-left">
               <div class="tm-brand" style="border-right:none;padding-right:0;">
                 <span>((<span class="tm-brand-accent">•</span>))</span>
-                <span>TalkMap</span><span class="tm-brand-accent">by A65IV</span>
+                <span>TalkMap</span><span class="tm-brand-by">by A65IV</span>
               </div>
             </div>
             <div class="tm-top-center" data-ref="myCallsignBadge" style="display:none"></div>
             <div class="tm-top-right">
-              <button class="tm-btn" data-ref="listenBtn" type="button" title="Open Hoseline audio">🔊</button>
+              <button class="tm-btn tm-icon-btn" data-ref="listenBtn" type="button" title="Toggle inline Hoseline audio" aria-label="Toggle Hoseline audio">
+                <svg class="tm-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+              </button>
               <span class="tm-theme-wrap" title="Color scheme">
                 <svg class="tm-theme-icon" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="6 7 12 13 18 7"></polyline>
@@ -793,11 +1091,19 @@
                 <span data-ref="clock">--:--:--</span>
                 <span class="tm-conn-dot" data-ref="connDot"></span>
               </div>
-              <button class="tm-btn tm-alert-btn-top" data-ref="alertTopBtn" type="button" title="Callsign Alerts">
-                <span>🔔</span>
+              <button class="tm-btn tm-alert-btn-top tm-icon-btn" data-ref="alertTopBtn" type="button" title="Callsign Alerts" aria-label="Callsign Alerts">
+                <svg class="tm-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
                 <span class="tm-alert-badge" data-ref="alertTopBadge">0</span>
               </button>
-              <button class="tm-btn" data-ref="cfgBtn" type="button" title="Configuration">⚙️</button>
+              <button class="tm-btn tm-icon-btn" data-ref="cfgBtn" type="button" title="Configuration" aria-label="Configuration">
+                <svg class="tm-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                </svg>
+              </button>
             </div>
           </header>
 
@@ -805,7 +1111,12 @@
             <div class="tm-cfg-modal" role="dialog" aria-modal="true" aria-label="Configuration">
               <div class="tm-cfg-head">
                 <span>Configuration</span>
-                <button class="tm-btn" data-ref="cfgCloseBtn" type="button">✕</button>
+                <button class="tm-btn tm-icon-btn" data-ref="cfgCloseBtn" type="button" aria-label="Close">
+                  <svg class="tm-ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
               </div>
               <div class="tm-cfg-field">
                 <label for="tmCfgCallsign">My Callsign</label>
@@ -822,6 +1133,13 @@
               <div class="tm-cfg-field">
                 <label for="tmCfgLayout">Layout</label>
                 <select id="tmCfgLayout" class="tm-cfg-select" data-ref="cfgLayout"></select>
+              </div>
+              <div class="tm-cfg-field">
+                <label>Photo Frame</label>
+                <div class="tm-cfg-seg" data-ref="cfgPhotoFrameGroup" role="radiogroup" aria-label="Photo Frame">
+                  <button type="button" class="tm-cfg-seg-btn" data-frame="rounded"><span class="tm-cfg-seg-icon rounded" aria-hidden="true"></span>Rounded square</button>
+                  <button type="button" class="tm-cfg-seg-btn" data-frame="circle"><span class="tm-cfg-seg-icon circle" aria-hidden="true"></span>Circle</button>
+                </div>
               </div>
               <div class="tm-cfg-actions">
                 <button class="tm-btn" data-ref="cfgCancelBtn" type="button">Cancel</button>
@@ -871,6 +1189,13 @@
             <button class="tm-tg-badge secondary tm-sec-add-btn" data-ref="secondaryAddBtn" type="button" title="Click to monitor secondary TGs">+ TG(s)</button>
           </div>
         </div>
+        <div class="tm-col-head primary" aria-hidden="true">
+          <span>Callsign</span>
+          <span>Name</span>
+          <span>TG</span>
+          <span class="tm-right">Dur</span>
+          <span class="tm-right">Ago</span>
+        </div>
         <div class="tm-list" data-ref="primaryList">
           <div class="tm-empty">Select a primary TG badge to start monitoring.</div>
         </div>
@@ -884,6 +1209,13 @@
             <span>● SECONDARY</span>
             <button class="tm-tg-badge secondary" data-ref="secondaryBadge" type="button" title="Click to toggle secondary TGs">TG(s)</button>
           </div>
+        </div>
+        <div class="tm-col-head secondary" aria-hidden="true">
+          <span>Callsign</span>
+          <span>Name</span>
+          <span>TG</span>
+          <span class="tm-right">Dur</span>
+          <span class="tm-right">Ago</span>
         </div>
         <div class="tm-list" data-ref="secondaryList"></div>
       `;
@@ -909,6 +1241,32 @@
     `;
     (tmBottom || slotPrimary || root).appendChild(tgPopover);
 
+    const hoseDrawer = document.createElement('div');
+    hoseDrawer.className = 'tm-hose-drawer';
+    hoseDrawer.setAttribute('data-ref', 'hoseDrawer');
+    hoseDrawer.innerHTML = `
+      <div class="tm-hose-head">
+        <span data-ref="hoseTitle">Hoseline</span>
+        <div class="tm-hose-actions">
+          <button type="button" class="tm-hose-btn tm-icon-btn" data-ref="hosePopout" title="Open in separate window" aria-label="Pop out Hoseline">
+            <svg class="tm-ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <line x1="10" y1="14" x2="21" y2="3"></line>
+            </svg>
+          </button>
+          <button type="button" class="tm-hose-btn tm-icon-btn" data-ref="hoseClose" title="Close audio player" aria-label="Close">
+            <svg class="tm-ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <iframe class="tm-hose-frame" data-ref="hoseFrame" allow="autoplay" referrerpolicy="no-referrer" title="BrandMeister Hoseline Audio"></iframe>
+    `;
+    (tmRoot || root).appendChild(hoseDrawer);
+
     const r = (name) => root.querySelector(`[data-ref="${name}"]`);
     const themeSel = r('themeSelect');
     const myCallsignBadge = r('myCallsignBadge');
@@ -925,6 +1283,8 @@
     const cfgCallsign = r('cfgCallsign');
     const cfgGrid = r('cfgGrid');
     const cfgLayout = r('cfgLayout');
+    const cfgPhotoFrameGroup = r('cfgPhotoFrameGroup');
+    let pendingPhotoFrame = 'rounded';
     const primaryBadge = r('primaryBadge');
     const secondaryBadge = r('secondaryBadge');
     const secondaryAddBtn = r('secondaryAddBtn');
@@ -937,6 +1297,12 @@
     let lastTgPopSig = '';
     let lastPrimaryAnchor = primaryBadge;
     let lastSecAnchor = secondaryBadge;
+    const hoseTitle = hoseDrawer.querySelector('[data-ref="hoseTitle"]');
+    const hoseFrame = hoseDrawer.querySelector('[data-ref="hoseFrame"]');
+    const hosePopout = hoseDrawer.querySelector('[data-ref="hosePopout"]');
+    const hoseClose = hoseDrawer.querySelector('[data-ref="hoseClose"]');
+    let hoseOpen = false;
+    let hoseLoadedTg = '';
 
     let activePanelTab = 'primary';
     let panelTabsEl = null;
@@ -1217,8 +1583,41 @@
       }
     };
 
+    const syncHoseDrawer = (tg) => {
+      const cleanTg = String(tg || '').trim();
+      if (hoseTitle) {
+        hoseTitle.textContent = cleanTg ? `Hoseline • TG ${cleanTg}` : 'Hoseline';
+      }
+      if (!hoseOpen || !hoseFrame) return;
+      if (cleanTg && hoseLoadedTg !== cleanTg) {
+        hoseLoadedTg = cleanTg;
+        hoseFrame.src = `https://hose.brandmeister.network/#/player/${encodeURIComponent(cleanTg)}`;
+      }
+    };
+    const closeHoseDrawer = () => {
+      hoseOpen = false;
+      hoseLoadedTg = '';
+      if (hoseDrawer) hoseDrawer.classList.remove('open');
+      if (listenBtn) listenBtn.classList.remove('is-audio-open');
+      if (hoseFrame) hoseFrame.src = 'about:blank';
+    };
     const onListen = () => {
-      if (state.primaryTg) api.openHoseline(state.primaryTg);
+      if (hoseOpen) {
+        closeHoseDrawer();
+        return;
+      }
+      const tg = String((state && state.primaryTg) || '').trim();
+      if (!tg) return;
+      hoseOpen = true;
+      if (hoseDrawer) hoseDrawer.classList.add('open');
+      if (listenBtn) listenBtn.classList.add('is-audio-open');
+      syncHoseDrawer(tg);
+    };
+    const onHosePopout = () => {
+      const tg = String((state && state.primaryTg) || '').trim();
+      if (!tg) return;
+      closeHoseDrawer();
+      api.openHoseline(tg);
     };
     const onAlertTopClick = () => {
       if (window.TalkMapAlert && typeof window.TalkMapAlert.openConfig === 'function') {
@@ -1271,6 +1670,20 @@
       );
     };
 
+    const syncPhotoFrameSeg = () => {
+      if (!cfgPhotoFrameGroup) return;
+      cfgPhotoFrameGroup.querySelectorAll('[data-frame]').forEach((btn) => {
+        const isActive = btn.getAttribute('data-frame') === pendingPhotoFrame;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-checked', String(isActive));
+      });
+    };
+    const onPhotoFrameSegClick = (e) => {
+      const btn = e.target.closest('[data-frame]');
+      if (!btn) return;
+      pendingPhotoFrame = btn.getAttribute('data-frame') === 'circle' ? 'circle' : 'rounded';
+      syncPhotoFrameSeg();
+    };
     const openCfg = () => {
       if (!cfgBackdrop) return;
       const s = api.getState();
@@ -1285,6 +1698,8 @@
           .join('');
         cfgLayout.value = s.layout || layouts[0];
       }
+      pendingPhotoFrame = s.photoFrame === 'circle' ? 'circle' : 'rounded';
+      syncPhotoFrameSeg();
       setGeoStatus('');
       cfgBackdrop.classList.add('open');
       if (cfgCallsign) cfgCallsign.focus();
@@ -1303,6 +1718,9 @@
           return;
         }
       }
+      if (typeof api.setPhotoFrame === 'function') {
+        api.setPhotoFrame(pendingPhotoFrame);
+      }
       if (cfgLayout && cfgLayout.value !== s.layout && typeof api.setLayout === 'function') {
         api.setLayout(cfgLayout.value);
       }
@@ -1316,6 +1734,8 @@
           openPicker = null;
           editingSlot = null;
           tgPopover.classList.remove('open');
+        } else if (hoseOpen) {
+          closeHoseDrawer();
         }
       }
     };
@@ -1339,6 +1759,8 @@
       tgPopGrid.addEventListener('keydown', onTgPopGridKeyDown);
     }
     if (listenBtn) listenBtn.addEventListener('click', onListen);
+    if (hoseClose) hoseClose.addEventListener('click', closeHoseDrawer);
+    if (hosePopout) hosePopout.addEventListener('click', onHosePopout);
     if (alertTopBtn) alertTopBtn.addEventListener('click', onAlertTopClick);
     if (themeSel) themeSel.addEventListener('change', onThemeChange);
     if (cfgBtn) cfgBtn.addEventListener('click', openCfg);
@@ -1346,6 +1768,7 @@
     if (cfgCancelBtn) cfgCancelBtn.addEventListener('click', closeCfg);
     if (cfgSaveBtn) cfgSaveBtn.addEventListener('click', saveCfg);
     if (cfgDetectBtn) cfgDetectBtn.addEventListener('click', onDetectGrid);
+    if (cfgPhotoFrameGroup) cfgPhotoFrameGroup.addEventListener('click', onPhotoFrameSegClick);
     if (cfgBackdrop) cfgBackdrop.addEventListener('click', onBackdropClick);
     document.addEventListener('click', onDocClick);
     document.addEventListener('keydown', onKeyDown);
@@ -1389,6 +1812,9 @@
       if (tabPrimaryBadge && tabPrimaryBadge.textContent !== primaryTxt) {
         tabPrimaryBadge.textContent = primaryTxt;
       }
+      if (hoseOpen) {
+        syncHoseDrawer(s.primaryTg);
+      }
 
       const secCount = (s.secondaryTgs || []).length;
       const secTxt = secCount > 0 ? `TG(s) (${secCount})` : 'TG(s)';
@@ -1422,13 +1848,75 @@
       e.stopPropagation();
       const idx = Number(target.getAttribute('data-pidx'));
       const row = state && Array.isArray(state.primaryHistory) ? state.primaryHistory[idx] : null;
-      if (row) openTalkerPopup(row, state.active);
+      if (row) openTalkerPopup(row, state.active, state.photoFrame);
+    };
+
+    const enrichAndPatchPopup = (win, row) => {
+      const svc = window.__tmServicesV2;
+      if (!svc || !win || !row || !row.call) return;
+      const cs = row.call;
+      const buildMeta = (loc) => [
+        row.id && row.id !== '0' ? `ID ${row.id}` : '',
+        row.master && row.master !== '--' ? row.master : '',
+        loc || row.location || ''
+      ].filter(Boolean).join(' • ') || '—';
+
+      if (!row.image && typeof svc.resolveQrzProfile === 'function') {
+        svc.resolveQrzProfile(cs, (qrz) => {
+          if (qrz && qrz.image) {
+            row.image = qrz.image;
+            patchTalkerPopup(win, { image: qrz.image });
+          }
+        });
+      }
+
+      if (!row.weather || !row.timezone) {
+        const applyCoord = (coord, cityLabel) => {
+          if (cityLabel) {
+            row.location = cityLabel;
+            patchTalkerPopup(win, { metaLine: buildMeta(cityLabel) });
+          }
+          if (coord && typeof svc.resolveWeather === 'function') {
+            svc.resolveWeather(coord.lat, coord.lon, (wx) => {
+              if (!wx) return;
+              row.weather = wx;
+              if (wx.timezone) row.timezone = wx.timezone;
+              patchTalkerPopup(win, { weather: wx, timezone: wx.timezone });
+            });
+          }
+        };
+        if (typeof svc.resolveCallsignGeo === 'function') {
+          svc.resolveCallsignGeo(cs, (exact) => {
+            if (exact && exact.coord) {
+              applyCoord(exact.coord, exact.city || '');
+            } else if (typeof svc.lookupGeo === 'function') {
+              const geo = svc.lookupGeo(cs);
+              if (geo && geo.coord) applyCoord(geo.coord, geo.label || '');
+            }
+          });
+        } else if (typeof svc.lookupGeo === 'function') {
+          const geo = svc.lookupGeo(cs);
+          if (geo && geo.coord) applyCoord(geo.coord, geo.label || '');
+        }
+      }
     };
 
     const onSecondaryListClick = (e) => {
-      const target = e.target && e.target.closest ? e.target.closest('.tm-s-row') : null;
-      if (!target || !sListEl || !sListEl.contains(target)) return;
-      const tg = target.getAttribute('data-promote');
+      const nameTarget = e.target && e.target.closest ? e.target.closest('.tm-s-name') : null;
+      if (nameTarget && sListEl && sListEl.contains(nameTarget)) {
+        e.stopPropagation();
+        const idx = Number(nameTarget.getAttribute('data-sidx'));
+        const row = state && Array.isArray(state.secondaryHistory) ? state.secondaryHistory[idx] : null;
+        if (row) {
+          const win = openTalkerPopup(row, state.active, state.photoFrame);
+          enrichAndPatchPopup(win, row);
+        }
+        return;
+      }
+      const tgBtn = e.target && e.target.closest ? e.target.closest('[data-promote]') : null;
+      if (!tgBtn || !sListEl || !sListEl.contains(tgBtn)) return;
+      e.stopPropagation();
+      const tg = tgBtn.getAttribute('data-promote');
       if (tg) api.setPrimaryTg(tg);
     };
 
@@ -1464,6 +1952,16 @@
         });
       }
       if (sListEl && Array.isArray(s.secondaryHistory) && s.secondaryHistory.length > 0) {
+        const nowMs = Date.now();
+        sListEl.querySelectorAll('[data-sdur-idx]').forEach((el) => {
+          const idx = Number(el.getAttribute('data-sdur-idx'));
+          const row = s.secondaryHistory[idx];
+          if (row && row.isLive) {
+            const started = row.startMs || row.ts || nowMs;
+            const next = `${Math.max(0, Math.floor((nowMs - started) / 1000))}s`;
+            if (el.textContent !== next) el.textContent = next;
+          }
+        });
         sListEl.querySelectorAll('[data-sago-idx]').forEach((el) => {
           const idx = Number(el.getAttribute('data-sago-idx'));
           const row = s.secondaryHistory[idx];
@@ -1562,9 +2060,9 @@
               const tempF = Math.round((a.weather.tempC * 9) / 5 + 32);
               wxEl.innerHTML =
                 `<span class="tm-wx-icon">${a.weather.icon}</span>` +
-                `<span style="display:flex;flex-direction:column;align-items:flex-end;line-height:1;">` +
+                `<span style="display:flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1;">` +
                   `<span class="tm-wx-temp">${a.weather.tempC}°C</span>` +
-                  `<span style="font-size:1rem;filter:brightness(0.72);margin-top:2px;font-weight:500;">${tempF}°F</span>` +
+                  `<span class="tm-wx-f">${tempF}°F</span>` +
                 `</span>`;
               wxEl.title = a.weather.desc || '';
             }
@@ -1628,8 +2126,8 @@
                 ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="" loading="lazy">` : '<span class="tm-row-flag"></span>'}
                 <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${row.call} on QRZ.com" onclick="event.stopPropagation()">${row.call}</a>
               </div>
-              <div class="tm-truncate tm-p-name" data-pidx="${idx}" style="cursor:pointer;" title="Open ${row.call} card">${row.name}</div>
-              <div class="tm-truncate tm-mono tm-master">TG ${row.tgNum}</div>
+              <div class="tm-truncate tm-p-name" data-pidx="${idx}" style="cursor:pointer;" title="Open ${escHtml(row.call)} card">${escHtml(row.name)}</div>
+              <div><span class="tm-tg-row-pill is-primary">TG ${escHtml(row.tgNum)}</span></div>
               <div class="tm-right tm-mono"${row.isLive ? ` data-dur-idx="${idx}"` : ''}>${durTxt}</div>
               <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}"${!row.isLive ? ` data-ago-idx="${idx}"` : ''}>${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
             </div>`;
@@ -1654,21 +2152,25 @@
           }
         } else {
           const nextSSig = s.secondaryHistory
-            .map(r => `${r.call}|${r.name || ''}|${r.tgNum}|${r.iso || ''}|${r.isLive ? 1 : 0}|${r.ts || 0}`)
+            .map(r => `${r.call}|${r.name || ''}|${r.tgNum}|${r.iso || ''}|${r.isLive ? 1 : 0}|${r.dur || ''}|${r.ts || 0}`)
             .join(';');
           if (sListSig !== nextSSig) {
             sListSig = nextSSig;
-            sList.innerHTML = s.secondaryHistory.map((row, idx) => `
-              <div class="tm-s-row${row.isLive ? ' is-live' : ''}" data-promote="${row.tgNum}">
+            const nowMs = Date.now();
+            sList.innerHTML = s.secondaryHistory.map((row, idx) => {
+              const started = row.startMs || row.ts || nowMs;
+              const durTxt = row.isLive ? `${Math.max(0, Math.floor((nowMs - started) / 1000))}s` : (row.dur || '—');
+              return `<div class="tm-s-row${row.isLive ? ' is-live' : ''}">
                 <div class="tm-call-cell">
                   ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="" loading="lazy">` : '<span class="tm-row-flag"></span>'}
-                  <span class="tm-truncate">${row.call}</span>
+                  <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${escHtml(row.call)} on QRZ.com" onclick="event.stopPropagation()">${escHtml(row.call)}</a>
                 </div>
-                <div class="tm-truncate">${escHtml(row.name || '—')}</div>
-                <div class="tm-right tm-mono">${row.tgNum}</div>
+                <div class="tm-truncate tm-s-name" data-sidx="${idx}" style="cursor:pointer;" title="Open ${escHtml(row.call)} card">${escHtml(row.name || '—')}</div>
+                <div><button type="button" class="tm-tg-row-pill tm-tg-row-btn is-secondary" data-promote="${escHtml(row.tgNum)}" title="Switch Primary to TG ${escHtml(row.tgNum)}">TG ${escHtml(row.tgNum)}</button></div>
+                <div class="tm-right tm-mono"${row.isLive ? ` data-sdur-idx="${idx}"` : ''}>${durTxt}</div>
                 <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}"${!row.isLive ? ` data-sago-idx="${idx}"` : ''}>${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
-              </div>
-            `).join('');
+              </div>`;
+            }).join('');
           } else {
             tickTimes(s);
           }
@@ -1705,6 +2207,8 @@
       if (tabSecondaryBadge) tabSecondaryBadge.removeEventListener('click', onSecondaryBadgeClick);
       if (secondaryAddBtn) secondaryAddBtn.removeEventListener('click', onSecondaryBadgeClick);
       if (listenBtn) listenBtn.removeEventListener('click', onListen);
+      if (hoseClose) hoseClose.removeEventListener('click', closeHoseDrawer);
+      if (hosePopout) hosePopout.removeEventListener('click', onHosePopout);
       if (alertTopBtn) alertTopBtn.removeEventListener('click', onAlertTopClick);
       if (themeSel) themeSel.removeEventListener('change', onThemeChange);
       if (cfgBtn) cfgBtn.removeEventListener('click', openCfg);
@@ -1712,6 +2216,7 @@
       if (cfgCancelBtn) cfgCancelBtn.removeEventListener('click', closeCfg);
       if (cfgSaveBtn) cfgSaveBtn.removeEventListener('click', saveCfg);
       if (cfgDetectBtn) cfgDetectBtn.removeEventListener('click', onDetectGrid);
+      if (cfgPhotoFrameGroup) cfgPhotoFrameGroup.removeEventListener('click', onPhotoFrameSegClick);
       if (cfgBackdrop) cfgBackdrop.removeEventListener('click', onBackdropClick);
       if (tgAddBtn) tgAddBtn.removeEventListener('click', onAddTgSubmit);
       if (tgNumInput) tgNumInput.removeEventListener('keydown', onTgPopInputKeyDown);
@@ -1722,6 +2227,10 @@
         tgPopGrid.removeEventListener('keydown', onTgPopGridKeyDown);
       }
       if (tgPopover) tgPopover.remove();
+      if (hoseDrawer) {
+        if (hoseFrame) hoseFrame.src = 'about:blank';
+        hoseDrawer.remove();
+      }
       if (panelTabsEl) {
         panelTabsEl.removeEventListener('click', onPanelTabClick);
         panelTabsEl.removeEventListener('keydown', onPanelTabKeyDown);
