@@ -61,6 +61,25 @@
     return `${raw} TG${tg}`;
   }
 
+  function formatPrimaryPillLabel(tg) {
+    const clean = String(tg || '').trim();
+    return clean ? `TG ${clean}` : 'TG —';
+  }
+
+  function formatHeroTgLabel(s, tg) {
+    const clean = String(tg || '').trim();
+    if (!clean) return 'TG —';
+    const channels = (s && Array.isArray(s.channels)) ? s.channels : [];
+    const dir = (s && Array.isArray(s.tgDirectory)) ? s.tgDirectory : [];
+    const match =
+      channels.find(c => String(c.tg) === clean) ||
+      dir.find(c => String(c.tg) === clean);
+    const label = match && match.label ? String(match.label).trim() : '';
+    if (!label) return `TG ${clean}`;
+    if (new RegExp(`\\b${clean}\\b`).test(label)) return label;
+    return `${label} (${clean})`;
+  }
+
   function qrzUrl(cs) {
     const clean = String(cs || '').trim().toUpperCase().split('/')[0];
     return `https://www.qrz.com/db/${encodeURIComponent(clean)}`;
@@ -444,40 +463,105 @@
           }
           .tm-panel-tabs {
             display: none;
-            align-items: center;
-            gap: 6px;
+            align-items: stretch;
+            gap: 0;
             flex: 0 0 auto;
+            border: 1px solid var(--tm-border);
+            border-bottom: none;
+            border-radius: 14px 14px 0 0;
+            overflow: hidden;
+            background: transparent;
           }
           @media (orientation: portrait) {
+            .tm-bottom {
+              gap: 0;
+            }
+            .tm-bottom > .tm-panel {
+              border-top: none;
+              border-radius: 0 0 14px 14px;
+            }
+            .tm-bottom > .tm-panel > .tm-panel-head {
+              display: none;
+            }
             .tm-panel-tabs {
               display: flex;
             }
           }
           .tm-panel-tab {
+            position: relative;
             flex: 1 1 0;
-            padding: 7px 10px;
-            border-radius: 9px;
-            border: 1px solid var(--tm-border);
-            background: var(--tm-surface);
+            min-width: 0;
+            min-height: 50px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 10px 8px;
+            margin: 0;
+            border: none;
+            border-bottom: 1px solid var(--tm-border);
+            border-radius: 0;
+            background: rgba(0, 0, 0, 0.22);
+            background: color-mix(in srgb, var(--tm-pill-bg) 72%, transparent);
             color: var(--tm-muted);
-            font-size: 0.72rem;
+            font-size: 0.68rem;
             font-weight: 700;
-            letter-spacing: 0.05em;
+            letter-spacing: 0.03em;
             text-align: center;
             cursor: pointer;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            transition: background 0.15s ease, color 0.15s ease;
           }
-          .tm-panel-tab:hover { color: var(--tm-text); border-color: var(--tm-accent); }
+          .tm-panel-tab:focus-visible {
+            outline: 2px solid var(--tm-accent);
+            outline-offset: -2px;
+          }
+          .tm-tab-title {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+          }
+          .tm-tg-badge.tm-tab-pill {
+            flex: 0 0 auto;
+            min-height: 28px;
+            padding: 4px 9px;
+            font-size: 0.7rem;
+            line-height: 1;
+            margin-left: 2px;
+          }
+          .tm-panel-tab:hover:not(.active) {
+            color: var(--tm-text);
+            background: color-mix(in srgb, var(--tm-surface) 60%, var(--tm-pill-bg));
+          }
           .tm-panel-tab.active {
-            background: var(--tm-accent-bg);
-            border-color: var(--tm-accent);
+            background: var(--tm-surface);
+            border-bottom-color: transparent;
+            color: var(--tm-text);
+          }
+          .tm-panel-tab.active[data-tab="primary"] {
             color: var(--tm-accent);
           }
-          .tm-panel-tab.has-live:not(.active) {
-            border-color: var(--tm-live);
+          .tm-panel-tab.active[data-tab="secondary"] {
             color: var(--tm-live);
+          }
+          .tm-panel-tab.has-live:not(.active) {
+            color: var(--tm-live);
+          }
+          .tm-tab-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            flex: 0 0 auto;
+            background: currentColor;
+            opacity: 0.45;
+          }
+          .tm-panel-tab.active .tm-tab-dot,
+          .tm-panel-tab.has-live .tm-tab-dot {
+            opacity: 1;
+            box-shadow: 0 0 8px currentColor;
           }
 
           .tm-tg-popover {
@@ -683,24 +767,49 @@
     const secondaryAddBtn = r('secondaryAddBtn');
     const tgPopTitle = tgPopover.querySelector('[data-ref="tgPopTitle"]');
     const tgPopGrid = tgPopover.querySelector('[data-ref="tgPopGrid"]');
+    let lastPrimaryAnchor = primaryBadge;
     let lastSecAnchor = secondaryBadge;
 
     let activePanelTab = 'primary';
     let panelTabsEl = null;
     let tabPrimaryBtn = null;
     let tabSecondaryBtn = null;
+    let tabPrimaryBadge = null;
+    let tabSecondaryBadge = null;
 
     function syncPanelTabs() {
       if (!tmBottom) return;
       tmBottom.setAttribute('data-active-tab', activePanelTab);
-      if (tabPrimaryBtn) tabPrimaryBtn.classList.toggle('active', activePanelTab === 'primary');
-      if (tabSecondaryBtn) tabSecondaryBtn.classList.toggle('active', activePanelTab === 'secondary');
+      if (tabPrimaryBtn) {
+        const isActive = activePanelTab === 'primary';
+        tabPrimaryBtn.classList.toggle('active', isActive);
+        tabPrimaryBtn.setAttribute('aria-selected', String(isActive));
+      }
+      if (tabSecondaryBtn) {
+        const isActive = activePanelTab === 'secondary';
+        tabSecondaryBtn.classList.toggle('active', isActive);
+        tabSecondaryBtn.setAttribute('aria-selected', String(isActive));
+      }
     }
 
     const onPanelTabClick = (e) => {
-      const btn = e.target.closest('[data-tab]');
-      if (!btn) return;
-      const next = btn.getAttribute('data-tab');
+      if (e.target.closest('.tm-tab-pill')) return;
+      const tab = e.target.closest('[data-tab]');
+      if (!tab) return;
+      const next = tab.getAttribute('data-tab');
+      if (next === 'primary' || next === 'secondary') {
+        activePanelTab = next;
+        syncPanelTabs();
+      }
+    };
+
+    const onPanelTabKeyDown = (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target && e.target.closest && e.target.closest('.tm-tab-pill')) return;
+      const tab = e.target && e.target.closest ? e.target.closest('[data-tab]') : null;
+      if (!tab) return;
+      e.preventDefault();
+      const next = tab.getAttribute('data-tab');
       if (next === 'primary' || next === 'secondary') {
         activePanelTab = next;
         syncPanelTabs();
@@ -710,14 +819,26 @@
     if (tmBottom) {
       panelTabsEl = document.createElement('div');
       panelTabsEl.className = 'tm-panel-tabs';
+      panelTabsEl.setAttribute('role', 'tablist');
       panelTabsEl.setAttribute('data-ref', 'panelTabs');
       panelTabsEl.innerHTML =
-        `<button type="button" class="tm-panel-tab active" data-tab="primary">● PRIMARY</button>` +
-        `<button type="button" class="tm-panel-tab" data-tab="secondary">● SECONDARY</button>`;
+        `<div class="tm-panel-tab active" role="tab" tabindex="0" aria-selected="true" data-tab="primary">` +
+          `<span class="tm-tab-dot" aria-hidden="true"></span>` +
+          `<span class="tm-tab-title">PRIMARY</span>` +
+          `<button class="tm-tg-badge tm-tab-pill" data-ref="tabPrimaryBadge" type="button" title="Click to pick primary TG">TG —</button>` +
+        `</div>` +
+        `<div class="tm-panel-tab" role="tab" tabindex="0" aria-selected="false" data-tab="secondary">` +
+          `<span class="tm-tab-dot" aria-hidden="true"></span>` +
+          `<span class="tm-tab-title" data-ref="tabSecLabel">SECONDARY</span>` +
+          `<button class="tm-tg-badge secondary tm-tab-pill" data-ref="tabSecondaryBadge" type="button" title="Click to toggle secondary TGs">TG(s)</button>` +
+        `</div>`;
       tmBottom.prepend(panelTabsEl);
       tabPrimaryBtn = panelTabsEl.querySelector('[data-tab="primary"]');
       tabSecondaryBtn = panelTabsEl.querySelector('[data-tab="secondary"]');
+      tabPrimaryBadge = panelTabsEl.querySelector('[data-ref="tabPrimaryBadge"]');
+      tabSecondaryBadge = panelTabsEl.querySelector('[data-ref="tabSecondaryBadge"]');
       panelTabsEl.addEventListener('click', onPanelTabClick);
+      panelTabsEl.addEventListener('keydown', onPanelTabKeyDown);
       syncPanelTabs();
     }
 
@@ -738,11 +859,16 @@
     }
 
     function getVisibleAnchor(mode) {
-      if (mode !== 'secondary') return primaryBadge;
+      if (mode !== 'secondary') {
+        if (lastPrimaryAnchor && lastPrimaryAnchor.offsetParent !== null) return lastPrimaryAnchor;
+        if (tabPrimaryBadge && tabPrimaryBadge.offsetParent !== null) return tabPrimaryBadge;
+        return primaryBadge || tabPrimaryBadge;
+      }
       if (lastSecAnchor && lastSecAnchor.offsetParent !== null) return lastSecAnchor;
+      if (tabSecondaryBadge && tabSecondaryBadge.offsetParent !== null) return tabSecondaryBadge;
       if (secondaryBadge && secondaryBadge.offsetParent !== null) return secondaryBadge;
       if (secondaryAddBtn && secondaryAddBtn.offsetParent !== null) return secondaryAddBtn;
-      return secondaryBadge || secondaryAddBtn;
+      return secondaryBadge || secondaryAddBtn || tabSecondaryBadge;
     }
 
     function positionPopover(anchorEl) {
@@ -852,6 +978,7 @@
     const onPrimaryBadgeClick = (e) => {
       e.stopPropagation();
       if (!tgPopover) return;
+      lastPrimaryAnchor = e.currentTarget;
       if (openPicker === 'primary') {
         openPicker = null;
         tgPopover.classList.remove('open');
@@ -883,7 +1010,9 @@
       const path = e.composedPath();
       const inside = path.includes(tgPopover) ||
         (primaryBadge && path.includes(primaryBadge)) ||
+        (tabPrimaryBadge && path.includes(tabPrimaryBadge)) ||
         (secondaryBadge && path.includes(secondaryBadge)) ||
+        (tabSecondaryBadge && path.includes(tabSecondaryBadge)) ||
         (secondaryAddBtn && path.includes(secondaryAddBtn));
       if (!inside && !editingSlot) {
         openPicker = null;
@@ -1000,7 +1129,9 @@
     };
 
     if (primaryBadge) primaryBadge.addEventListener('click', onPrimaryBadgeClick);
+    if (tabPrimaryBadge) tabPrimaryBadge.addEventListener('click', onPrimaryBadgeClick);
     if (secondaryBadge) secondaryBadge.addEventListener('click', onSecondaryBadgeClick);
+    if (tabSecondaryBadge) tabSecondaryBadge.addEventListener('click', onSecondaryBadgeClick);
     if (secondaryAddBtn) secondaryAddBtn.addEventListener('click', onSecondaryBadgeClick);
     if (listenBtn) listenBtn.addEventListener('click', onListen);
     if (alertTopBtn) alertTopBtn.addEventListener('click', onAlertTopClick);
@@ -1040,15 +1171,23 @@
         }
       }
 
-      if (primaryBadge) {
-        const match = (s.channels || []).find(c => c.tg === s.primaryTg);
-        primaryBadge.textContent = formatBadgeLabel(match, s.primaryTg);
+      const primaryTxt = formatPrimaryPillLabel(s.primaryTg);
+      if (primaryBadge && primaryBadge.textContent !== primaryTxt) {
+        primaryBadge.textContent = primaryTxt;
+      }
+      if (tabPrimaryBadge && tabPrimaryBadge.textContent !== primaryTxt) {
+        tabPrimaryBadge.textContent = primaryTxt;
       }
 
+      const secCount = (s.secondaryTgs || []).length;
+      const secTxt = secCount > 0 ? `TG(s) (${secCount})` : 'TG(s)';
       if (secondaryBadge) {
-        const count = (s.secondaryTgs || []).length;
-        secondaryBadge.textContent = count > 0 ? `TG(s) (${count})` : 'TG(s)';
-        secondaryBadge.classList.toggle('has-active', count > 0);
+        if (secondaryBadge.textContent !== secTxt) secondaryBadge.textContent = secTxt;
+        secondaryBadge.classList.toggle('has-active', secCount > 0);
+      }
+      if (tabSecondaryBadge) {
+        if (tabSecondaryBadge.textContent !== secTxt) tabSecondaryBadge.textContent = secTxt;
+        tabSecondaryBadge.classList.toggle('has-active', secCount > 0);
       }
 
       syncTopAlertBadge();
@@ -1130,12 +1269,10 @@
       if (tmRoot) tmRoot.setAttribute('data-state', s.isTx ? 'tx' : 'idle');
       if (tmBottom) tmBottom.classList.toggle('no-secondary', !hasSecondary);
       if (tabSecondaryBtn) {
-        const secCount = (s.secondaryTgs || []).length;
         const secHasLive = (s.secondaryHistory || []).some(row => row && row.isLive);
-        const tabSig = `${secCount}|${secHasLive ? 1 : 0}`;
+        const tabSig = `${secHasLive ? 1 : 0}`;
         if (tabSig !== lastTabSecSig) {
           lastTabSecSig = tabSig;
-          tabSecondaryBtn.textContent = secCount > 0 ? `● SECONDARY (${secCount})` : '● SECONDARY';
           tabSecondaryBtn.classList.toggle('has-live', secHasLive);
         }
       }
@@ -1181,7 +1318,7 @@
         if (callEl) callEl.textContent = '—';
         if (nameEl) nameEl.textContent = 'Standby';
         if (locEl) locEl.textContent = `Listening on TG ${s.primaryTg}…`;
-        if (tgEl) tgEl.textContent = `TG ${s.primaryTg}`;
+        if (tgEl) tgEl.textContent = formatHeroTgLabel(s, s.primaryTg);
         if (timeEl) timeEl.textContent = '--:--';
         if (dateEl) dateEl.textContent = '—';
         if (wxEl) { wxEl.style.display = 'none'; wxSig = ''; }
@@ -1199,7 +1336,7 @@
         if (callEl && callEl.textContent !== a.cs) callEl.textContent = a.cs;
         if (nameEl && nameEl.textContent !== a.name) nameEl.textContent = a.name;
         if (locEl && locEl.textContent !== a.location) locEl.textContent = a.location;
-        const tgTxt = `TG ${a.tgNum} • TS${a.slot}`;
+        const tgTxt = formatHeroTgLabel(s, a.tgNum);
         if (tgEl && tgEl.textContent !== tgTxt) tgEl.textContent = tgTxt;
         if (timeEl && timeEl.textContent !== lt.time) timeEl.textContent = lt.time;
         if (dateEl && dateEl.textContent !== lt.date) dateEl.textContent = lt.date;
@@ -1351,7 +1488,9 @@
       if (pListEl) pListEl.removeEventListener('click', onPrimaryListClick);
       if (sListEl) sListEl.removeEventListener('click', onSecondaryListClick);
       if (primaryBadge) primaryBadge.removeEventListener('click', onPrimaryBadgeClick);
+      if (tabPrimaryBadge) tabPrimaryBadge.removeEventListener('click', onPrimaryBadgeClick);
       if (secondaryBadge) secondaryBadge.removeEventListener('click', onSecondaryBadgeClick);
+      if (tabSecondaryBadge) tabSecondaryBadge.removeEventListener('click', onSecondaryBadgeClick);
       if (secondaryAddBtn) secondaryAddBtn.removeEventListener('click', onSecondaryBadgeClick);
       if (listenBtn) listenBtn.removeEventListener('click', onListen);
       if (alertTopBtn) alertTopBtn.removeEventListener('click', onAlertTopClick);
@@ -1365,6 +1504,7 @@
       if (tgPopover) tgPopover.remove();
       if (panelTabsEl) {
         panelTabsEl.removeEventListener('click', onPanelTabClick);
+        panelTabsEl.removeEventListener('keydown', onPanelTabKeyDown);
         panelTabsEl.remove();
       }
       document.removeEventListener('click', onDocClick);
