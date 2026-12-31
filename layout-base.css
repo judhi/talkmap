@@ -113,8 +113,10 @@ canvas.tm-map-canvas {
 .tm-conn-dot.err { background: var(--tm-tx-border); }
 
 /* --- Hero Card --- */
-.tm-main { display: flex; align-items: flex-start; justify-content: flex-start; flex: 1 1 auto; min-height: 0; padding-top: 2px; overflow: hidden; pointer-events: none; }
-.tm-main [data-tm="hero"] { width: 100%; max-width: 1120px; pointer-events: none; }
+.tm-main { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; flex: 1 1 auto; min-height: 0; padding-top: 2px; overflow: hidden; pointer-events: none; }
+.tm-main::before { content: ''; flex: 1 1 0; min-height: 4px; max-height: 12vh; pointer-events: none; }
+.tm-main::after { content: ''; flex: 2.2 1 0; min-height: 4px; pointer-events: none; }
+.tm-main [data-tm="hero"] { flex: 0 0 auto; width: 100%; max-width: 1120px; pointer-events: none; }
 .tm-talker-card {
   pointer-events: auto; margin-top: 0; width: min(50%, 800px);
   background: var(--tm-surface); border: 1px solid var(--tm-border); border-radius: 18px;
@@ -139,7 +141,7 @@ canvas.tm-map-canvas {
 .tm-dist-bar { margin-top: 8px; font-size: 0.86rem; font-weight: 600; color: var(--tm-live); white-space: nowrap; }
 
 /* --- Primary & Secondary Bottom Panels --- */
-.tm-bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; flex: 0 0 auto; height: clamp(185px, 27vh, 265px); min-height: 0; }
+.tm-bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; flex: 0 0 auto; height: clamp(240px, 34vh, 330px); min-height: 0; }
 .tm-bottom.no-secondary { grid-template-columns: 1fr; }
 .tm-bottom.no-secondary .tm-sec-panel { display: none; }
 .tm-sec-add-btn { display: none; }
@@ -280,12 +282,14 @@ canvas.tm-map-canvas {
     padding-bottom: 0;
     overflow: hidden;
   }
+  .tm-main::before { flex: 0 0 2px; min-height: 2px; max-height: none; }
+  .tm-main::after { flex: 1 1 0; min-height: 4px; }
   .tm-main [data-tm="hero"] { max-width: none; }
   .tm-talker-card { width: 100%; max-width: none; padding: 12px 14px; border-radius: 14px; }
   .tm-callsign { font-size: clamp(1.6rem, 6.2vw, 2.3rem); }
   .tm-bottom {
     flex: 0 0 auto;
-    height: clamp(205px, 32dvh, 290px);
+    height: clamp(235px, 36dvh, 360px);
     max-height: none;
     min-height: 0;
     display: flex;
@@ -334,7 +338,7 @@ canvas.tm-map-canvas {
   .tm-callsign { font-size: clamp(1.65rem, 3vw, 2.5rem); }
   .tm-card-right { gap: 4px; }
   .tm-talker-time { margin-top: 0; font-size: clamp(1rem, 1.35vw, 1.35rem); }
-  .tm-bottom { height: clamp(155px, 28vh, 210px); }
+  .tm-bottom { height: clamp(195px, 33vh, 255px); }
 }
 
 /* --- Large / 2K Displays (1920px–2559px) --- */
@@ -345,7 +349,7 @@ canvas.tm-map-canvas {
   .tm-home-meta { font-size: 0.94rem; gap: 8px; }
   .tm-talker-card { width: min(48%, 960px); border-radius: 20px; }
   .tm-card-right { gap: 6px; }
-  .tm-bottom { height: clamp(235px, 26vh, 330px); gap: 14px; }
+  .tm-bottom { height: clamp(295px, 32vh, 390px); gap: 14px; }
   .tm-panel { padding: 10px 14px; border-radius: 16px; }
   .tm-panel-head { font-size: 0.84rem; padding-bottom: 7px; }
   .tm-col-head { font-size: 0.74rem; padding: 4px 10px; }
@@ -373,7 +377,7 @@ canvas.tm-map-canvas {
   .tm-talker-time { font-size: clamp(1.55rem, 1.7vw, 2.35rem); margin-top: 0; }
   .tm-talker-date { font-size: 1.04rem; margin-top: 0; }
   .tm-dist-bar { font-size: 1.1rem; margin-top: 12px; }
-  .tm-bottom { height: clamp(290px, 25vh, 430px); gap: 18px; }
+  .tm-bottom { height: clamp(360px, 31vh, 520px); gap: 18px; }
   .tm-panel { padding: 14px 20px; border-radius: 20px; }
   .tm-panel-head { font-size: 0.98rem; padding-bottom: 8px; }
   .tm-col-head { font-size: 0.84rem; padding: 5px 12px; }

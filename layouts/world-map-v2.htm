@@ -1,5 +1,5 @@
 <!-- TalkMap v2 Layout: Flat World Map (consolidated with layout-base.css + marker-overlay.js) -->
-<link rel="stylesheet" href="./layout-base.css?v=v23" />
+<link rel="stylesheet" href="./layout-base.css?v=v24" />
 
 <!-- Optional layout-specific override (uncomment to restore 55dvh bottom panel on mobile)
 <style>
@@ -52,6 +52,7 @@
   let focusX = viewW * 0.62;
   let focusY = viewH * 0.36;
 
+  const mainEl = shadow.querySelector('.tm-main');
   const heroEl = shadow.querySelector('.tm-talker-card');
   const bottomEl = shadow.getElementById('tmBottom');
 
@@ -141,6 +142,7 @@
       measureLayout();
       scheduleDraw();
     });
+    if (mainEl) ro.observe(mainEl);
     if (heroEl) ro.observe(heroEl);
     if (bottomEl) ro.observe(bottomEl);
   }
@@ -180,6 +182,7 @@
 
   function draw(now) {
     rafId = null;
+    measureLayout();
     const w = viewW, h = viewH;
 
     const targetZoom = state.isTx && state.active ? 3.0 : 1.0;
