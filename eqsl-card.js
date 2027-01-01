@@ -451,19 +451,18 @@
     return { x, y, visible: cosc >= 0, z: cosc };
   }
 
-  function drawGlobeBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto, hasCallerPhoto, fontScale) {
-    const bg = ctx.createLinearGradient(0, 0, W, topH);
-    bg.addColorStop(0, theme.bgTop);
-    bg.addColorStop(1, theme.bgBot);
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, topH);
+  function drawGlobeBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto, hasCallerPhoto, fontScale, box) {
+    const mapTop = box && Number.isFinite(box.top) ? box.top : 64;
+    const mapBottom = box && Number.isFinite(box.bottom) ? box.bottom : Math.round(topH * 0.92);
+    const fullH = box && Number.isFinite(box.fullH) ? box.fullH : topH;
+    const availH = Math.max(160, mapBottom - mapTop);
 
-    // Subtle background star/dot field on dark themes
+    // Subtle full-card background star/dot field on dark themes (no horizontal seam)
     if (theme.id !== 'light') {
       ctx.fillStyle = 'rgba(226, 232, 240, 0.16)';
-      for (let i = 0; i < 42; i++) {
+      for (let i = 0; i < 48; i++) {
         const sx = ((i * 293 + 91) % W);
-        const sy = ((i * 157 + 43) % topH);
+        const sy = ((i * 157 + 43) % fullH);
         const sr = (i % 3 === 0) ? 1.5 : 0.9;
         ctx.beginPath();
         ctx.arc(sx, sy, sr, 0, Math.PI * 2);
@@ -472,9 +471,9 @@
     }
 
     const cx = W * 0.50;
-    const cy = topH * 0.52;
+    const cy = Math.round((mapTop + mapBottom) / 2);
     const distKm = (hostCoord && callerCoord) ? haversineKm(hostCoord, callerCoord) : 0;
-    const radius = Math.min(topH * 0.44, W * 0.34);
+    const radius = Math.min(availH * 0.46, W * 0.34);
 
     const mid = midpointCoord(hostCoord, callerCoord);
     const cLat = Math.max(-68, Math.min(68, mid.lat));
@@ -619,19 +618,14 @@
     return distKm;
   }
 
-  function drawWorldBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto, hasCallerPhoto, fontScale) {
-    const bg = ctx.createLinearGradient(0, 0, 0, topH);
-    bg.addColorStop(0, theme.bgTop);
-    bg.addColorStop(1, theme.bgBot);
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, topH);
-
-    const padTop = 62;
-    const padBot = 14;
-    const padLeft = 24;
-    const padRight = 24;
-    const mapW = W - padLeft - padRight;
-    const mapH = topH - padTop - padBot;
+  function drawWorldBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto, hasCallerPhoto, fontScale, box) {
+    const mapTop = box && Number.isFinite(box.top) ? box.top : 64;
+    const mapBottom = box && Number.isFinite(box.bottom) ? box.bottom : Math.round(topH * 0.94);
+    const availH = Math.max(160, mapBottom - mapTop);
+    const mapH = availH;
+    const mapW = Math.min(W - 80, Math.round(mapH * 2.1));
+    const padTop = Math.round((mapTop + mapBottom - mapH) / 2);
+    const padLeft = Math.round((W - mapW) / 2);
 
     const mid = midpointCoord(hostCoord, callerCoord);
     const centerLon = (hostCoord && callerCoord) ? mid.lon : (hostCoord ? hostCoord.lon : 0);
@@ -871,7 +865,7 @@
     const fMeta = Math.round(20 * fontScale);
     const fCall = Math.round(72 * fontScale);
     const fName = Math.round(26 * fontScale);
-    const fOk = Math.round(28 * fontScale);
+    const fSeq = Math.round(18 * fontScale);
     const fWin = Math.round(25 * fontScale);
     const fPath = Math.round(22 * fontScale);
     const fIssued = Math.round(20 * fontScale);
@@ -890,9 +884,9 @@
     const opName = String(q.name || '').trim();
     const rightSubMaxPx = isWinner ? fWin : (estDistKm > 0 ? fPath : fIssued);
 
-    // Compute overlay vertical metrics bottom-up so scaled fonts never clip or overlap
-    const footBaseline = H - 16;
-    const footGap = Math.round(14 + fFoot * 0.5);
+    // Compute overlay vertical metrics bottom-up with generous bottom margin so scaled fonts never clip or overlap
+    const footBaseline = H - 34;
+    const footGap = Math.round(16 + fFoot * 0.5);
     const specValBaseline = footBaseline - footGap - Math.round(fFoot * 0.45);
     const specLblBaseline = specValBaseline - Math.round(fSpecVal * 1.15);
     const specLineY = specLblBaseline - Math.round(fSpecLbl * 1.15) - 6;
@@ -902,7 +896,7 @@
       : (specLineY - Math.round(18 + fCall * 0.1));
     const rightSubBaseline = specLineY - Math.round(16 + rightSubMaxPx * 0.15);
     const rightTopBaseline = rightSubBaseline - Math.round(rightSubMaxPx * 1.25 + 6);
-    const overlayContentTop = Math.min(callBaseline - Math.round(fCall * 0.85), rightTopBaseline - Math.round(fOk * 0.85));
+    const overlayContentTop = Math.min(callBaseline - Math.round(fCall * 0.85), rightTopBaseline - Math.round(fSeq * 0.85));
 
     // Globe & World Map occupy 80% of canvas height; lower QSO info overlays transparently
     const visualH = Math.round(H * 0.80);
@@ -916,6 +910,14 @@
     ctx.fillStyle = baseFill;
     ctx.fillRect(0, 0, W, H);
 
+    // Compute header baseline and open center band for Globe / World Map (symmetric margins)
+    const headerBaseline = Math.round(38 + Math.max(fQsl, fTitle) * 0.86);
+    const mapBox = {
+      top: Math.round(headerBaseline + 22),
+      bottom: Math.max(Math.round(headerBaseline + 22) + 180, overlayTop - 16),
+      fullH: H
+    };
+
     let distKm = 0;
     const applyClassicFilter = Boolean(theme.photoFilter && typeof ctx.filter === 'string');
 
@@ -923,29 +925,29 @@
       if (applyClassicFilter) {
         const off = document.createElement('canvas');
         off.width = W;
-        off.height = visualH;
+        off.height = H;
         const octx = off.getContext('2d');
-        distKm = drawGlobeBackdrop(octx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale);
+        distKm = drawGlobeBackdrop(octx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale, mapBox);
         ctx.save();
         try { ctx.filter = theme.photoFilter; } catch {}
         ctx.drawImage(off, 0, 0);
         ctx.restore();
       } else {
-        distKm = drawGlobeBackdrop(ctx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale);
+        distKm = drawGlobeBackdrop(ctx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale, mapBox);
       }
     } else if (style === 'world') {
       if (applyClassicFilter) {
         const off = document.createElement('canvas');
         off.width = W;
-        off.height = visualH;
+        off.height = H;
         const octx = off.getContext('2d');
-        distKm = drawWorldBackdrop(octx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale);
+        distKm = drawWorldBackdrop(octx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale, mapBox);
         ctx.save();
         try { ctx.filter = theme.photoFilter; } catch {}
         ctx.drawImage(off, 0, 0);
         ctx.restore();
       } else {
-        distKm = drawWorldBackdrop(ctx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale);
+        distKm = drawWorldBackdrop(ctx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale, mapBox);
       }
     } else {
       ctx.fillStyle = theme.bgBot || '#0a121c';
@@ -977,72 +979,20 @@
       }
     }
 
-    // Soft upward-blurred backdrop under the lower overlay (no hard border)
-    const fadeTop = Math.max(0, overlayTop - 76);
-    if (typeof ctx.filter === 'string') {
-      try {
-        const blurSrc = document.createElement('canvas');
-        blurSrc.width = W;
-        blurSrc.height = H;
-        blurSrc.getContext('2d').drawImage(canvas, 0, 0);
-
-        const blurLayer = document.createElement('canvas');
-        blurLayer.width = W;
-        blurLayer.height = H - fadeTop;
-        const bctx = blurLayer.getContext('2d');
-        bctx.filter = 'blur(10px)';
-        bctx.drawImage(blurSrc, 0, fadeTop, W, H - fadeTop, -12, -12, W + 24, H - fadeTop + 24);
-        bctx.filter = 'none';
-        bctx.globalCompositeOperation = 'destination-in';
-        const mask = bctx.createLinearGradient(0, 0, 0, H - fadeTop);
-        mask.addColorStop(0, 'rgba(0,0,0,0)');
-        mask.addColorStop(0.32, 'rgba(0,0,0,0.65)');
-        mask.addColorStop(1, 'rgba(0,0,0,1)');
-        bctx.fillStyle = mask;
-        bctx.fillRect(0, 0, W, H - fadeTop);
-        ctx.drawImage(blurLayer, 0, fadeTop);
-      } catch {}
-    }
-
-    // Transparent overlay band, feathered subtly upward (adapts to dark custom font colors)
-    const scrim = ctx.createLinearGradient(0, fadeTop, 0, H);
-    if (useLightOverlay) {
-      scrim.addColorStop(0, 'rgba(248, 250, 252, 0)');
-      scrim.addColorStop(0.28, 'rgba(248, 250, 252, 0.50)');
-      scrim.addColorStop(0.45, 'rgba(248, 250, 252, 0.72)');
-      scrim.addColorStop(1, 'rgba(248, 250, 252, 0.86)');
-    } else {
-      scrim.addColorStop(0, 'rgba(4, 9, 18, 0)');
-      scrim.addColorStop(0.28, 'rgba(4, 9, 18, 0.24)');
-      scrim.addColorStop(0.45, 'rgba(4, 9, 18, 0.36)');
-      scrim.addColorStop(1, 'rgba(4, 9, 18, 0.52)');
-    }
-    ctx.fillStyle = scrim;
-    ctx.fillRect(0, fadeTop, W, H - fadeTop);
-
-    // Ink colors for overlay & top header
-    const ovInk = customFontColor || '#f8fafc';
-    const ovSub = customFontColor ? hexToRgba(customFontColor, 0.88) : '#dbe7f3';
-    const ovMuted = customFontColor ? hexToRgba(customFontColor, 0.74) : '#bfd0e2';
-    const ovAccent = customAccentColor || (theme.id === 'light' ? '#7dd3fc' : (theme.id === 'classic' ? '#f0d9b5' : theme.accent));
-    const ovOk = customAccentColor || (theme.id === 'light' ? (useLightOverlay ? '#047857' : '#6ee7b7') : (useLightOverlay ? '#047857' : theme.ok));
-    const ovGoldText = theme.id === 'light' ? (useLightOverlay ? '#92400e' : '#fde68a') : (useLightOverlay ? '#92400e' : theme.goldText);
+    // Ink colors directly from theme / custom settings (no blur or scrim shading)
+    const isLightSurface = theme.id === 'light';
+    const ovInk = customFontColor || theme.ink;
+    const ovSub = customFontColor ? hexToRgba(customFontColor, 0.88) : theme.inkSub;
+    const ovMuted = customFontColor ? hexToRgba(customFontColor, 0.74) : theme.inkMuted;
+    const ovAccent = customAccentColor || theme.accent;
+    const ovGoldText = theme.goldText;
     const hdrInk = customFontColor || theme.ink;
     const hdrSub = customFontColor ? hexToRgba(customFontColor, 0.82) : theme.inkSub;
     const hdrAccent = customAccentColor || theme.accent;
 
-    // Top scrim & header: "QSL!" before event name (top left), evCode · de HOST (top right)
-    const headerBaseline = Math.round(18 + Math.max(fQsl, fTitle) * 0.86);
-    const topScrimH = Math.max(96, headerBaseline + 48);
-    const topGrad = ctx.createLinearGradient(0, 0, 0, topScrimH);
-    topGrad.addColorStop(0, useLightOverlay ? 'rgba(248, 250, 252, 0.88)' : theme.topScrim);
-    topGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = topGrad;
-    ctx.fillRect(0, 0, W, topScrimH);
-
+    // Header: "QSL!" before event name (top left), de HOST (top right), generous top margin
     const evTitle = String(ev.eventName || 'SES / Net Event');
-    const evCode = String(ev.eventCode || '');
-    const metaStr = `${evCode}  ·  de ${hostCall}`;
+    const metaStr = `de ${hostCall}`;
 
     ctx.textAlign = 'right';
     ctx.font = `500 ${fMeta}px "IBM Plex Mono", ui-monospace, monospace`;
@@ -1066,7 +1016,7 @@
     // NCS QRZ photo: top right, directly below NCS info
     if (hasNcsPhoto) {
       const ncsSize = 112;
-      const ncsY = Math.max(62, headerBaseline + 16);
+      const ncsY = Math.max(82, headerBaseline + 18);
       drawPhotoBadge(ctx, opts.ncsImg, ncsShape, W - 40 - ncsSize, ncsY, ncsSize, theme, isWinner ? theme.gold : hdrAccent, '');
     }
 
@@ -1084,7 +1034,7 @@
       drawPhotoBadge(ctx, opts.callerImg, callerShape, 40, callerBadgeY, callerSize, theme, isWinner ? theme.gold : ovAccent, '');
     }
 
-    ctx.fillStyle = ovInk;
+    ctx.fillStyle = ovAccent;
     ctx.font = `700 ${fCall}px "IBM Plex Mono", ui-monospace, monospace`;
     ctx.fillText(callerCall, 40, callBaseline, Math.round(W * 0.45));
 
@@ -1096,9 +1046,11 @@
 
     ctx.textAlign = 'right';
     const seqLabel = q.seq ? `Seq #${String(q.seq).padStart(3, '0')}` : '';
-    ctx.fillStyle = ovOk;
-    ctx.font = `700 ${fOk}px "Plus Jakarta Sans", -apple-system, sans-serif`;
-    ctx.fillText(seqLabel ? `QSO Confirmed  ·  ${seqLabel}` : 'QSO Confirmed', W - 40, rightTopBaseline, Math.round(W * 0.50));
+    if (seqLabel) {
+      ctx.fillStyle = ovSub;
+      ctx.font = `600 ${fSeq}px "IBM Plex Mono", ui-monospace, monospace`;
+      ctx.fillText(seqLabel, W - 40, rightTopBaseline, Math.round(W * 0.50));
+    }
 
     if (isWinner) {
       const totalPad = String(prize.total || 0).padStart(3, '0');
@@ -1117,7 +1069,7 @@
     }
     ctx.textAlign = 'left';
 
-    ctx.fillStyle = useLightOverlay ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.24)';
+    ctx.fillStyle = isLightSurface ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.24)';
     ctx.fillRect(40, specLineY, W - 80, 1);
 
     const modeLabel = q.submode ? `${q.mode || 'DV'}/${q.submode}` : (q.mode || '—');
@@ -1150,9 +1102,7 @@
 
     ctx.fillStyle = ovMuted;
     ctx.font = `500 ${fFoot}px "Plus Jakarta Sans", -apple-system, sans-serif`;
-    const footDist = distKm > 0 ? `  ·  ${distKm.toLocaleString()} km` : '';
-    const footTg = tgVal ? `  ·  TG ${tgVal}` : '';
-    ctx.fillText(`To: ${callerCall}  ·  ${evTitle}${footTg}${footDist}  ·  TalkMap NCS eQSL`, 40, footBaseline, W - 80);
+    ctx.fillText('TalkMap eQSL', 40, footBaseline, W - 80);
   }
 
   window.__tmEqslCard = {
