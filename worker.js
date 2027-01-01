@@ -1324,7 +1324,7 @@ export default {
     };
 
     const USAGE_HEADER_CALL_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,15}$/;
-    const USAGE_DEDUP_WINDOW_MS = 4 * 60 * 60 * 1000; // 4 hours per callsign+mode (KV free-tier safe)
+    const USAGE_DEDUP_WINDOW_MS = 60 * 60 * 1000; // 1 hour per callsign+mode
 
     // Passive callsign usage tracker from query headers (deduped in-memory per isolate, non-blocking)
     const trackUsageFromHeaders = () => {
@@ -2236,9 +2236,18 @@ export default {
           const allowCallerDesign = body.allowCallerDesign !== undefined
             ? Boolean(body.allowCallerDesign)
             : Boolean(existing.allowCallerDesign);
-          const allowCallerPhoto = body.allowCallerPhoto !== undefined
-            ? Boolean(body.allowCallerPhoto)
-            : Boolean(existing.allowCallerPhoto);
+          const rawCallerShape = String(body.callerPhotoShape || "").toLowerCase();
+          const allowCallerPhoto = body.callerPhotoShape !== undefined
+            ? (rawCallerShape === "rounded" || rawCallerShape === "circle")
+            : (body.allowCallerPhoto !== undefined
+              ? Boolean(body.allowCallerPhoto)
+              : Boolean(existing.allowCallerPhoto));
+          const existingCallerShape = (existing.callerPhotoShape === "rounded" || existing.callerPhotoShape === "circle")
+            ? existing.callerPhotoShape
+            : "circle";
+          const callerPhotoShape = !allowCallerPhoto
+            ? "none"
+            : ((rawCallerShape === "rounded" || rawCallerShape === "circle") ? rawCallerShape : existingCallerShape);
           if ((cardStyle === "globe" || cardStyle === "world" || allowCallerDesign) && !hostGrid) {
             return eqslJson({ ok: false, error: "Enter a valid 4- or 6-character Maidenhead grid locator (e.g. LL75NB) for Globe/World Map or caller design selection." }, 400);
           }
@@ -2294,6 +2303,7 @@ export default {
             imageMime,
             allowCallerDesign,
             allowCallerPhoto,
+            callerPhotoShape,
             ncsPhotoShape: finalNcsShape,
             hasNcsPhoto: Boolean(finalNcsShape !== "none" && hasNcsBytes),
             ncsPhotoMime: hasNcsBytes ? ncsPhotoMime : "",
@@ -2340,7 +2350,13 @@ export default {
             const cardAccentColor = sanitizeEqslHexColor(body.cardAccentColor);
             const hostGrid = normalizeEqslGrid(body.hostGrid);
             const allowCallerDesign = Boolean(body.allowCallerDesign);
-            const allowCallerPhoto = body.allowCallerPhoto !== undefined ? Boolean(body.allowCallerPhoto) : true;
+            const rawCallerShape = String(body.callerPhotoShape || "").toLowerCase();
+            const allowCallerPhoto = body.callerPhotoShape !== undefined
+              ? (rawCallerShape === "rounded" || rawCallerShape === "circle")
+              : (body.allowCallerPhoto !== undefined ? Boolean(body.allowCallerPhoto) : true);
+            const callerPhotoShape = !allowCallerPhoto
+              ? "none"
+              : ((rawCallerShape === "rounded" || rawCallerShape === "circle") ? rawCallerShape : "circle");
             if ((cardStyle === "globe" || cardStyle === "world" || allowCallerDesign) && !hostGrid) {
               return eqslJson({ ok: false, error: "Enter a valid 4- or 6-character Maidenhead grid locator (e.g. LL75NB) for Globe/World Map or caller design selection." }, 400);
             }
@@ -2387,6 +2403,7 @@ export default {
               hasImage: Boolean(parsedImg.bytes),
               allowCallerDesign,
               allowCallerPhoto,
+              callerPhotoShape,
               ncsPhotoShape: parsedNcsImg.bytes ? ncsPhotoShape : "none",
               hasNcsPhoto: Boolean(parsedNcsImg.bytes),
               ncsPhotoMime: parsedNcsImg.mime,

@@ -1059,9 +1059,11 @@
           activeState.customAccentColor = String(data.event.cardAccentColor || '').toUpperCase();
           activeState.showCallerPhoto = Boolean(data.event.allowCallerPhoto);
           activeState.callerPhotoNote = '';
-          activeState.callerPhotoShape = (data.event.ncsPhotoShape === 'rounded' || data.event.ncsPhotoShape === 'circle')
-            ? data.event.ncsPhotoShape
-            : 'circle';
+          activeState.callerPhotoShape = (data.event.callerPhotoShape === 'rounded' || data.event.callerPhotoShape === 'circle')
+            ? data.event.callerPhotoShape
+            : ((data.event.ncsPhotoShape === 'rounded' || data.event.ncsPhotoShape === 'circle')
+              ? data.event.ncsPhotoShape
+              : 'circle');
 
           const cardStyle = String(data.event.cardStyle || 'photo').toLowerCase();
           const tasks = [];

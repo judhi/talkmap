@@ -2201,7 +2201,13 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
       const cardAccentColor = sanitizeEqslHexColor(body.cardAccentColor);
       const hostGrid = normalizeEqslGrid(body.hostGrid);
       const allowCallerDesign = Boolean(body.allowCallerDesign);
-      const allowCallerPhoto = body.allowCallerPhoto !== undefined ? Boolean(body.allowCallerPhoto) : true;
+      const rawCallerShape = String(body.callerPhotoShape || '').toLowerCase();
+      const allowCallerPhoto = body.callerPhotoShape !== undefined
+        ? (rawCallerShape === 'rounded' || rawCallerShape === 'circle')
+        : (body.allowCallerPhoto !== undefined ? Boolean(body.allowCallerPhoto) : true);
+      const callerPhotoShape = !allowCallerPhoto
+        ? 'none'
+        : ((rawCallerShape === 'rounded' || rawCallerShape === 'circle') ? rawCallerShape : 'circle');
       if ((cardStyle === 'globe' || cardStyle === 'world' || allowCallerDesign) && !hostGrid) {
         return res.status(400).json({ ok: false, error: 'Enter a valid 4- or 6-character Maidenhead grid locator (e.g. LL75NB) for Globe/World Map or caller design selection.' });
       }
@@ -2251,6 +2257,7 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
         hasImage: Boolean(parsedImg.buf),
         allowCallerDesign,
         allowCallerPhoto,
+        callerPhotoShape,
         ncsPhotoShape: ncsImgBuf ? ncsPhotoShape : 'none',
         hasNcsPhoto: Boolean(ncsImgBuf),
         ncsPhotoMime,
@@ -2352,9 +2359,18 @@ app.post('/eqsl/update-design', express.json({ limit: '1500kb' }), async (req, r
     const allowCallerDesign = body.allowCallerDesign !== undefined
       ? Boolean(body.allowCallerDesign)
       : Boolean(existing.meta.allowCallerDesign);
-    const allowCallerPhoto = body.allowCallerPhoto !== undefined
-      ? Boolean(body.allowCallerPhoto)
-      : Boolean(existing.meta.allowCallerPhoto);
+    const rawCallerShape = String(body.callerPhotoShape || '').toLowerCase();
+    const allowCallerPhoto = body.callerPhotoShape !== undefined
+      ? (rawCallerShape === 'rounded' || rawCallerShape === 'circle')
+      : (body.allowCallerPhoto !== undefined
+        ? Boolean(body.allowCallerPhoto)
+        : Boolean(existing.meta.allowCallerPhoto));
+    const existingCallerShape = (existing.meta.callerPhotoShape === 'rounded' || existing.meta.callerPhotoShape === 'circle')
+      ? existing.meta.callerPhotoShape
+      : 'circle';
+    const callerPhotoShape = !allowCallerPhoto
+      ? 'none'
+      : ((rawCallerShape === 'rounded' || rawCallerShape === 'circle') ? rawCallerShape : existingCallerShape);
     if ((cardStyle === 'globe' || cardStyle === 'world' || allowCallerDesign) && !hostGrid) {
       return res.status(400).json({ ok: false, error: 'Enter a valid 4- or 6-character Maidenhead grid locator (e.g. LL75NB) for Globe/World Map or caller design selection.' });
     }
@@ -2400,6 +2416,7 @@ app.post('/eqsl/update-design', express.json({ limit: '1500kb' }), async (req, r
       imageMime: nextImgMime,
       allowCallerDesign,
       allowCallerPhoto,
+      callerPhotoShape,
       ncsPhotoShape: finalNcsShape,
       hasNcsPhoto: Boolean(finalNcsShape !== 'none' && nextNcsBuf),
       ncsPhotoMime: nextNcsBuf ? nextNcsMime : '',
@@ -2449,7 +2466,7 @@ const USAGE_CALL_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,15}$/;
 const USAGE_DEL_RE = /^[A-Z0-9/]{2,15}$/;
 const USAGE_MODES = new Set(['main', 'ncs']);
 const USAGE_MAX_RECORDS = 2000;
-const USAGE_DEDUP_MS = 4 * 60 * 60 * 1000; // skip redundant writes within 4h per call+mode+op
+const USAGE_DEDUP_MS = 60 * 60 * 1000; // skip redundant writes within 1h per call+mode+op
 const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const ADMIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const ADMIN_MAX_FAILS = 5;

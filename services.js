@@ -865,7 +865,7 @@
     ? 'https://talkmap.judhi.workers.dev'
     : '';
   const USAGE_CALL_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,15}$/;
-  const USAGE_THROTTLE_MS = 4 * 60 * 60 * 1000; // 4 hours per mode (keeps counter low-volume)
+  const USAGE_THROTTLE_MS = 60 * 60 * 1000; // 1 hour per mode
   const USAGE_HEARTBEAT_CHECK_MS = 15 * 60 * 1000; // check every 15m while tab is visible
 
   function reportUsage(rawCall, rawMode, rawOperator, force) {

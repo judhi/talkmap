@@ -2030,16 +2030,25 @@
               <div class="ncs-hint" id="eqslNcsPhotoNote">Optionally show your profile photo from QRZ.com on the card.</div>
             </div>
 
+            <!-- Optional Caller QRZ Photo badge (applies to Photo, Globe, and World Map) -->
+            <div style="border-top:1px solid #e2e8f0;padding-top:10px;display:flex;flex-direction:column;gap:6px;">
+              <div class="eqsl-row" style="justify-content:space-between;">
+                <span class="ev-field-lbl" style="margin:0;">Caller QRZ Photo Badge (Optional)</span>
+                <div class="ev-filter-group" role="group" aria-label="Caller QRZ photo shape">
+                  <button type="button" data-caller-shape="none" id="eqslCallerNoneBtn">None</button>
+                  <button type="button" data-caller-shape="rounded" id="eqslCallerRoundedBtn">Rounded Square</button>
+                  <button type="button" class="is-active" data-caller-shape="circle" id="eqslCallerCircleBtn">Circle</button>
+                </div>
+              </div>
+              <div class="ncs-hint" id="eqslCallerPhotoNote">Optionally show each caller&rsquo;s profile photo from QRZ.com on the card.</div>
+            </div>
+
             <!-- Caller customization options -->
             <div style="border-top:1px solid #e2e8f0;padding-top:10px;display:flex;flex-direction:column;gap:6px;">
               <div class="ev-field-lbl" style="margin:0;">Caller Options</div>
               <label class="ncs-check-lbl" style="font-size:12.5px;">
                 <input type="checkbox" id="evAllowCallerDesign" />
                 Allow callers to choose their own card design &amp; color theme
-              </label>
-              <label class="ncs-check-lbl" style="font-size:12.5px;">
-                <input type="checkbox" id="evAllowCallerPhoto" checked />
-                Allow callers to show their own QRZ.com photo on the card
               </label>
             </div>
           </div>
@@ -2228,7 +2237,7 @@
   </div>
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script src="services.js?v=v41"></script>
+  <script src="services.js?v=v42"></script>
   <script src="eqsl-card.js?v=v7"></script>
   <script>
     (function () {
@@ -4167,7 +4176,10 @@
       const eqslCancelDesignBtn = document.getElementById('eqslCancelDesignBtn');
       const eqslSaveDesignBtn = document.getElementById('eqslSaveDesignBtn');
       const evAllowCallerDesign = document.getElementById('evAllowCallerDesign');
-      const evAllowCallerPhoto = document.getElementById('evAllowCallerPhoto');
+      const eqslCallerNoneBtn = document.getElementById('eqslCallerNoneBtn');
+      const eqslCallerRoundedBtn = document.getElementById('eqslCallerRoundedBtn');
+      const eqslCallerCircleBtn = document.getElementById('eqslCallerCircleBtn');
+      const eqslCallerPhotoNote = document.getElementById('eqslCallerPhotoNote');
       const eqslCreatePublishBtn = document.getElementById('eqslCreatePublishBtn');
       const eqslCancelBtn = document.getElementById('eqslCancelBtn');
 
@@ -4252,6 +4264,7 @@
         ncsPhotoDataUrl: '',
         ncsPhotoImg: null,
         ncsPhotoLoading: false,
+        callerPhotoShape: 'circle',
         cropImg: null,
         cropObjUrl: '',
         cropZoom: 1,
@@ -4720,6 +4733,18 @@
         eqslNcsRoundedBtn.classList.toggle('is-active', eqslState.ncsPhotoShape === 'rounded');
         eqslNcsCircleBtn.classList.toggle('is-active', eqslState.ncsPhotoShape === 'circle');
 
+        const cShape = (eqslState.callerPhotoShape === 'rounded' || eqslState.callerPhotoShape === 'circle')
+          ? eqslState.callerPhotoShape
+          : 'none';
+        eqslCallerNoneBtn.classList.toggle('is-active', cShape === 'none');
+        eqslCallerRoundedBtn.classList.toggle('is-active', cShape === 'rounded');
+        eqslCallerCircleBtn.classList.toggle('is-active', cShape === 'circle');
+        if (eqslCallerPhotoNote) {
+          eqslCallerPhotoNote.textContent = cShape === 'none'
+            ? 'Caller QRZ photo badge disabled.'
+            : `Callers can show their QRZ.com photo (${cShape === 'circle' ? 'circle' : 'rounded square'}).`;
+        }
+
         if (style === 'photo') {
           drawCropperCanvas();
         } else {
@@ -4902,6 +4927,13 @@
       [eqslNcsNoneBtn, eqslNcsRoundedBtn, eqslNcsCircleBtn].forEach(btn => {
         btn.addEventListener('click', () => {
           selectNcsPhotoShape(btn.dataset.ncsShape || 'none');
+        });
+      });
+
+      [eqslCallerNoneBtn, eqslCallerRoundedBtn, eqslCallerCircleBtn].forEach(btn => {
+        btn.addEventListener('click', () => {
+          eqslState.callerPhotoShape = btn.dataset.callerShape || 'none';
+          syncCardDesignUI();
         });
       });
 
@@ -5365,7 +5397,10 @@
         eqslMatchPrefixReadout.textContent = `"${ev.commentPrefix || ev.eventName}"`;
         const styleLbl = ev.cardStyle === 'globe' ? 'Globe' : (ev.cardStyle === 'world' ? 'World Map' : 'Photo');
         const themeLbl = ev.cardStyle === 'photo' ? '' : (String(ev.cardTheme || 'midnight').replace(/^\w/, c => c.toUpperCase()));
-        const callerOpts = [ev.allowCallerDesign ? 'Design' : '', ev.allowCallerPhoto ? 'QRZ Photo' : ''].filter(Boolean);
+        const callerPhotoLbl = ev.allowCallerPhoto
+          ? `QRZ Photo${(ev.callerPhotoShape === 'rounded' || ev.callerPhotoShape === 'circle') ? ` (${ev.callerPhotoShape})` : ''}`
+          : '';
+        const callerOpts = [ev.allowCallerDesign ? 'Design' : '', callerPhotoLbl].filter(Boolean);
         const fontPct = Math.round(((Number(ev.cardFontScale) || 1)) * 100);
         const fontLbl = fontPct !== 100 ? `Font ${fontPct}%` : '';
         eqslActiveDesignSummary.textContent = [
@@ -5652,7 +5687,10 @@
         const cardTheme = eqslState.cardTheme || 'midnight';
         const hostGrid = evCreateHostGrid.value.trim().toUpperCase();
         const allowCallerDesign = Boolean(evAllowCallerDesign.checked);
-        const allowCallerPhoto = Boolean(evAllowCallerPhoto.checked);
+        const callerPhotoShape = (eqslState.callerPhotoShape === 'rounded' || eqslState.callerPhotoShape === 'circle')
+          ? eqslState.callerPhotoShape
+          : 'none';
+        const allowCallerPhoto = callerPhotoShape !== 'none';
         const ncsPhotoShape = (eqslState.ncsPhotoDataUrl && eqslState.ncsPhotoShape !== 'none')
           ? eqslState.ncsPhotoShape
           : 'none';
@@ -5708,6 +5746,7 @@
           hostGrid,
           allowCallerDesign,
           allowCallerPhoto,
+          callerPhotoShape,
           ncsPhotoShape,
           qsos: []
         };
@@ -5757,7 +5796,11 @@
         eqslState.ncsPhotoShape = ev.ncsPhotoShape || 'none';
         evCreateHostGrid.value = ev.hostGrid || String(store.getSnapshot().homeGrid || '').trim().toUpperCase();
         evAllowCallerDesign.checked = Boolean(ev.allowCallerDesign);
-        evAllowCallerPhoto.checked = Boolean(ev.allowCallerPhoto);
+        eqslState.callerPhotoShape = !ev.allowCallerPhoto
+          ? 'none'
+          : ((ev.callerPhotoShape === 'rounded' || ev.callerPhotoShape === 'circle')
+            ? ev.callerPhotoShape
+            : ((ev.ncsPhotoShape === 'rounded' || ev.ncsPhotoShape === 'circle') ? ev.ncsPhotoShape : 'circle'));
         if (eqslDesignEditor.parentElement !== eqslLiveDesignSlot) {
           eqslLiveDesignSlot.appendChild(eqslDesignEditor);
         }
@@ -5779,7 +5822,10 @@
         const cardTheme = eqslState.cardTheme || 'midnight';
         const hostGrid = evCreateHostGrid.value.trim().toUpperCase();
         const allowCallerDesign = Boolean(evAllowCallerDesign.checked);
-        const allowCallerPhoto = Boolean(evAllowCallerPhoto.checked);
+        const callerPhotoShape = (eqslState.callerPhotoShape === 'rounded' || eqslState.callerPhotoShape === 'circle')
+          ? eqslState.callerPhotoShape
+          : 'none';
+        const allowCallerPhoto = callerPhotoShape !== 'none';
         const ncsPhotoShape = eqslState.ncsPhotoShape || 'none';
 
         if ((cardStyle === 'globe' || cardStyle === 'world' || allowCallerDesign) && (!window.__tmEqslCard || !window.__tmEqslCard.isValidGrid(hostGrid))) {
@@ -5796,6 +5842,7 @@
           hostGrid,
           allowCallerDesign,
           allowCallerPhoto,
+          callerPhotoShape,
           ncsPhotoShape
         };
         if (eqslState.cropImg) {
