@@ -238,7 +238,7 @@
   </main>
 
   <script>
-    const PROXY_URL = (location.hostname === "judhi.github.io")
+    const PROXY_URL = (["judhi.github.io", "talkmap.net", "www.talkmap.net"].includes(location.hostname))
       ? "https://talkmap.judhi.workers.dev"
       : "/api/qrz";
 

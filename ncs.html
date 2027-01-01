@@ -1652,7 +1652,7 @@
       </div>
       <div class="ncs-modal-ftr">
         <button id="cancelLogModal">Cancel</button>
-        <button class="btn-green" id="confirmLogBtn">Confirm</button>
+        <button class="btn-green" id="confirmLogBtn">Confirm [Enter]</button>
       </div>
     </div>
   </div>
@@ -1736,10 +1736,6 @@
           <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">QTH Locator (Maidenhead)</span>
           <input type="text" id="cfgGrid" style="width:100%;" placeholder="LL75NB" />
         </label>
-        <label>
-          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Frequency (MHz)</span>
-          <input type="text" id="cfgFreq" style="width:100%;" placeholder="e.g. 434.500" />
-        </label>
         <div class="ncs-divider"></div>
         <div class="ncs-sec-title">
           <span>QRZ Logbook (Optional)</span>
@@ -1786,19 +1782,10 @@
           </div>
           <div class="ncs-grid-2">
             <label>
-              <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Mode</span>
-              <select id="cfgQrzMode" style="width:100%;">
-                <option value="auto">Auto (DMR / D-STAR)</option>
-                <option value="DIGITALVOICE:DMR">DIGITALVOICE / DMR</option>
-                <option value="DIGITALVOICE:DSTAR">DIGITALVOICE / DSTAR</option>
-                <option value="DMR">DMR (Legacy)</option>
-                <option value="DSTAR">DSTAR (Legacy)</option>
-              </select>
-            </label>
-            <label>
               <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">TX Power (W)</span>
               <input type="text" id="cfgQrzPwr" inputmode="decimal" maxlength="10" style="width:100%;" placeholder="e.g. 5" />
             </label>
+            <div aria-hidden="true"></div>
           </div>
           <div class="ncs-grid-2">
             <label>
@@ -1929,14 +1916,42 @@
             </label>
           </div>
 
+          <div id="eqslCreateRadioSlot">
+            <div class="eqsl-section" id="eqslNetRadioBox" style="padding:10px 12px;">
+              <div class="ev-grid-2">
+                <label>
+                  <span class="ev-field-lbl">Frequency (MHz)</span>
+                  <input type="text" id="cfgFreq" style="width:100%;" placeholder="e.g. 434.500" />
+                </label>
+                <label>
+                  <span class="ev-field-lbl">Mode</span>
+                  <select id="cfgQrzMode" style="width:100%;">
+                    <option value="auto">Auto (DMR / D-STAR)</option>
+                    <option value="DIGITALVOICE:DMR">DIGITALVOICE / DMR</option>
+                    <option value="DIGITALVOICE:DSTAR">DIGITALVOICE / DSTAR</option>
+                    <option value="DMR">DMR (Legacy)</option>
+                    <option value="DSTAR">DSTAR (Legacy)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="ncs-hint">Used automatically when logging check-ins (saved locally right away).</div>
+            </div>
+          </div>
+
           <div id="eqslCreateDesignSlot">
           <div class="eqsl-section" id="eqslDesignEditor">
-            <div class="eqsl-row" style="justify-content:space-between;">
+            <div class="eqsl-row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <div class="ev-sec-title">Card Design</div>
-              <div class="ev-filter-group" role="group" aria-label="eQSL card design">
-                <button type="button" class="is-active" data-card-style="photo" id="eqslStylePhotoBtn">Photo</button>
-                <button type="button" data-card-style="globe" id="eqslStyleGlobeBtn">Globe</button>
-                <button type="button" data-card-style="world" id="eqslStyleWorldBtn">World Map</button>
+              <div class="eqsl-row" style="gap:8px;flex-wrap:wrap;">
+                <div class="ev-filter-group" role="group" aria-label="eQSL preview type">
+                  <button type="button" class="is-active" data-preview-mode="normal" id="eqslPreviewNormalBtn">Normal</button>
+                  <button type="button" data-preview-mode="winner" id="eqslPreviewWinnerBtn">Winner</button>
+                </div>
+                <div class="ev-filter-group" role="group" aria-label="eQSL card design">
+                  <button type="button" class="is-active" data-card-style="photo" id="eqslStylePhotoBtn">Photo</button>
+                  <button type="button" data-card-style="globe" id="eqslStyleGlobeBtn">Globe</button>
+                  <button type="button" data-card-style="world" id="eqslStyleWorldBtn">World Map</button>
+                </div>
               </div>
             </div>
 
@@ -2074,6 +2089,8 @@
             <div class="ncs-hint" id="eqslActiveDesc" style="display:none;"></div>
           </div>
 
+          <div id="eqslRunningRadioSlot"></div>
+
           <!-- Live Card Design Editor -->
           <div class="eqsl-section" id="eqslLiveDesignSection">
             <div class="eqsl-row" style="justify-content:space-between;">
@@ -2098,43 +2115,38 @@
               <h3 class="ev-sec-title">Populate Event Log</h3>
               <button type="button" class="btn-sm" id="eqslReloadServerBtn">Reload Server Logs</button>
             </div>
-            <div class="ncs-hint">Choose one or more sources to combine. Entries matching <strong id="eqslMatchPrefixReadout">—</strong> at the start of their comment are loaded, checked against logs already on the server, and deduplicated by <strong>callsign + band + mode + UTC hour</strong>.</div>
+            <div class="ncs-hint">Click any source button below to load matching entries. Entries starting with <strong id="eqslMatchPrefixReadout">—</strong> are checked against logs already on the server and deduplicated by <strong>callsign + band + mode + UTC hour</strong>.</div>
 
             <div class="ev-src-list">
               <div class="ev-src-row">
-                <label class="ncs-check-lbl">
-                  <input type="checkbox" id="eqslChkSrcAdif" /> Upload ADIF / CSV file
-                </label>
-                <div class="eqsl-row" id="eqslSrcAdifControls" style="display:none;">
-                  <input type="file" id="eqslAdifFile" accept=".adi,.adif,.csv,.txt" />
+                <span style="font-size:13px;font-weight:600;color:#1e293b;">ADIF / CSV File</span>
+                <div class="eqsl-row" style="gap:8px;">
+                  <input type="file" id="eqslAdifFile" accept=".adi,.adif,.csv,.txt" style="display:none;" />
+                  <button type="button" class="btn-sm" id="eqslLoadAdifBtn">Upload ADIF / CSV File</button>
                 </div>
               </div>
 
               <div class="ev-src-row" id="eqslSrcQrzRow">
-                <label class="ncs-check-lbl">
-                  <input type="checkbox" id="eqslChkSrcQrz" /> Get from QRZ.com log
-                </label>
-                <div class="eqsl-row" id="eqslSrcQrzControls" style="display:none;">
-                  <select id="eqslQrzMax" style="width:155px;">
+                <span style="font-size:13px;font-weight:600;color:#1e293b;">QRZ.com Logbook</span>
+                <div class="eqsl-row" id="eqslSrcQrzControls" style="gap:8px;">
+                  <select id="eqslQrzMax" style="width:148px;">
                     <option value="100">Up to 100 QSOs</option>
                     <option value="250" selected>Up to 250 QSOs</option>
                     <option value="500">Up to 500 QSOs</option>
                     <option value="1000">Up to 1,000 QSOs</option>
                   </select>
+                  <button type="button" class="btn-sm" id="eqslLoadQrzBtn">Get from QRZ.com Log</button>
                 </div>
               </div>
               <div class="ev-qrz-opt-note" id="eqslSrcQrzNote" style="display:none;">QRZ.com log sync is optional — connect a QRZ Logbook key in Settings.</div>
 
               <div class="ev-src-row">
-                <label class="ncs-check-lbl">
-                  <input type="checkbox" id="eqslChkSrcNcs" /> Retrieve from current NCS log list
-                </label>
-                <span class="ncs-hint eqsl-mono" id="eqslSrcNcsCount">0 confirmed</span>
+                <span style="font-size:13px;font-weight:600;color:#1e293b;">Current NCS Log List <span class="ncs-hint eqsl-mono" id="eqslSrcNcsCount" style="margin-left:6px;font-weight:400;">0 confirmed</span></span>
+                <button type="button" class="btn-sm" id="eqslLoadNcsBtn">Retrieve from Current NCS Log List</button>
               </div>
             </div>
 
-            <div class="eqsl-row" style="justify-content:space-between;">
-              <button type="button" id="eqslLoadSourcesBtn">Load Selected Sources</button>
+            <div class="eqsl-row" style="justify-content:flex-end;">
               <button type="button" class="ev-btn-primary" id="eqslPublishBtn" disabled>Upload New QSOs</button>
             </div>
 
@@ -2239,7 +2251,6 @@
       <div class="ncs-modal-ftr">
         <div class="ev-ftr-hint" id="eqslFooterHint">Events auto-expire after their stop date (max 7 days). No QRZ keys or raw emails are stored.</div>
         <div class="ev-ftr-actions">
-          <button type="button" id="eqslSignOutBtn" style="display:none;">Sign Out</button>
           <button type="button" id="eqslCancelBtn">Cancel</button>
           <button type="button" class="ev-btn-primary" id="eqslCreatePublishBtn" style="display:none;">Publish Event</button>
         </div>
@@ -2248,8 +2259,8 @@
   </div>
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script src="services.js?v=v42"></script>
-  <script src="eqsl-card.js?v=v7"></script>
+  <script src="services.js?v=v43"></script>
+  <script src="eqsl-card.js?v=v8"></script>
   <script>
     (function () {
       'use strict';
@@ -2265,7 +2276,9 @@
       const LS_NCS_QRZ_KEY = 'talkmap_ncs_qrz_key_v1';
       const LS_NCS_QRZ_CFG = 'talkmap_ncs_qrz_cfg_v1';
       const LS_NCS_QRZ_24H = 'talkmap_ncs_qrz_24h_cache_v1';
-      const NCS_QRZ_PROXY_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+      const IS_STATIC_PROD = (typeof location !== 'undefined') &&
+        ['judhi.github.io', 'talkmap.net', 'www.talkmap.net'].includes(location.hostname);
+      const NCS_QRZ_PROXY_BASE = IS_STATIC_PROD
         ? 'https://talkmap.judhi.workers.dev/logbook'
         : '/logbook';
       const DAY_MS = 24 * 60 * 60 * 1000;
@@ -3085,7 +3098,7 @@
       // Automatic callsign profile lookup (name, Maidenhead grid locator, and address info)
       const manCallEl = document.getElementById('manCall');
       const manLookupInfoEl = document.getElementById('manLookupInfo');
-      const QRZ_PROFILE_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+      const QRZ_PROFILE_BASE = IS_STATIC_PROD
         ? 'https://talkmap.judhi.workers.dev/?call='
         : '/api/qrz?call=';
       let lookupTimer = null;
@@ -3453,7 +3466,7 @@
               <div class="top-sub">
                 <div class="top-note">${escHtml(item.note || 'Ready to log or mark No copy.')}</div>
                 <div class="top-btns">
-                  <button class="btn-green btn-sm" data-log="${safeCall}">Log</button>
+                  <button class="btn-green btn-sm" data-log="${safeCall}">Log [Ctrl-L]</button>
                   <button class="btn-red btn-sm" data-nocopy="${safeCall}">No copy</button>
                 </div>
               </div>
@@ -3771,8 +3784,8 @@
         const confirmBtn = document.getElementById('confirmLogBtn');
         confirmBtn.disabled = false;
         confirmBtn.textContent = !ncsQrz.verified
-          ? 'Confirm'
-          : (ncsQrzCfg.uploadMode === 'auto' ? 'Confirm & Upload' : 'Confirm (Pending)');
+          ? 'Confirm [Enter]'
+          : (ncsQrzCfg.uploadMode === 'auto' ? 'Confirm & Upload [Enter]' : 'Confirm [Enter]');
 
         updateLogDupBanner(item.call);
         modalLog.classList.add('open');
@@ -4113,11 +4126,16 @@
           refreshLocalWeather();
         }
         ncs.operator = document.getElementById('cfgOperator').value.trim();
-        ncs.freq = document.getElementById('cfgFreq').value.trim();
+        const cfgFreqEl = document.getElementById('cfgFreq');
+        if (cfgFreqEl) ncs.freq = cfgFreqEl.value.trim();
+        const cfgModeEl = document.getElementById('cfgQrzMode');
+        if (cfgModeEl) {
+          ncsQrzCfg.modeOverride = cfgModeEl.value || 'auto';
+          saveNcsQrzCfg();
+        }
         if (ncsQrz.verified) {
           ncsQrzCfg.uploadMode = document.getElementById('cfgQrzUploadMode').value === 'manual' ? 'manual' : 'auto';
           ncsQrzCfg.band = document.getElementById('cfgQrzBand').value;
-          ncsQrzCfg.modeOverride = document.getElementById('cfgQrzMode').value || 'auto';
           ncsQrzCfg.txPwr = document.getElementById('cfgQrzPwr').value.replace(/[^0-9.]/g, '').slice(0, 10);
           ncsQrzCfg.rstSent = document.getElementById('cfgQrzRstSent').value.trim().slice(0, 8) || '59';
           ncsQrzCfg.rstRcvd = document.getElementById('cfgQrzRstRcvd').value.trim().slice(0, 8) || '59';
@@ -4137,10 +4155,10 @@
       // =========================================================================
       // <CALLSIGN> Event Manager (Create Event + 16:10 Cropper + Populate Log)
       // =========================================================================
-      const EQSL_API_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+      const EQSL_API_BASE = IS_STATIC_PROD
         ? 'https://talkmap.judhi.workers.dev'
         : '';
-      const EQSL_SHORT_ORIGIN = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+      const EQSL_SHORT_ORIGIN = IS_STATIC_PROD
         ? 'https://talkmap.judhi.workers.dev'
         : location.origin;
 
@@ -4214,21 +4232,23 @@
       const eqslVerifyPass = document.getElementById('eqslVerifyPass');
       const eqslVerifyPassConfirm = document.getElementById('eqslVerifyPassConfirm');
       const eqslVerifySubmitBtn = document.getElementById('eqslVerifySubmitBtn');
-      const eqslSignOutBtn = document.getElementById('eqslSignOutBtn');
       const eqslPopulateSection = document.getElementById('eqslPopulateSection');
+      const eqslCreateRadioSlot = document.getElementById('eqslCreateRadioSlot');
+      const eqslRunningRadioSlot = document.getElementById('eqslRunningRadioSlot');
+      const eqslNetRadioBox = document.getElementById('eqslNetRadioBox');
+      const eqslPreviewNormalBtn = document.getElementById('eqslPreviewNormalBtn');
+      const eqslPreviewWinnerBtn = document.getElementById('eqslPreviewWinnerBtn');
       const eqslReloadServerBtn = document.getElementById('eqslReloadServerBtn');
       const eqslMatchPrefixReadout = document.getElementById('eqslMatchPrefixReadout');
-      const eqslChkSrcAdif = document.getElementById('eqslChkSrcAdif');
-      const eqslSrcAdifControls = document.getElementById('eqslSrcAdifControls');
       const eqslAdifFile = document.getElementById('eqslAdifFile');
+      const eqslLoadAdifBtn = document.getElementById('eqslLoadAdifBtn');
       const eqslSrcQrzRow = document.getElementById('eqslSrcQrzRow');
       const eqslSrcQrzNote = document.getElementById('eqslSrcQrzNote');
-      const eqslChkSrcQrz = document.getElementById('eqslChkSrcQrz');
       const eqslSrcQrzControls = document.getElementById('eqslSrcQrzControls');
       const eqslQrzMax = document.getElementById('eqslQrzMax');
-      const eqslChkSrcNcs = document.getElementById('eqslChkSrcNcs');
+      const eqslLoadQrzBtn = document.getElementById('eqslLoadQrzBtn');
       const eqslSrcNcsCount = document.getElementById('eqslSrcNcsCount');
-      const eqslLoadSourcesBtn = document.getElementById('eqslLoadSourcesBtn');
+      const eqslLoadNcsBtn = document.getElementById('eqslLoadNcsBtn');
       const eqslPublishBtn = document.getElementById('eqslPublishBtn');
       const eqslImportSummary = document.getElementById('eqslImportSummary');
       const eqslReviewBody = document.getElementById('eqslReviewBody');
@@ -4267,6 +4287,7 @@
         // Cropper state (16:10 canvas = 1280x800)
         cardStyle: 'photo',
         cardTheme: 'midnight',
+        previewWinner: false,
         cardFontScale: 1,
         cardFontColor: '',
         cardAccentColor: '',
@@ -4497,7 +4518,16 @@
         ctx.font = '600 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
         ctx.fillText('QSO details area (keep main subject above this line)', 28, H - bandH + 30);
 
+        const isPvWinner = Boolean(eqslState.previewWinner);
+        if (isPvWinner) {
+          ctx.save();
+          ctx.strokeStyle = '#F59E0B';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(3, 3, W - 6, H - 6);
+          ctx.restore();
+        }
         const pvInk = fColor || '#F8FAFC';
+        const callBaseline = H - Math.round(110 + fScale * 18);
         ctx.save();
         ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
         ctx.shadowBlur = 12;
@@ -4507,7 +4537,43 @@
         ctx.fillText('QSL!', 40, Math.round(38 + 36 * fScale * 0.86));
         ctx.fillStyle = aColor;
         ctx.font = `700 ${sampleCallPx}px "IBM Plex Mono", ui-monospace, monospace`;
-        ctx.fillText('CALLSIGN', 40, H - Math.round(110 + fScale * 18), Math.round(W * 0.48));
+        const sampleMaxW = Math.round(W * 0.48);
+        ctx.fillText('CALLSIGN', 40, callBaseline, sampleMaxW);
+        if (isPvWinner) {
+          const cw = Math.min(sampleMaxW, ctx.measureText('CALLSIGN').width);
+          const outerR = Math.round(sampleCallPx * 0.24);
+          const innerR = Math.round(outerR * 0.46);
+          const sx = 40 + cw + Math.round(sampleCallPx * 0.24);
+          const sy = callBaseline - Math.round(sampleCallPx * 0.66);
+          ctx.beginPath();
+          for (let i = 0; i < 10; i++) {
+            const ang = (-Math.PI / 2) + i * (Math.PI / 5);
+            const r = i % 2 === 0 ? outerR : innerR;
+            const px = sx + Math.cos(ang) * r;
+            const py = sy + Math.sin(ang) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fillStyle = '#FBBF24';
+          ctx.fill();
+
+          const pathBaseline = callBaseline + Math.round(20 * fScale);
+          const fWinSub = Math.round(21 * fScale);
+          const fCongrats = Math.round(42 * fScale);
+          const winSubY = pathBaseline - Math.round(22 * fScale * 1.48);
+          const congratsY = winSubY - Math.round(fWinSub * 1.55);
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#FBBF24';
+          ctx.font = `italic 700 ${fCongrats}px "Brush Script MT", "Segoe Script", "Apple Chancery", "Snell Roundhand", cursive`;
+          ctx.fillText('Congratulations!', W - 40, congratsY, Math.round(W * 0.50));
+          ctx.font = `700 ${fWinSub}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+          ctx.fillText('winner #01', W - 40, winSubY, Math.round(W * 0.48));
+          ctx.fillStyle = pvInk;
+          ctx.font = `600 ${Math.round(20 * fScale)}px "IBM Plex Mono", ui-monospace, monospace`;
+          ctx.fillText('Path: 5,420 km (3,368 mi)', W - 40, pathBaseline, Math.round(W * 0.50));
+          ctx.textAlign = 'left';
+        }
         ctx.fillStyle = pvInk;
         ctx.font = `600 ${sampleLblPx}px "Plus Jakarta Sans", -apple-system, sans-serif`;
         ctx.globalAlpha = 0.88;
@@ -4692,7 +4758,7 @@
           qso: getSamplePreviewQso(),
           ncsImg: eqslState.ncsPhotoImg,
           rings: eqslState.worldRings,
-          prize: null
+          prize: eqslState.previewWinner ? { serial: '01', total: 10 } : null
         });
       }
 
@@ -4709,6 +4775,8 @@
 
       function syncCardDesignUI() {
         const style = eqslState.cardStyle;
+        if (eqslPreviewNormalBtn) eqslPreviewNormalBtn.classList.toggle('is-active', !eqslState.previewWinner);
+        if (eqslPreviewWinnerBtn) eqslPreviewWinnerBtn.classList.toggle('is-active', Boolean(eqslState.previewWinner));
         eqslStylePhotoBtn.classList.toggle('is-active', style === 'photo');
         eqslStyleGlobeBtn.classList.toggle('is-active', style === 'globe');
         eqslStyleWorldBtn.classList.toggle('is-active', style === 'world');
@@ -5172,7 +5240,7 @@
         });
 
         if (!rowsHtml.length) {
-          eqslReviewBody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:18px;">No logs uploaded yet. Select a source above and click Load Selected Sources.</td></tr>`;
+          eqslReviewBody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:18px;">No logs uploaded yet. Click one of the source buttons above to load matching QSOs.</td></tr>`;
         } else {
           eqslReviewBody.innerHTML = rowsHtml.join('');
         }
@@ -5396,8 +5464,13 @@
         eqslCreateView.style.display = mode === 'create' ? 'flex' : 'none';
         eqslRunningView.style.display = mode === 'running' ? 'flex' : 'none';
         eqslCreatePublishBtn.style.display = mode === 'create' ? 'inline-flex' : 'none';
-        eqslSignOutBtn.style.display = (mode !== 'auth' && !qrzActive && Boolean(eqslState.sessionToken)) ? 'inline-flex' : 'none';
         eqslCancelBtn.textContent = mode === 'create' ? 'Cancel' : 'Close';
+
+        // Sync Freq & Mode inputs inside Create/Manage Event modal
+        const cfgFreqEl = document.getElementById('cfgFreq');
+        const cfgModeEl = document.getElementById('cfgQrzMode');
+        if (cfgFreqEl && document.activeElement !== cfgFreqEl) cfgFreqEl.value = ncs.freq || '';
+        if (cfgModeEl) cfgModeEl.value = ncsQrzCfg.modeOverride || 'auto';
 
         if (mode === 'auth') {
           const liveSnap = store.getSnapshot();
@@ -5416,6 +5489,9 @@
           return;
         }
         if (mode === 'create') {
+          if (eqslNetRadioBox && eqslCreateRadioSlot && eqslNetRadioBox.parentElement !== eqslCreateRadioSlot) {
+            eqslCreateRadioSlot.appendChild(eqslNetRadioBox);
+          }
           eqslLiveDesignEditorWrap.style.display = 'none';
           if (eqslDesignEditor.parentElement !== eqslCreateDesignSlot) {
             eqslCreateDesignSlot.appendChild(eqslDesignEditor);
@@ -5426,13 +5502,15 @@
         }
         if (mode !== 'running' || !eqslState.hostActiveEvent) return;
 
+        if (eqslNetRadioBox && eqslRunningRadioSlot && eqslNetRadioBox.parentElement !== eqslRunningRadioSlot) {
+          eqslRunningRadioSlot.appendChild(eqslNetRadioBox);
+        }
+
         // Show optional QRZ.com log sync row only when a verified QRZ API key is connected
         if (qrzActive) {
           eqslSrcQrzRow.style.display = 'flex';
           eqslSrcQrzNote.style.display = 'none';
         } else {
-          eqslChkSrcQrz.checked = false;
-          eqslSrcQrzControls.style.display = 'none';
           eqslSrcQrzRow.style.display = 'none';
           eqslSrcQrzNote.style.display = 'block';
         }
@@ -5705,24 +5783,29 @@
         await refreshHostActiveEvent();
       });
 
-      eqslSignOutBtn.addEventListener('click', async () => {
-        const tok = eqslState.sessionToken;
-        if (tok) {
-          await fetch(`${EQSL_API_BASE}/eqsl/auth/logout`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${tok}` },
-            cache: 'no-store'
-          }).catch(() => {});
-        }
-        clearEqslSession();
-        eqslState.hostActiveEvent = null;
-        eqslState.hostPrizes = null;
-        eqslState.existingServerQsos = [];
-        eqslState.stagedNewQsos = [];
-        eqslState.lastStats = null;
-        eqslSetStatus(eqslHostStatus, 'Signed out.', '');
-        updateHeaderMeta();
-        syncEventModalView('auth');
+      // Auto-save Freq & Mode edits inside Create/Manage Event modal
+      const cfgFreqLiveEl = document.getElementById('cfgFreq');
+      const cfgModeLiveEl = document.getElementById('cfgQrzMode');
+      if (cfgFreqLiveEl) {
+        cfgFreqLiveEl.addEventListener('input', () => {
+          ncs.freq = cfgFreqLiveEl.value.trim();
+          saveNcs();
+        });
+      }
+      if (cfgModeLiveEl) {
+        cfgModeLiveEl.addEventListener('change', () => {
+          ncsQrzCfg.modeOverride = cfgModeLiveEl.value || 'auto';
+          saveNcsQrzCfg();
+        });
+      }
+
+      // Card preview Normal / Winner toggle
+      [eqslPreviewNormalBtn, eqslPreviewWinnerBtn].forEach(btn => {
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+          eqslState.previewWinner = btn.dataset.previewMode === 'winner';
+          syncCardDesignUI();
+        });
       });
 
       // Open / Close modal (now available to all operators — QRZ API key optional)
@@ -5949,14 +6032,6 @@
         syncEventModalView('running');
       });
 
-      // Combinable source checkboxes
-      eqslChkSrcAdif.addEventListener('change', () => {
-        eqslSrcAdifControls.style.display = eqslChkSrcAdif.checked ? 'flex' : 'none';
-      });
-      eqslChkSrcQrz.addEventListener('change', () => {
-        eqslSrcQrzControls.style.display = eqslChkSrcQrz.checked ? 'flex' : 'none';
-      });
-
       // Reload existing logs from server
       eqslReloadServerBtn.addEventListener('click', async () => {
         if (!eqslState.hostActiveEvent) return;
@@ -5969,42 +6044,104 @@
         renderEqslReviewTable();
       });
 
-      // Load & combine selected sources, deduplicated against server logs by (call, band, mode, UTC hour)
-      eqslLoadSourcesBtn.addEventListener('click', async () => {
+      function stageIncomingEqslQsos(rawRecords, sourceNote, qrzDiag) {
         const ev = eqslState.hostActiveEvent;
         if (!ev) return;
-        const useAdif = eqslChkSrcAdif.checked;
-        const useQrz = hasQrzEventKey() && eqslChkSrcQrz.checked;
-        const useNcs = eqslChkSrcNcs.checked;
-        if (!useAdif && !useQrz && !useNcs) {
-          eqslSetStatus(eqslHostStatus, 'Check at least one log source to load.', 'is-warn');
-          return;
-        }
         const prefixNorm = normPrefix(ev.commentPrefix || ev.eventName);
-        const rawCombined = [];
-        const notes = [];
+        const removedKeys = eqslState.removedServerKeys || new Set();
+        const serverKeys = new Set(
+          eqslState.existingServerQsos.map(eqslDedupKey).filter(k => !removedKeys.has(k))
+        );
+        const existingStaged = eqslState.stagedNewQsos || [];
+        const newMap = new Map();
+        existingStaged.forEach(q => {
+          newMap.set(eqslDedupKey(q), q);
+        });
+        let dupSkipped = 0;
+        let nonMatch = 0;
+        let addedNow = 0;
 
-        eqslLoadSourcesBtn.disabled = true;
-        eqslSetStatus(eqslHostStatus, 'Loading selected sources…', '');
-
-        try {
-          if (useAdif) {
-            const file = eqslAdifFile.files && eqslAdifFile.files[0];
-            if (!file) {
-              eqslSetStatus(eqslHostStatus, 'Choose an ADIF or CSV file first (or uncheck Upload ADIF / CSV).', 'is-warn');
-              eqslLoadSourcesBtn.disabled = false;
-              return;
+        for (const q of rawRecords) {
+          const base = eqslStripBase(q.call);
+          if (!base || q.qso_date.length !== 8 || q.time_on.length < 4) { nonMatch++; continue; }
+          if (!q.comment || !commentMatchesPrefix(q.comment, prefixNorm)) { nonMatch++; continue; }
+          const key = eqslDedupKey(q);
+          if (serverKeys.has(key)) {
+            dupSkipped++;
+            continue;
+          }
+          if (newMap.has(key)) {
+            dupSkipped++;
+            if (eqslQsoRichness(q) > eqslQsoRichness(newMap.get(key))) {
+              newMap.set(key, q);
             }
+            continue;
+          }
+          newMap.set(key, q);
+          addedNow++;
+        }
+
+        const processed = rawRecords.length;
+        const mergedNew = Array.from(newMap.values()).sort((a, b) => (a.qso_date + a.time_on).localeCompare(b.qso_date + b.time_on));
+        eqslState.stagedNewQsos = mergedNew;
+        eqslState.lastStats = { processed, dupSkipped, nonMatch };
+        const summaryBits = [
+          `Loaded ${processed} record${processed === 1 ? '' : 's'} (${sourceNote})`,
+          `${addedNow} new`,
+          `${dupSkipped} duplicate/already on server`
+        ];
+        if (nonMatch > 0) summaryBits.push(`${nonMatch} didn't match "${ev.commentPrefix || ev.eventName}"`);
+
+        let statusMsg = `${summaryBits[0]} — ${summaryBits.slice(1).join(', ')}.`;
+        if (addedNow > 0) {
+          statusMsg += ' Review below and click Upload New QSOs to save.';
+        } else if (qrzDiag) {
+          const bits = [];
+          if (qrzDiag.dateFilter) bits.push(`queried ${qrzDiag.dateFilter}`);
+          if (qrzDiag.dateRange) bits.push(`found dates ${qrzDiag.dateRange}`);
+          if (qrzDiag.sampleComments.length && nonMatch > 0) bits.push(`latest comments: ${qrzDiag.sampleComments.join(', ')}`);
+          if (qrzDiag.truncated) bits.push('QRZ scan hit page cap');
+          if (bits.length) statusMsg += ` QRZ ${bits.join('; ')}.`;
+        }
+        eqslSetStatus(eqslHostStatus, statusMsg, addedNow > 0 ? 'is-ok' : 'is-warn');
+        renderEqslReviewTable();
+      }
+
+      // Individual Source Button 1: Upload ADIF / CSV File
+      if (eqslLoadAdifBtn && eqslAdifFile) {
+        eqslLoadAdifBtn.addEventListener('click', () => {
+          if (!eqslState.hostActiveEvent) return;
+          eqslAdifFile.click();
+        });
+        eqslAdifFile.addEventListener('change', async () => {
+          const file = eqslAdifFile.files && eqslAdifFile.files[0];
+          if (!file || !eqslState.hostActiveEvent) return;
+          eqslLoadAdifBtn.disabled = true;
+          eqslSetStatus(eqslHostStatus, `Reading ${file.name}…`, '');
+          try {
             const text = await file.text();
             const isCsv = /\.csv$/i.test(file.name) || !/<eor>/i.test(text);
             const recs = isCsv ? parseClientCsvRecords(text) : parseClientAdifRecords(text);
-            recs.forEach(r => rawCombined.push(normalizeEventQso(r, isCsv ? 'CSV' : 'ADIF')));
-            notes.push(`${file.name}: ${recs.length}`);
+            const norm = recs.map(r => normalizeEventQso(r, isCsv ? 'CSV' : 'ADIF'));
+            stageIncomingEqslQsos(norm, `${file.name}: ${recs.length}`, null);
+          } catch {
+            eqslSetStatus(eqslHostStatus, 'Could not read ADIF/CSV file.', 'is-err');
+          } finally {
+            eqslAdifFile.value = '';
+            eqslLoadAdifBtn.disabled = false;
           }
+        });
+      }
 
-          let qrzDiag = null;
-          if (useQrz) {
-            const maxNum = Number(eqslQrzMax.value) || 250;
+      // Individual Source Button 2: Get from QRZ.com Log
+      if (eqslLoadQrzBtn) {
+        eqslLoadQrzBtn.addEventListener('click', async () => {
+          const ev = eqslState.hostActiveEvent;
+          if (!ev || !hasQrzEventKey()) return;
+          const maxNum = Number(eqslQrzMax.value) || 250;
+          eqslLoadQrzBtn.disabled = true;
+          eqslSetStatus(eqslHostStatus, 'Fetching QRZ.com log…', '');
+          try {
             const qrzRes = await callNcsQrzProxy('/fetch', {
               max: maxNum,
               newest: true,
@@ -6013,14 +6150,11 @@
             });
             if (!qrzRes.ok) {
               eqslSetStatus(eqslHostStatus, qrzRes.error || 'Could not fetch QRZ.com log.', 'is-err');
-              eqslLoadSourcesBtn.disabled = false;
               return;
             }
             const recs = qrzRes.records || [];
             const normalizedQrz = recs.map(r => normalizeEventQso(r, 'QRZ.com'));
-            normalizedQrz.forEach(r => rawCombined.push(r));
             const totalScanned = Number(qrzRes.totalFetched) || recs.length;
-            notes.push(totalScanned > recs.length ? `QRZ: ${recs.length}/${totalScanned}` : `QRZ: ${recs.length}`);
             const dates = normalizedQrz.map(r => r.qso_date).filter(d => d.length === 8).sort();
             const sampleComments = [];
             const seenSamples = new Set();
@@ -6032,7 +6166,7 @@
               seenSamples.add(shortC);
               sampleComments.push(`"${shortC}"`);
             }
-            qrzDiag = {
+            const qrzDiag = {
               count: recs.length,
               totalScanned,
               dateFilter: qrzRes.dateFilter || '',
@@ -6040,70 +6174,22 @@
               dateRange: dates.length ? `${eqslFmtDate(dates[0])} to ${eqslFmtDate(dates[dates.length - 1])}` : '',
               sampleComments
             };
+            const note = totalScanned > recs.length ? `QRZ: ${recs.length}/${totalScanned}` : `QRZ: ${recs.length}`;
+            stageIncomingEqslQsos(normalizedQrz, note, qrzDiag);
+          } finally {
+            eqslLoadQrzBtn.disabled = false;
           }
+        });
+      }
 
-          if (useNcs) {
-            const localQsos = ncs.confirmed.map(mapConfirmedRowToEventQso);
-            localQsos.forEach(r => rawCombined.push(r));
-            notes.push(`NCS: ${localQsos.length}`);
-          }
-
-          // Deduplicate strictly by (baseCall, band, mode, UTC hour) against active server logs (excluding rows staged for removal)
-          const removedKeys = eqslState.removedServerKeys || new Set();
-          const serverKeys = new Set(
-            eqslState.existingServerQsos.map(eqslDedupKey).filter(k => !removedKeys.has(k))
-          );
-          const newMap = new Map();
-          let dupSkipped = 0;
-          let nonMatch = 0;
-
-          for (const q of rawCombined) {
-            const base = eqslStripBase(q.call);
-            if (!base || q.qso_date.length !== 8 || q.time_on.length < 4) { nonMatch++; continue; }
-            if (!q.comment || !commentMatchesPrefix(q.comment, prefixNorm)) { nonMatch++; continue; }
-            const key = eqslDedupKey(q);
-            if (serverKeys.has(key)) {
-              dupSkipped++;
-              continue;
-            }
-            if (newMap.has(key)) {
-              dupSkipped++;
-              if (eqslQsoRichness(q) > eqslQsoRichness(newMap.get(key))) {
-                newMap.set(key, q);
-              }
-              continue;
-            }
-            newMap.set(key, q);
-          }
-
-          const processed = rawCombined.length;
-          const mergedNew = Array.from(newMap.values()).sort((a, b) => (a.qso_date + a.time_on).localeCompare(b.qso_date + b.time_on));
-          eqslState.stagedNewQsos = mergedNew;
-          eqslState.lastStats = { processed, dupSkipped, nonMatch };
-          const summaryBits = [
-            `Processed ${processed} record${processed === 1 ? '' : 's'} (${notes.join(' · ')})`,
-            `${mergedNew.length} new`,
-            `${dupSkipped} duplicate/already on server`
-          ];
-          if (nonMatch > 0) summaryBits.push(`${nonMatch} didn't match "${ev.commentPrefix || ev.eventName}"`);
-
-          let statusMsg = `${summaryBits[0]} — ${summaryBits.slice(1).join(', ')}.`;
-          if (mergedNew.length) {
-            statusMsg += ' Review below and click Upload New QSOs to save.';
-          } else if (qrzDiag) {
-            const bits = [];
-            if (qrzDiag.dateFilter) bits.push(`queried ${qrzDiag.dateFilter}`);
-            if (qrzDiag.dateRange) bits.push(`found dates ${qrzDiag.dateRange}`);
-            if (qrzDiag.sampleComments.length && nonMatch > 0) bits.push(`latest comments: ${qrzDiag.sampleComments.join(', ')}`);
-            if (qrzDiag.truncated) bits.push('QRZ scan hit page cap');
-            if (bits.length) statusMsg += ` QRZ ${bits.join('; ')}.`;
-          }
-          eqslSetStatus(eqslHostStatus, statusMsg, mergedNew.length ? 'is-ok' : 'is-warn');
-          renderEqslReviewTable();
-        } finally {
-          eqslLoadSourcesBtn.disabled = false;
-        }
-      });
+      // Individual Source Button 3: Retrieve from Current NCS Log List
+      if (eqslLoadNcsBtn) {
+        eqslLoadNcsBtn.addEventListener('click', () => {
+          if (!eqslState.hostActiveEvent) return;
+          const localQsos = ncs.confirmed.map(mapConfirmedRowToEventQso);
+          stageIncomingEqslQsos(localQsos, `NCS: ${localQsos.length}`, null);
+        });
+      }
 
       // Upload new reviewed QSOs and/or sync removals from server
       eqslPublishBtn.addEventListener('click', async () => {

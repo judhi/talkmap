@@ -500,7 +500,7 @@ canvas.tm-map-canvas {
 .tm-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; font-size: 0.85rem; color: var(--tm-muted); }
 .tm-p-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 9.8ch 4.4ch 4.6ch; align-items: center; gap: clamp(5px, 1vw, 10px); padding: 5px 8px; border-bottom: 1px solid var(--tm-row-border); font-size: clamp(0.76rem, 1.25vw, 0.88rem); min-width: 0; width: 100%; }
 .tm-p-row > * { min-width: 0; }
-.tm-p-row .tm-call-cell { color: #f472b6; overflow: hidden; }
+.tm-p-row .tm-call-cell { color: var(--tm-accent); filter: brightness(1.08); overflow: hidden; }
 .tm-p-row .tm-master { font-size: inherit; }
 .tm-p-row .tm-master, .tm-p-row .tm-right { white-space: nowrap; }
 .tm-s-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 9.8ch 4.4ch 4.6ch; align-items: center; gap: clamp(5px, 1vw, 10px); padding: 5px 8px; border-bottom: 1px solid var(--tm-row-border); font-size: clamp(0.76rem, 1.25vw, 0.88rem); min-width: 0; width: 100%; }

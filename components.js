@@ -1270,7 +1270,8 @@
             min-width: 0;
           }
           .tm-p-row .tm-call-cell {
-            color: #f472b6 !important;
+            color: var(--tm-accent) !important;
+            filter: brightness(1.08);
             overflow: hidden;
           }
           .tm-p-row .tm-master {

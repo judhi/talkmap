@@ -525,7 +525,7 @@
 
   <script>
     (function () {
-      const API_BASE = (location.hostname === 'judhi.github.io')
+      const API_BASE = (['judhi.github.io', 'talkmap.net', 'www.talkmap.net'].includes(location.hostname))
         ? 'https://talkmap.judhi.workers.dev'
         : '';
 

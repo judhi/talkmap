@@ -877,7 +877,7 @@
     const opName = String(q.name || '').trim();
     const seqLabel = q.seq ? `Seq #${String(q.seq).padStart(3, '0')}` : '';
     const fSeqInline = Math.round(fName * 0.78);
-    const rightSubMaxPx = isWinner ? fWin : (estDistKm > 0 ? fPath : fIssued);
+    const rightSubMaxPx = estDistKm > 0 ? fPath : fIssued;
 
     // Compute overlay vertical metrics bottom-up with generous line spacing and bottom margin
     const footBaseline = H - 34;
@@ -1047,7 +1047,27 @@
     setTextShadow(14, 3);
     ctx.fillStyle = ovAccent;
     ctx.font = `700 ${fCall}px "IBM Plex Mono", ui-monospace, monospace`;
-    ctx.fillText(callerCall, 40, callBaseline, Math.round(W * 0.45));
+    const callMaxW = Math.round(W * 0.45);
+    ctx.fillText(callerCall, 40, callBaseline, callMaxW);
+    if (isWinner) {
+      const measuredCallW = Math.min(callMaxW, ctx.measureText(callerCall).width);
+      const starOuter = Math.round(fCall * 0.24);
+      const starInner = Math.round(starOuter * 0.46);
+      const starCx = 40 + measuredCallW + Math.round(fCall * 0.24);
+      const starCy = callBaseline - Math.round(fCall * 0.66);
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const ang = (-Math.PI / 2) + i * (Math.PI / 5);
+        const r = i % 2 === 0 ? starOuter : starInner;
+        const px = starCx + Math.cos(ang) * r;
+        const py = starCy + Math.sin(ang) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = ovGoldText;
+      ctx.fill();
+    }
 
     if (opName || seqLabel) {
       let curX = 40;
@@ -1077,11 +1097,22 @@
     ctx.textAlign = 'right';
 
     if (isWinner) {
-      const totalPad = String(prize.total || 0).padStart(3, '0');
+      const winnerSerial = String(prize.serial || '').replace(/^#/, '').padStart(2, '0');
+      const fWinnerSub = Math.round(21 * fontScale);
+      const fCongrats = Math.round(42 * fontScale);
+      const winnerSubBaseline = rightSubBaseline - Math.round(rightSubMaxPx * 1.48);
+      const congratsBaseline = winnerSubBaseline - Math.round(fWinnerSub * 1.55);
+
       ctx.fillStyle = ovGoldText;
-      ctx.font = `700 ${fWin}px "IBM Plex Mono", ui-monospace, monospace`;
-      ctx.fillText(`Door Prize Winner  ·  Prize No. ${prize.serial} / ${totalPad}`, W - 40, rightSubBaseline, Math.round(W * 0.50));
-    } else if (distKm > 0) {
+      ctx.font = `italic 700 ${fCongrats}px "Brush Script MT", "Segoe Script", "Apple Chancery", "Snell Roundhand", cursive`;
+      ctx.fillText('Congratulations!', W - 40, congratsBaseline, Math.round(W * 0.50));
+
+      ctx.fillStyle = ovGoldText;
+      ctx.font = `700 ${fWinnerSub}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+      ctx.fillText(`winner #${winnerSerial}`, W - 40, winnerSubBaseline, Math.round(W * 0.48));
+    }
+
+    if (distKm > 0) {
       const mi = Math.round(distKm * 0.621371);
       ctx.fillStyle = ovSub;
       ctx.font = `600 ${fPath}px "IBM Plex Mono", ui-monospace, monospace`;

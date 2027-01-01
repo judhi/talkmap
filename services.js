@@ -117,7 +117,9 @@
     { id: 'REF030C', tg: 'REF030C', label: 'REF030C (D-STAR)', source: 'ref030', locked: true }
   ];
   const BUILTIN_MAP = new Map(BUILTIN_CHANNELS.map(c => [c.tg, c]));
-  const REF030_PROXY_URL = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+  const IS_STATIC_PROD = (typeof location !== 'undefined') &&
+    ['judhi.github.io', 'talkmap.net', 'www.talkmap.net'].includes(location.hostname);
+  const REF030_PROXY_URL = IS_STATIC_PROD
     ? 'https://talkmap.judhi.workers.dev/ref030'
     : '/api/ref030';
 
@@ -855,13 +857,13 @@
     }
   }
 
-  const QRZ_PROXY_URL = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+  const QRZ_PROXY_URL = IS_STATIC_PROD
     ? 'https://talkmap.judhi.workers.dev'
     : '/api/qrz';
-  const LOGBOOK_PROXY_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+  const LOGBOOK_PROXY_BASE = IS_STATIC_PROD
     ? 'https://talkmap.judhi.workers.dev/logbook'
     : '/logbook';
-  const USAGE_API_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+  const USAGE_API_BASE = IS_STATIC_PROD
     ? 'https://talkmap.judhi.workers.dev'
     : '';
   const USAGE_CALL_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,15}$/;

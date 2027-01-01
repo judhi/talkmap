@@ -479,12 +479,12 @@
     </footer>
   </main>
 
-  <script src="../eqsl-card.js?v=v7"></script>
+  <script src="../eqsl-card.js?v=v8"></script>
   <script>
     (function () {
       'use strict';
 
-      const API_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+      const API_BASE = (typeof location !== 'undefined' && ['judhi.github.io', 'talkmap.net', 'www.talkmap.net'].includes(location.hostname))
         ? 'https://talkmap.judhi.workers.dev'
         : '';
 

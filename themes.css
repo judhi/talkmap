@@ -656,7 +656,7 @@
   font-size: clamp(0.76rem, 1.25vw, 0.88rem);
 }
 .tm-p-row > * { min-width: 0; }
-.tm-p-row .tm-call-cell { color: #f472b6; overflow: hidden; }
+.tm-p-row .tm-call-cell { color: var(--tm-accent); filter: brightness(1.08); overflow: hidden; }
 .tm-p-row .tm-master { font-size: inherit; }
 .tm-p-row .tm-master, .tm-p-row .tm-right { white-space: nowrap; }
 

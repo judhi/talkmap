@@ -1,4 +1,9 @@
-const ALLOWED_ORIGIN = "https://judhi.github.io";
+const ALLOWED_ORIGINS = new Set([
+  "https://talkmap.net",
+  "https://www.talkmap.net",
+  "https://judhi.github.io",
+]);
+const PRIMARY_SITE_ORIGIN = "https://talkmap.net";
 const CACHE_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const CALLSIGN_RE = /^[A-Z0-9/]{2,15}$/;
 let cachedSessionKey = null;
@@ -1317,8 +1322,10 @@ export default {
     }
 
     const origin = request.headers.get("Origin");
+    const allowOrigin = origin && ALLOWED_ORIGINS.has(origin) ? origin : PRIMARY_SITE_ORIGIN;
     const corsHeaders = {
-      "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+      "Access-Control-Allow-Origin": allowOrigin,
+      "Vary": "Origin",
       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, X-QRZ-Logbook-Key, Authorization, X-Admin-Key, X-TalkMap-Call, X-TalkMap-Mode",
     };
@@ -1384,20 +1391,20 @@ export default {
       } catch {}
     };
 
+    if (origin && !ALLOWED_ORIGINS.has(origin)) {
+      return new Response("Forbidden", { status: 403 });
+    }
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders });
     }
-    if (origin && origin !== ALLOWED_ORIGIN) {
-      return new Response("Forbidden", { status: 403 });
-    }
     trackUsageFromHeaders();
 
-    // --- Short Redirect: /event/:call -> GitHub Pages /talkmap/qsl/?event=:call ---
+    // --- Short Redirect: /event/:call -> https://talkmap.net/qsl/?event=:call ---
     const eventRedirectMatch = url.pathname.match(/^\/event\/([A-Za-z0-9]{2,15})\/?$/);
     if (eventRedirectMatch && request.method === "GET") {
       const targetCall = eventRedirectMatch[1].toUpperCase();
       return Response.redirect(
-        `${ALLOWED_ORIGIN}/talkmap/qsl/?event=${encodeURIComponent(targetCall)}`,
+        `${PRIMARY_SITE_ORIGIN}/qsl/?event=${encodeURIComponent(targetCall)}`,
         302
       );
     }
