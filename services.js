@@ -1320,7 +1320,8 @@
         freq: String(savedLbCfg.freq || '').replace(/[^0-9.]/g, '').slice(0, 14),
         txPwr: String(savedLbCfg.txPwr || '').replace(/[^0-9.]/g, '').slice(0, 10),
         rstSent: String(savedLbCfg.rstSent || '59').trim().slice(0, 8) || '59',
-        rstRcvd: String(savedLbCfg.rstRcvd || '59').trim().slice(0, 8) || '59'
+        rstRcvd: String(savedLbCfg.rstRcvd || '59').trim().slice(0, 8) || '59',
+        commentPrefix: String(savedLbCfg.commentPrefix || '').trim().slice(0, 100)
       }
     };
 
@@ -1363,7 +1364,8 @@
         freq: state.logbook.freq,
         txPwr: state.logbook.txPwr,
         rstSent: state.logbook.rstSent,
-        rstRcvd: state.logbook.rstRcvd
+        rstRcvd: state.logbook.rstRcvd,
+        commentPrefix: state.logbook.commentPrefix
       }));
     }
 
@@ -1402,6 +1404,9 @@
       }
       if (typeof patch.rstRcvd === 'string') {
         state.logbook.rstRcvd = patch.rstRcvd.trim().slice(0, 8) || '59';
+      }
+      if (typeof patch.commentPrefix === 'string') {
+        state.logbook.commentPrefix = patch.commentPrefix.trim().slice(0, 100);
       }
       saveLogbookCfg();
       emit(true);

@@ -1935,6 +1935,10 @@
                     <input id="tmCfgLbRstRcvd" class="tm-cfg-input" data-ref="cfgLbRstRcvd" type="text" maxlength="8" placeholder="59" />
                   </div>
                 </div>
+                <div class="tm-cfg-field">
+                  <label for="tmCfgLbCommentPrefix">Comment Prefix</label>
+                  <input id="tmCfgLbCommentPrefix" class="tm-cfg-input" data-ref="cfgLbCommentPrefix" type="text" maxlength="100" placeholder="Added before TalkMap (optional)" />
+                </div>
                 <div class="tm-cfg-sync-row">
                   <span class="tm-cfg-sync-info" data-ref="cfgLbSessionInfo">Logged: 0</span>
                   <div class="tm-cfg-sync-btns">
@@ -2277,6 +2281,7 @@
     const cfgLbPwr = r('cfgLbPwr');
     const cfgLbRstSent = r('cfgLbRstSent');
     const cfgLbRstRcvd = r('cfgLbRstRcvd');
+    const cfgLbCommentPrefix = r('cfgLbCommentPrefix');
     const cfgLbSessionInfo = r('cfgLbSessionInfo');
     const cfgLbRetryBtn = r('cfgLbRetryBtn');
     const cfgLbExportBtn = r('cfgLbExportBtn');
@@ -3060,7 +3065,8 @@
       if (logComment) {
         const tgLbl = p.tgNum ? formatHeroTgLabel(s, p.tgNum) : '';
         const modeLbl = sug.submode || sug.mode || 'DMR';
-        const baseCmt = ['TalkMap', modeLbl, tgLbl].filter(Boolean).join(' ');
+        const cmtPrefix = String(s.logbook.commentPrefix || '').trim();
+        const baseCmt = [cmtPrefix, 'TalkMap', modeLbl, tgLbl].filter(Boolean).join(' ');
         logComment.value = appendLogWxAndCredit(baseCmt, myLocalWxCache, p.weather || null);
       }
       const svcMod = window.__tmServicesV2;
@@ -3412,6 +3418,7 @@
         if (cfgLbPwr) cfgLbPwr.value = s.logbook.txPwr || '';
         if (cfgLbRstSent) cfgLbRstSent.value = s.logbook.rstSent || '59';
         if (cfgLbRstRcvd) cfgLbRstRcvd.value = s.logbook.rstRcvd || '59';
+        if (cfgLbCommentPrefix) cfgLbCommentPrefix.value = s.logbook.commentPrefix || '';
       }
       syncLogbookCfgUi(s);
       setGeoStatus('');
@@ -3442,7 +3449,8 @@
           freq: cfgLbFreq ? cfgLbFreq.value : s.logbook.freq,
           txPwr: cfgLbPwr ? cfgLbPwr.value : s.logbook.txPwr,
           rstSent: cfgLbRstSent ? cfgLbRstSent.value : s.logbook.rstSent,
-          rstRcvd: cfgLbRstRcvd ? cfgLbRstRcvd.value : s.logbook.rstRcvd
+          rstRcvd: cfgLbRstRcvd ? cfgLbRstRcvd.value : s.logbook.rstRcvd,
+          commentPrefix: cfgLbCommentPrefix ? cfgLbCommentPrefix.value : s.logbook.commentPrefix
         });
       }
       if (cfgLayout && cfgLayout.value !== s.layout && typeof api.setLayout === 'function') {

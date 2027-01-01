@@ -821,6 +821,40 @@
       align-items: center;
       gap: 8px;
     }
+    .ncs-order-seg {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--ncs-border);
+      border-radius: 5px;
+      overflow: hidden;
+      background: #131d29;
+      flex-shrink: 0;
+    }
+    .ncs-order-btn {
+      appearance: none;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--ncs-muted);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      line-height: 1;
+      padding: 4px 7px;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .ncs-order-btn + .ncs-order-btn {
+      border-left: 1px solid var(--ncs-border);
+    }
+    .ncs-order-btn:hover {
+      color: var(--ncs-text);
+      background: rgba(56, 189, 248, 0.1);
+    }
+    .ncs-order-btn.is-active {
+      background: #1e3a5f;
+      color: var(--ncs-accent);
+    }
     .ncs-pill {
       font-size: 10px;
       font-weight: 700;
@@ -1713,7 +1747,11 @@
       <section class="ncs-panel mobile-show" id="panelQueue">
         <div class="ncs-panel-hdr">
           <div class="ncs-panel-title">
-            <span>Check-ins Queue (FIFO)</span>
+            <span>Check-ins Queue</span>
+            <div class="ncs-order-seg" role="group" aria-label="Queue sort order">
+              <button type="button" class="ncs-order-btn is-active" id="btnQueueFifo" data-order="fifo" aria-pressed="true" title="First In, First Out (oldest first)">FIFO</button>
+              <button type="button" class="ncs-order-btn" id="btnQueueLifo" data-order="lifo" aria-pressed="false" title="Last In, First Out (newest first)">LIFO</button>
+            </div>
             <span class="ncs-pill" id="pillQueue">0</span>
           </div>
           <div class="ncs-panel-actions">
@@ -2460,7 +2498,7 @@
   </div>
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script src="services.js?v=v44"></script>
+  <script src="services.js?v=v45"></script>
   <script src="eqsl-card.js?v=v9"></script>
   <script>
     (function () {
@@ -2496,6 +2534,7 @@
         running: false,
         startedAt: null,
         swapped: false,
+        queueOrder: 'fifo',
         nextSeq: 1,
         queue: [],
         confirmed: []
@@ -2510,6 +2549,7 @@
             ncs = {
               ...defaultNcs,
               ...parsed,
+              queueOrder: parsed.queueOrder === 'lifo' ? 'lifo' : 'fifo',
               queue: Array.isArray(parsed.queue) ? parsed.queue : [],
               confirmed: Array.isArray(parsed.confirmed) ? parsed.confirmed : []
             };
@@ -3516,23 +3556,28 @@
         updateManualDupWarn();
       });
 
-      // Sort order
+      // Sort order (FIFO = oldest first, LIFO = newest first)
       function sortQueue(list) {
+        const isLifo = ncs.queueOrder === 'lifo';
+        const cmpTime = (a, b, field) => isLifo
+          ? ((b[field] || 0) - (a[field] || 0))
+          : ((a[field] || 0) - (b[field] || 0));
+
         const prioWaiting = list
           .filter(x => x.isPriority && !x.noCopy)
-          .sort((a, b) => (a.priorityAt || 0) - (b.priorityAt || 0));
+          .sort((a, b) => cmpTime(a, b, 'priorityAt'));
 
         const prioNoCopy = list
           .filter(x => x.isPriority && x.noCopy)
-          .sort((a, b) => (a.noCopyAt || 0) - (b.noCopyAt || 0));
+          .sort((a, b) => cmpTime(a, b, 'noCopyAt'));
 
         const normWaiting = list
           .filter(x => !x.isPriority && !x.noCopy)
-          .sort((a, b) => (a.queueAt || 0) - (b.queueAt || 0));
+          .sort((a, b) => cmpTime(a, b, 'queueAt'));
 
         const normNoCopy = list
           .filter(x => !x.isPriority && x.noCopy)
-          .sort((a, b) => (a.noCopyAt || 0) - (b.noCopyAt || 0));
+          .sort((a, b) => cmpTime(a, b, 'noCopyAt'));
 
         const out = [];
         if (prioWaiting.length) {
@@ -3720,6 +3765,16 @@
       function render() {
         ncs.queue = sortQueue(ncs.queue);
 
+        const isLifo = ncs.queueOrder === 'lifo';
+        const btnFifo = document.getElementById('btnQueueFifo');
+        const btnLifo = document.getElementById('btnQueueLifo');
+        if (btnFifo && btnLifo) {
+          btnFifo.classList.toggle('is-active', !isLifo);
+          btnFifo.setAttribute('aria-pressed', !isLifo ? 'true' : 'false');
+          btnLifo.classList.toggle('is-active', isLifo);
+          btnLifo.setAttribute('aria-pressed', isLifo ? 'true' : 'false');
+        }
+
         document.getElementById('pillQueue').textContent = ncs.queue.length;
         document.getElementById('pillConf').textContent = ncs.confirmed.length;
         document.getElementById('tabQueueCnt').textContent = ncs.queue.length;
@@ -3848,6 +3903,17 @@
         }
         syncNcsQrzUi();
       }
+
+      // Queue sort order toggle (FIFO / LIFO)
+      function setQueueOrder(order) {
+        const next = order === 'lifo' ? 'lifo' : 'fifo';
+        if (ncs.queueOrder === next) return;
+        ncs.queueOrder = next;
+        saveNcs();
+        render();
+      }
+      document.getElementById('btnQueueFifo').addEventListener('click', () => setQueueOrder('fifo'));
+      document.getElementById('btnQueueLifo').addEventListener('click', () => setQueueOrder('lifo'));
 
       // Clear No-copy stations from Queue
       document.getElementById('btnClearNoCopy').addEventListener('click', () => {
