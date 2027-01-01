@@ -877,7 +877,7 @@
     const opName = String(q.name || '').trim();
     const seqLabel = q.seq ? `Seq #${String(q.seq).padStart(3, '0')}` : '';
     const fSeqInline = Math.round(fName * 0.78);
-    const rightSubMaxPx = estDistKm > 0 ? fPath : fIssued;
+    const rightSubMaxPx = estDistKm > 0 ? fPath : 0;
 
     // Compute overlay vertical metrics bottom-up with generous line spacing and bottom margin
     const footBaseline = H - 34;
@@ -1094,33 +1094,31 @@
       }
     }
 
-    ctx.textAlign = 'right';
-
     if (isWinner) {
       const winnerSerial = String(prize.serial || '').replace(/^#/, '').padStart(2, '0');
       const fWinnerSub = Math.round(21 * fontScale);
       const fCongrats = Math.round(42 * fontScale);
-      const winnerSubBaseline = rightSubBaseline - Math.round(rightSubMaxPx * 1.48);
-      const congratsBaseline = winnerSubBaseline - Math.round(fWinnerSub * 1.55);
+      const congratsBaseline = headerBaseline + Math.round(fCongrats * 1.15) + 20;
+      const winnerSubBaseline = congratsBaseline + Math.round(fWinnerSub * 1.38) + 4;
+      const sideMargin = (hasNcsPhoto || hasCallerPhoto) ? (40 + 112 + 28) : 60;
+      const congratsMaxW = Math.max(240, W - sideMargin * 2);
 
+      ctx.textAlign = 'center';
       ctx.fillStyle = ovGoldText;
       ctx.font = `italic 700 ${fCongrats}px "Brush Script MT", "Segoe Script", "Apple Chancery", "Snell Roundhand", cursive`;
-      ctx.fillText('Congratulations!', W - 40, congratsBaseline, Math.round(W * 0.50));
+      ctx.fillText('Congratulations!', W / 2, congratsBaseline, congratsMaxW);
 
       ctx.fillStyle = ovGoldText;
       ctx.font = `700 ${fWinnerSub}px "Plus Jakarta Sans", -apple-system, sans-serif`;
-      ctx.fillText(`winner #${winnerSerial}`, W - 40, winnerSubBaseline, Math.round(W * 0.48));
+      ctx.fillText(`winner #${winnerSerial}`, W / 2, winnerSubBaseline, congratsMaxW);
     }
 
+    ctx.textAlign = 'right';
     if (distKm > 0) {
       const mi = Math.round(distKm * 0.621371);
       ctx.fillStyle = ovSub;
       ctx.font = `600 ${fPath}px "IBM Plex Mono", ui-monospace, monospace`;
       ctx.fillText(`Path: ${distKm.toLocaleString()} km (${mi.toLocaleString()} mi)`, W - 40, rightSubBaseline, Math.round(W * 0.50));
-    } else {
-      ctx.fillStyle = ovMuted;
-      ctx.font = `500 ${fIssued}px "Plus Jakarta Sans", -apple-system, sans-serif`;
-      ctx.fillText('Issued via TalkMap NCS  ·  7-day temporary eQSL', W - 40, rightSubBaseline, Math.round(W * 0.50));
     }
     ctx.textAlign = 'left';
 
@@ -1157,9 +1155,16 @@
       ctx.fillText(String(cols[i].val), x, specValBaseline, colW - 10);
     }
 
+    ctx.textAlign = 'left';
+    const footPrefix = 'eQSL by ';
+    const footBrand = 'TalkMap.net';
     ctx.fillStyle = ovMuted;
     ctx.font = `500 ${fFoot}px "Plus Jakarta Sans", -apple-system, sans-serif`;
-    ctx.fillText('TalkMap eQSL', 40, footBaseline, W - 80);
+    ctx.fillText(footPrefix, 40, footBaseline);
+    const footPrefixW = ctx.measureText(footPrefix).width;
+    ctx.fillStyle = ovAccent;
+    ctx.font = `700 ${fFoot}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+    ctx.fillText(footBrand, 40 + footPrefixW, footBaseline, Math.max(80, W - 80 - footPrefixW));
     clearTextShadow();
   }
 

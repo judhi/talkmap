@@ -2377,20 +2377,14 @@
             </div>
           </div>
 
-          <!-- Share Links -->
+          <!-- Share Link -->
           <div class="eqsl-section">
-            <h3 class="ev-sec-title">Caller Lookup Links</h3>
+            <h3 class="ev-sec-title">Caller Lookup Link</h3>
             <div style="display:flex;flex-direction:column;gap:6px;">
-              <span class="ncs-hint">Direct lookup page link</span>
               <div class="eqsl-link-box with-open">
                 <input type="text" id="eqslDirectLink" readonly />
                 <button type="button" class="btn-sm" id="eqslCopyDirectBtn">Copy</button>
                 <a class="ev-btn ev-btn-sm" id="eqslOpenCallerLink" href="./qsl/" target="_blank" rel="noopener">Open</a>
-              </div>
-              <span class="ncs-hint">Short redirect link</span>
-              <div class="eqsl-link-box">
-                <input type="text" id="eqslShortLink" readonly />
-                <button type="button" class="btn-sm" id="eqslCopyShortBtn">Copy</button>
               </div>
             </div>
           </div>
@@ -2467,7 +2461,7 @@
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <script src="services.js?v=v44"></script>
-  <script src="eqsl-card.js?v=v8"></script>
+  <script src="eqsl-card.js?v=v9"></script>
   <script>
     (function () {
       'use strict';
@@ -4487,9 +4481,6 @@
       const EQSL_API_BASE = IS_STATIC_PROD
         ? 'https://talkmap.judhi.workers.dev'
         : '';
-      const EQSL_SHORT_ORIGIN = IS_STATIC_PROD
-        ? 'https://talkmap.judhi.workers.dev'
-        : location.origin;
 
       const modalEqsl = document.getElementById('modalEqsl');
       const eqslModalTitle = document.getElementById('eqslModalTitle');
@@ -4582,7 +4573,6 @@
       const eqslImportSummary = document.getElementById('eqslImportSummary');
       const eqslReviewBody = document.getElementById('eqslReviewBody');
 
-      const eqslShortLink = document.getElementById('eqslShortLink');
       const eqslDirectLink = document.getElementById('eqslDirectLink');
       const eqslOpenCallerLink = document.getElementById('eqslOpenCallerLink');
       const eqslPrizeDrawWrap = document.getElementById('eqslPrizeDrawWrap');
@@ -4717,13 +4707,8 @@
 
       function eqslBuildDirectLink(owner, eventId) {
         const dirPath = location.pathname.replace(/[^/]*$/, '');
-        const idQs = (eventId && eventId !== 'default') ? `&id=${encodeURIComponent(eventId)}` : '';
-        return `${location.origin}${dirPath}qsl/?event=${encodeURIComponent(owner)}${idQs}`;
-      }
-
-      function eqslBuildShortLink(owner, eventId) {
         const idPath = (eventId && eventId !== 'default') ? `/${encodeURIComponent(eventId)}` : '';
-        return `${EQSL_SHORT_ORIGIN}/event/${encodeURIComponent(owner)}${idPath}`;
+        return `${location.origin}${dirPath}qsl/${encodeURIComponent(owner)}${idPath}`;
       }
 
       async function eqslCopyText(txt, btn) {
@@ -4923,23 +4908,32 @@
           const pathBaseline = callBaseline + Math.round(20 * fScale);
           const fWinSub = Math.round(21 * fScale);
           const fCongrats = Math.round(42 * fScale);
-          const winSubY = pathBaseline - Math.round(22 * fScale * 1.48);
-          const congratsY = winSubY - Math.round(fWinSub * 1.55);
-          ctx.textAlign = 'right';
+          const headerBase = Math.round(38 + 36 * fScale * 0.86);
+          const congratsY = headerBase + Math.round(fCongrats * 1.15) + 20;
+          const winSubY = congratsY + Math.round(fWinSub * 1.38) + 4;
+          ctx.textAlign = 'center';
           ctx.fillStyle = '#FBBF24';
           ctx.font = `italic 700 ${fCongrats}px "Brush Script MT", "Segoe Script", "Apple Chancery", "Snell Roundhand", cursive`;
-          ctx.fillText('Congratulations!', W - 40, congratsY, Math.round(W * 0.50));
+          ctx.fillText('Congratulations!', W / 2, congratsY, Math.round(W * 0.64));
           ctx.font = `700 ${fWinSub}px "Plus Jakarta Sans", -apple-system, sans-serif`;
-          ctx.fillText('winner #01', W - 40, winSubY, Math.round(W * 0.48));
+          ctx.fillText('winner #01', W / 2, winSubY, Math.round(W * 0.64));
+          ctx.textAlign = 'right';
           ctx.fillStyle = pvInk;
           ctx.font = `600 ${Math.round(20 * fScale)}px "IBM Plex Mono", ui-monospace, monospace`;
           ctx.fillText('Path: 5,420 km (3,368 mi)', W - 40, pathBaseline, Math.round(W * 0.50));
           ctx.textAlign = 'left';
         }
-        ctx.fillStyle = pvInk;
-        ctx.font = `600 ${sampleLblPx}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        ctx.textAlign = 'left';
         ctx.globalAlpha = 0.88;
-        ctx.fillText('TalkMap eQSL', 40, H - 34, W - 80);
+        const pvFootPrefix = 'eQSL by ';
+        const pvFootBrand = 'TalkMap.net';
+        ctx.fillStyle = pvInk;
+        ctx.font = `500 ${sampleLblPx}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        ctx.fillText(pvFootPrefix, 40, H - 34);
+        const pvPrefixW = ctx.measureText(pvFootPrefix).width;
+        ctx.fillStyle = aColor;
+        ctx.font = `700 ${sampleLblPx}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        ctx.fillText(pvFootBrand, 40 + pvPrefixW, H - 34, Math.max(80, W - 80 - pvPrefixW));
         ctx.restore();
       }
 
@@ -5949,7 +5943,6 @@
         const directUrl = eqslBuildDirectLink(ev.ownerCallsign, ev.eventId);
         eqslDirectLink.value = directUrl;
         eqslOpenCallerLink.href = directUrl;
-        eqslShortLink.value = eqslBuildShortLink(ev.ownerCallsign, ev.eventId);
 
         const maxPrizes = Math.max(1, ev.uniqueCallCount || 1);
         eqslPrizeCount.max = String(maxPrizes);
@@ -6875,8 +6868,7 @@
         btnSyncConfirmed.addEventListener('click', syncConfirmedWithServer);
       }
 
-      // Copy link buttons
-      document.getElementById('eqslCopyShortBtn').addEventListener('click', (e) => eqslCopyText(eqslShortLink.value, e.currentTarget));
+      // Copy link button
       document.getElementById('eqslCopyDirectBtn').addEventListener('click', (e) => eqslCopyText(eqslDirectLink.value, e.currentTarget));
 
       // Door Prize lock checkbox & draw
