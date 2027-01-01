@@ -563,45 +563,327 @@
             overflow: hidden;
             text-overflow: ellipsis;
           }
-          .tm-theme-wrap {
-            position: relative;
+          .tm-menu-btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            width: 30px;
+            height: 30px;
+            padding: 0 !important;
+            border-radius: 7px;
+            color: var(--tm-text);
+            flex-shrink: 0;
+            transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+          }
+          .tm-menu-btn:hover {
+            background: rgba(255, 255, 255, 0.09) !important;
+            color: var(--tm-accent);
+          }
+          .tm-menu-btn.is-open {
+            background: var(--tm-accent-bg) !important;
+            color: var(--tm-accent) !important;
+            box-shadow: inset 0 0 0 1px var(--tm-accent) !important;
+          }
+          .tm-menu-icon {
+            width: 17px;
+            height: 17px;
+            display: block;
+            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+          }
+          .tm-menu-btn.is-open .tm-menu-icon {
+            transform: rotate(180deg);
+          }
+          .tm-menu-btn:focus-visible {
+            outline: 2px solid var(--tm-accent);
+            outline-offset: 2px;
+          }
+
+          .tm-qd-backdrop {
+            display: none;
+            position: fixed;
+            top: var(--tm-qd-top, 56px);
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 9990;
+            padding: 10px 14px 16px;
+            align-items: flex-start;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.14);
+            opacity: 0;
+            transition: opacity 0.18s ease;
+          }
+          .tm-qd-backdrop.open {
+            display: flex;
+          }
+          .tm-qd-backdrop.is-visible {
+            opacity: 1;
+          }
+          .tm-qd-panel {
+            width: min(760px, 100%);
+            max-height: calc(100dvh - var(--tm-qd-top, 56px) - 22px);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            background: var(--tm-popover-bg, #1b1c1f);
+            background: color-mix(in srgb, var(--tm-popover-bg, #1b1c1f) 76%, transparent);
+            backdrop-filter: blur(18px) saturate(140%);
+            -webkit-backdrop-filter: blur(18px) saturate(140%);
+            border: 1px solid var(--tm-border);
+            border-radius: 14px;
+            padding: 18px 20px;
+            box-shadow: 0 20px 52px rgba(0, 0, 0, 0.42);
+            color: var(--tm-text);
+            transform: translateY(-12px);
+            opacity: 0;
+            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+          }
+          .tm-qd-backdrop.is-visible .tm-qd-panel {
+            transform: translateY(0);
+            opacity: 1;
+          }
+          .tm-qd-view {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+          }
+          .tm-qd-view[hidden] {
+            display: none !important;
+          }
+          .tm-qd-sec {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+          }
+          .tm-qd-sec-divider {
+            height: 1px;
+            background: var(--tm-border);
+            opacity: 0.75;
+          }
+          .tm-qd-label {
+            font-size: 0.76rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--tm-muted);
+          }
+          .tm-qd-theme-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
+            gap: 10px;
+          }
+          .tm-qd-theme-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            min-height: 44px;
+            padding: 9px 14px;
+            border-radius: 10px;
+            border: 1px solid var(--sw-border, var(--tm-border));
+            background: var(--sw-bg, var(--tm-surface));
+            color: var(--sw-text, var(--tm-text));
+            font-family: inherit;
+            font-size: 0.88rem;
+            font-weight: 600;
+            line-height: 1.2;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+          }
+          .tm-qd-theme-btn:hover {
+            transform: translateY(-1px);
+            border-color: var(--sw-accent, var(--tm-accent));
+          }
+          .tm-qd-theme-btn.is-active {
+            border-color: var(--sw-accent, var(--tm-accent));
+            box-shadow: 0 0 0 2px var(--sw-accent, var(--tm-accent)), 0 6px 18px rgba(0, 0, 0, 0.25);
+          }
+          .tm-qd-theme-btn:focus-visible {
+            outline: 2px solid var(--tm-accent);
+            outline-offset: 2px;
+          }
+          .tm-qd-swatch-dot {
+            width: 18px;
+            height: 18px;
+            border-radius: 999px;
+            background: var(--sw-accent, #7dd3fc);
+            box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.24);
             flex-shrink: 0;
           }
-          .tm-theme-icon {
-            display: none;
-            width: 16px;
-            height: 16px;
-            color: #ffffff;
-            pointer-events: none;
+          .tm-qd-pages-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+          }
+          .tm-qd-page-btn {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            min-height: 60px;
+            padding: 12px 16px;
+            border-radius: 10px;
+            border: 1px solid var(--tm-border);
+            background: color-mix(in srgb, var(--tm-surface) 82%, transparent);
+            color: var(--tm-text);
+            font-family: inherit;
+            text-align: left;
+            text-decoration: none;
+            cursor: pointer;
+            transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+          }
+          .tm-qd-page-btn:hover {
+            transform: translateY(-1px);
+            border-color: var(--tm-accent);
+            background: var(--tm-accent-bg);
+          }
+          .tm-qd-page-btn:focus-visible {
+            outline: 2px solid var(--tm-accent);
+            outline-offset: 2px;
+          }
+          .tm-qd-page-copy {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+          }
+          .tm-qd-page-title {
+            font-size: 0.94rem;
+            font-weight: 700;
+            color: var(--tm-text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          .tm-qd-page-sub {
+            font-size: 0.76rem;
+            color: var(--tm-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          .tm-qd-page-icon {
+            width: 24px;
+            height: 24px;
+            color: var(--tm-accent);
+            flex-shrink: 0;
+          }
+          .tm-qd-info-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+          }
+          .tm-qd-back-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 40px;
+            padding: 8px 14px;
+            border-radius: 9px;
+            border: 1px solid var(--tm-border);
+            background: color-mix(in srgb, var(--tm-surface) 80%, transparent);
+            color: var(--tm-text);
+            font-family: inherit;
+            font-size: 0.86rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: border-color 0.16s ease, background 0.16s ease;
+          }
+          .tm-qd-back-btn:hover {
+            border-color: var(--tm-accent);
+            background: var(--tm-accent-bg);
+          }
+          .tm-qd-back-btn:focus-visible {
+            outline: 2px solid var(--tm-accent);
+            outline-offset: 2px;
+          }
+          .tm-qd-info-meta {
+            font-size: 0.78rem;
+            color: var(--tm-muted);
+            white-space: nowrap;
+          }
+          .tm-qd-info-head {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+          }
+          .tm-qd-info-title {
+            margin: 0;
+            font-size: clamp(1.2rem, 2.2vw, 1.55rem);
+            font-weight: 700;
+            letter-spacing: -0.015em;
+            color: var(--tm-text);
+            text-wrap: balance;
+          }
+          .tm-qd-info-desc {
+            margin: 0;
+            font-size: 0.92rem;
+            line-height: 1.5;
+            color: var(--tm-muted);
+            max-width: 62ch;
+          }
+          .tm-qd-info-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+          }
+          .tm-qd-info-card {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 14px;
+            border-radius: 10px;
+            border: 1px solid var(--tm-border);
+            background: color-mix(in srgb, var(--tm-surface) 74%, transparent);
+          }
+          .tm-qd-info-card-icon {
+            width: 20px;
+            height: 20px;
+            color: var(--tm-accent);
+          }
+          .tm-qd-info-card-title {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--tm-text);
+          }
+          .tm-qd-info-card-body {
+            font-size: 0.8rem;
+            line-height: 1.45;
+            color: var(--tm-muted);
+          }
+          .tm-qd-info-foot {
+            padding-top: 10px;
+            border-top: 1px solid var(--tm-border);
+            font-size: 0.78rem;
+            color: var(--tm-muted);
+            text-align: center;
           }
           .tm-top-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
           @media (max-width: 720px), (orientation: portrait) {
-            .tm-theme-wrap {
-              width: 26px;
-              height: 26px;
-              border-radius: 6px;
+            .tm-menu-btn {
+              width: 28px;
+              height: 28px;
             }
-            .tm-theme-wrap:hover {
-              background: rgba(255, 255, 255, 0.08);
+            .tm-qd-backdrop {
+              padding: 8px 10px 12px;
             }
-            .tm-theme-icon {
-              display: block;
+            .tm-qd-panel {
+              padding: 14px 14px;
             }
-            .tm-topbar .tm-select {
-              display: block !important;
-              position: absolute !important;
-              inset: 0 !important;
-              width: 100% !important;
-              height: 100% !important;
-              padding: 0 !important;
-              margin: 0 !important;
-              opacity: 0 !important;
-              cursor: pointer !important;
-              -webkit-appearance: none !important;
-              appearance: none !important;
+            .tm-qd-theme-grid {
+              grid-template-columns: repeat(3, minmax(0, 1fr));
+              gap: 8px;
+            }
+            .tm-qd-theme-btn {
+              min-height: 44px;
+              padding: 8px 10px;
+              font-size: 0.82rem;
+              gap: 7px;
+              justify-content: flex-start;
+            }
+            .tm-qd-swatch-dot {
+              width: 15px;
+              height: 15px;
             }
             .tm-brand {
               font-size: 0.74rem !important;
@@ -610,6 +892,36 @@
             .tm-top-center {
               font-size: 0.72rem;
               letter-spacing: 0.04em;
+            }
+          }
+          @media (max-width: 560px) {
+            .tm-qd-pages-grid,
+            .tm-qd-info-grid {
+              grid-template-columns: 1fr;
+            }
+            .tm-qd-theme-grid {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+          }
+          @media (max-height: 500px) and (orientation: landscape) {
+            .tm-qd-panel {
+              padding: 12px 16px;
+            }
+            .tm-qd-view {
+              gap: 11px;
+            }
+            .tm-qd-theme-grid {
+              grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+              gap: 8px;
+            }
+            .tm-qd-theme-btn {
+              min-height: 40px;
+              padding: 7px 11px;
+              font-size: 0.82rem;
+            }
+            .tm-qd-page-btn {
+              min-height: 50px;
+              padding: 9px 12px;
             }
           }
 
@@ -741,20 +1053,29 @@
           .tm-root[data-logbook="0"] .tm-exp-backdrop { display: none !important; }
           .tm-cfg-pend-tag { color: #fbbf24; font-weight: 600; }
           .tm-work-log-btn {
-            display: inline-flex; align-items: center; gap: 3px;
-            padding: 2px 8px; border-radius: 999px;
-            border: 1px solid rgba(16, 185, 129, 0.55);
-            background: rgba(16, 185, 129, 0.16);
+            position: absolute;
+            bottom: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 6;
+            display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+            height: 24px;
+            padding: 0 12px;
+            border-radius: 999px;
+            border: 1.5px solid #34d399;
+            background: var(--tm-popover-bg, #0f172a);
             color: #34d399;
-            font-family: var(--tm-mono); font-size: 0.68rem; font-weight: 700;
-            line-height: 1.2; letter-spacing: 0.03em;
+            font-family: var(--tm-mono); font-size: 0.72rem; font-weight: 700;
+            line-height: 1; letter-spacing: 0.03em;
             cursor: pointer; white-space: nowrap; flex: 0 0 auto;
-            transition: background 0.14s ease, border-color 0.14s ease, filter 0.14s ease;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), 0 0 10px rgba(52, 211, 153, 0.35);
+            transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
           }
           .tm-work-log-btn:hover {
-            background: rgba(16, 185, 129, 0.28);
-            border-color: rgba(52, 211, 153, 0.85);
-            filter: brightness(1.08);
+            background: #34d399;
+            border-color: #34d399;
+            color: #0b0e14;
+            transform: translateX(-50%) scale(1.06);
           }
           .tm-work-log-btn:focus-visible {
             outline: 2px solid #34d399; outline-offset: 2px;
@@ -920,6 +1241,9 @@
           .tm-toast.is-err { border-color: rgba(248, 113, 113, 0.55); color: #f87171; }
           .tm-call-row {
             display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%;
+          }
+          .tm-call-row .tm-callsign {
+            min-width: 0; flex: 0 1 auto;
           }
           .tm-wb-badge {
             display: inline-flex; align-items: center; justify-content: center;
@@ -1377,13 +1701,12 @@
                   <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
                 </svg>
               </button>
-              <span class="tm-theme-wrap" title="Color scheme">
-                <svg class="tm-theme-icon" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <button class="tm-btn tm-icon-btn tm-menu-btn" data-ref="quickMenuBtn" type="button" title="Themes &amp; Pages" aria-label="Themes and pages" aria-expanded="false" aria-haspopup="dialog">
+                <svg class="tm-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="6 7 12 13 18 7"></polyline>
                   <polyline points="6 13 12 19 18 13"></polyline>
                 </svg>
-                <select class="tm-select" data-ref="themeSelect" title="Color scheme" aria-label="Color scheme"></select>
-              </span>
+              </button>
               <div class="tm-home-meta" data-ref="homeMeta">
                 <span data-ref="clock">--:--:--</span>
                 <span class="tm-conn-dot" data-ref="connDot"></span>
@@ -1403,6 +1726,106 @@
               </button>
             </div>
           </header>
+
+          <div class="tm-qd-backdrop" data-ref="qdBackdrop">
+            <div class="tm-qd-panel" role="dialog" aria-modal="false" aria-label="Themes and pages">
+              <div class="tm-qd-view" data-ref="qdMainView">
+                <div class="tm-qd-sec">
+                  <div class="tm-qd-label">Theme colors</div>
+                  <div class="tm-qd-theme-grid" data-ref="qdThemeGrid" role="group" aria-label="Color theme"></div>
+                </div>
+                <div class="tm-qd-sec-divider"></div>
+                <div class="tm-qd-sec">
+                  <div class="tm-qd-label">Pages</div>
+                  <div class="tm-qd-pages-grid">
+                    <a class="tm-qd-page-btn" data-ref="qdNcsLink" href="./ncs.html">
+                      <span class="tm-qd-page-copy">
+                        <span class="tm-qd-page-title">NCS</span>
+                        <span class="tm-qd-page-sub">Net Control Station</span>
+                      </span>
+                      <svg class="tm-qd-page-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path>
+                        <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path>
+                        <circle cx="12" cy="12" r="2"></circle>
+                        <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path>
+                        <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path>
+                      </svg>
+                    </a>
+                    <a class="tm-qd-page-btn" data-ref="qdQslLink" href="./qsl/">
+                      <span class="tm-qd-page-copy">
+                        <span class="tm-qd-page-title">QSL Retrieval</span>
+                        <span class="tm-qd-page-sub">Lookup &amp; download eQSL</span>
+                      </span>
+                      <svg class="tm-qd-page-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                        <path d="M6 10h6"></path>
+                        <path d="M6 14h4"></path>
+                        <rect x="14" y="9" width="4" height="5" rx="1"></rect>
+                      </svg>
+                    </a>
+                    <button class="tm-qd-page-btn" data-ref="qdInfoBtn" type="button">
+                      <span class="tm-qd-page-copy">
+                        <span class="tm-qd-page-title">Info</span>
+                        <span class="tm-qd-page-sub">About TalkMap</span>
+                      </span>
+                      <svg class="tm-qd-page-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <line x1="12" y1="11" x2="12" y2="16"></line>
+                        <circle cx="12" cy="7.8" r="0.6" fill="currentColor"></circle>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tm-qd-view" data-ref="qdInfoView" hidden>
+                <div class="tm-qd-info-top">
+                  <button class="tm-qd-back-btn" data-ref="qdBackBtn" type="button">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="19" y1="12" x2="5" y2="12"></line>
+                      <polyline points="12 19 5 12 12 5"></polyline>
+                    </svg>
+                    <span>Back</span>
+                  </button>
+                  <span class="tm-qd-info-meta">TalkMap by A65IV</span>
+                </div>
+                <div class="tm-qd-info-head">
+                  <h2 class="tm-qd-info-title">TalkMap — DMR Dashboard on Steroid</h2>
+                  <p class="tm-qd-info-desc">A real-time amateur radio activity monitor and net operations dashboard for BrandMeister DMR and REF030C D-STAR.</p>
+                </div>
+                <div class="tm-qd-info-grid">
+                  <div class="tm-qd-info-card">
+                    <svg class="tm-qd-info-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                    </svg>
+                    <div class="tm-qd-info-card-title">Live Monitor</div>
+                    <div class="tm-qd-info-card-body">Real-time callsign cards, great-circle map arcs, weather, and inline Hoseline audio.</div>
+                  </div>
+                  <div class="tm-qd-info-card">
+                    <svg class="tm-qd-info-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+                      <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+                      <path d="M9 12h6"></path>
+                      <path d="M9 16h4"></path>
+                    </svg>
+                    <div class="tm-qd-info-card-title">NCS &amp; Logs</div>
+                    <div class="tm-qd-info-card-body">Manage net check-ins, door prize draws, and optional QRZ Logbook sync.</div>
+                  </div>
+                  <div class="tm-qd-info-card">
+                    <svg class="tm-qd-info-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                      <path d="M6 10h6"></path>
+                      <path d="M6 14h4"></path>
+                      <rect x="14" y="9" width="4" height="5" rx="1"></rect>
+                    </svg>
+                    <div class="tm-qd-info-card-title">eQSL Cards</div>
+                    <div class="tm-qd-info-card-body">Instant caller lookup and downloadable PNG/JPG confirmation cards.</div>
+                  </div>
+                </div>
+                <div class="tm-qd-info-foot">Built for the amateur radio community · talkmap.net</div>
+              </div>
+            </div>
+          </div>
 
           <div class="tm-cfg-backdrop" data-ref="cfgBackdrop">
             <div class="tm-cfg-modal" role="dialog" aria-modal="true" aria-label="Configuration">
@@ -1607,7 +2030,7 @@
               </div>
               <label style="display:flex;flex-direction:column;gap:4px;">
                 <span class="tm-log-kv-lbl">Comments / Remarks</span>
-                <textarea class="tm-log-textarea" data-ref="logComment" rows="2" maxlength="200" placeholder="Optional remarks"></textarea>
+                <textarea class="tm-log-textarea" data-ref="logComment" rows="2" maxlength="300" placeholder="Optional remarks"></textarea>
               </label>
               <div class="tm-log-status" data-ref="logStatus"></div>
             </div>
@@ -1700,7 +2123,6 @@
               <div class="tm-work-w-topright">
                 <div class="tm-work-w-wx" data-ref="wWxPill" style="display:none">—</div>
                 <div class="tm-work-w-tg" data-ref="wTg">—</div>
-                <button class="tm-work-log-btn" data-ref="wLogBtn" type="button" title="Log QSO to QRZ Logbook">Log</button>
               </div>
             </div>
             <div class="tm-work-w-body">
@@ -1723,6 +2145,7 @@
               </div>
             </div>
           </div>
+          <button class="tm-work-log-btn" data-ref="wLogBtn" type="button" title="Log QSO to QRZ Logbook">Log it!</button>
         </section>
       `;
     }
@@ -1815,7 +2238,14 @@
     (tmRoot || root).appendChild(hoseDrawer);
 
     const r = (name) => root.querySelector(`[data-ref="${name}"]`);
-    const themeSel = r('themeSelect');
+    const topbarEl = r('topbar');
+    const quickMenuBtn = r('quickMenuBtn');
+    const qdBackdrop = r('qdBackdrop');
+    const qdMainView = r('qdMainView');
+    const qdInfoView = r('qdInfoView');
+    const qdThemeGrid = r('qdThemeGrid');
+    const qdInfoBtn = r('qdInfoBtn');
+    const qdBackBtn = r('qdBackBtn');
     const myCallsignBadge = r('myCallsignBadge');
     const listenBtn = r('listenBtn');
     const alertTopBtn = r('alertTopBtn');
@@ -2242,17 +2672,93 @@
       closeHoseDrawer();
       api.openHoseline(tg);
     };
-    const onAlertTopClick = () => {
-      if (window.TalkMapAlert && typeof window.TalkMapAlert.openConfig === 'function') {
-        window.TalkMapAlert.openConfig();
-      }
+    const THEME_SWATCHES = {
+      dark:      { label: 'Dark',      bg: '#1b1c1f', accent: '#7dd3fc', text: '#f4f4f5', border: 'rgba(212,212,216,0.28)' },
+      bright:    { label: 'Bright',    bg: '#ffffff', accent: '#1d4ed8', text: '#0b1220', border: 'rgba(29,78,216,0.32)' },
+      light:     { label: 'Light',     bg: '#eef2f6', accent: '#0284c7', text: '#0f172a', border: 'rgba(15,23,42,0.22)' },
+      slate:     { label: 'Slate',     bg: '#1e293b', accent: '#60a5fa', text: '#f8fafc', border: 'rgba(203,213,225,0.28)' },
+      blue:      { label: 'Blue',      bg: '#0a1628', accent: '#38bdf8', text: '#f1f5f9', border: 'rgba(148,163,184,0.30)' },
+      amber:     { label: 'Amber',     bg: '#26170a', accent: '#fbbf24', text: '#fef3c7', border: 'rgba(251,191,36,0.38)' },
+      green:     { label: 'Green',     bg: '#0a2a1a', accent: '#4ade80', text: '#e8fdf0', border: 'rgba(74,222,128,0.36)' },
+      colorful:  { label: 'Colorful',  bg: '#35155d', accent: '#f472b6', text: '#fdf4ff', border: 'rgba(244,114,182,0.45)' },
+      grayscale: { label: 'Grayscale', bg: '#222222', accent: '#d4d4d4', text: '#f2f2f2', border: 'rgba(200,200,200,0.32)' },
     };
-    const onThemeChange = () => {
-      if (!themeSel) return;
-      const val = themeSel.value;
+    let qdOpen = false;
+    let qdHideTimer = null;
+
+    const syncQdTop = () => {
+      if (!qdBackdrop || !topbarEl) return;
+      const rect = topbarEl.getBoundingClientRect();
+      const topPx = Math.max(0, Math.round(rect.bottom + 2));
+      qdBackdrop.style.setProperty('--tm-qd-top', `${topPx}px`);
+    };
+    const setQdView = (view) => {
+      const showInfo = view === 'info';
+      if (qdMainView) qdMainView.hidden = showInfo;
+      if (qdInfoView) qdInfoView.hidden = !showInfo;
+    };
+    const closeQuickMenu = () => {
+      if (!qdOpen || !qdBackdrop) return;
+      qdOpen = false;
+      qdBackdrop.classList.remove('is-visible');
+      if (quickMenuBtn) {
+        quickMenuBtn.classList.remove('is-open');
+        quickMenuBtn.setAttribute('aria-expanded', 'false');
+      }
+      if (qdHideTimer) clearTimeout(qdHideTimer);
+      qdHideTimer = setTimeout(() => {
+        if (!qdOpen && qdBackdrop) {
+          qdBackdrop.classList.remove('open');
+          setQdView('main');
+        }
+      }, 190);
+    };
+    const openQuickMenu = () => {
+      if (!qdBackdrop) return;
+      if (qdHideTimer) { clearTimeout(qdHideTimer); qdHideTimer = null; }
+      if (hoseOpen) closeHoseDrawer();
+      setQdView('main');
+      syncQdTop();
+      qdOpen = true;
+      qdBackdrop.classList.add('open');
+      if (quickMenuBtn) {
+        quickMenuBtn.classList.add('is-open');
+        quickMenuBtn.setAttribute('aria-expanded', 'true');
+      }
+      requestAnimationFrame(() => {
+        if (qdOpen && qdBackdrop) qdBackdrop.classList.add('is-visible');
+      });
+    };
+    const onQuickMenuToggle = () => {
+      if (qdOpen) closeQuickMenu();
+      else openQuickMenu();
+    };
+    const onQdBackdropClick = (e) => {
+      if (e.target === qdBackdrop) closeQuickMenu();
+    };
+    const onQdInfoClick = () => setQdView('info');
+    const onQdBackClick = () => setQdView('main');
+    const onQdThemeGridClick = (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-theme-val]') : null;
+      if (!btn) return;
+      const val = String(btn.getAttribute('data-theme-val') || '').trim().toLowerCase();
+      if (!val) return;
       const host = root.host || document.getElementById('tmHost');
       if (host && host.setAttribute) host.setAttribute('data-theme', val);
       if (typeof api.setTheme === 'function') api.setTheme(val);
+      if (qdThemeGrid) {
+        qdThemeGrid.querySelectorAll('[data-theme-val]').forEach((el) => {
+          const active = el.getAttribute('data-theme-val') === val;
+          el.classList.toggle('is-active', active);
+          el.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+      }
+    };
+    const onAlertTopClick = () => {
+      closeQuickMenu();
+      if (window.TalkMapAlert && typeof window.TalkMapAlert.openConfig === 'function') {
+        window.TalkMapAlert.openConfig();
+      }
     };
 
     const onDetectGrid = () => {
@@ -2480,6 +2986,37 @@
       logTargetPinned = null;
     };
 
+    let myLocalWxCache = null;
+    const fmtWxShort = (wx) => {
+      if (!wx || wx.tempC === undefined || wx.tempC === null || !Number.isFinite(Number(wx.tempC))) return '';
+      const desc = String(wx.desc || '').trim();
+      return `${Math.round(Number(wx.tempC))}°C${desc ? ' ' + desc : ''}`;
+    };
+    const appendLogWxAndCredit = (baseText, myWx, theirWx) => {
+      const CREDIT = 'Logged using https://talkmap.net/';
+      const raw = String(baseText || '').trim();
+      let out = raw;
+      const myStr = fmtWxShort(myWx);
+      const theirStr = fmtWxShort(theirWx);
+      const wxBits = [];
+      if (myStr && !/\bMy WX:/i.test(out)) wxBits.push(`My WX: ${myStr}`);
+      if (theirStr && !/\bTheir WX:/i.test(out)) wxBits.push(`Their WX: ${theirStr}`);
+      if (wxBits.length) {
+        const creditIdx = out.toLowerCase().indexOf('logged using https://talkmap.net');
+        if (creditIdx >= 0) {
+          const before = out.slice(0, creditIdx).replace(/[\s·|]+$/, '');
+          const after = out.slice(creditIdx).trim();
+          out = [before, wxBits.join(' · '), after].filter(Boolean).join(' | ');
+        } else {
+          out = [out, wxBits.join(' · ')].filter(Boolean).join(' | ');
+        }
+      }
+      if (!out.toLowerCase().includes('talkmap.net')) {
+        out = [out, CREDIT].filter(Boolean).join(' | ');
+      }
+      return out.slice(0, 300);
+    };
+
     const openLogModal = () => {
       const s = api.getState();
       if (!s.logbook || !s.logbook.verified) return;
@@ -2523,7 +3060,18 @@
       if (logComment) {
         const tgLbl = p.tgNum ? formatHeroTgLabel(s, p.tgNum) : '';
         const modeLbl = sug.submode || sug.mode || 'DMR';
-        logComment.value = ['TalkMap', modeLbl, tgLbl].filter(Boolean).join(' ');
+        const baseCmt = ['TalkMap', modeLbl, tgLbl].filter(Boolean).join(' ');
+        logComment.value = appendLogWxAndCredit(baseCmt, myLocalWxCache, p.weather || null);
+      }
+      const svcMod = window.__tmServicesV2;
+      if (svcMod && typeof svcMod.resolveWeather === 'function' && s.homeCoord && Number.isFinite(s.homeCoord.lat)) {
+        svcMod.resolveWeather(s.homeCoord.lat, s.homeCoord.lon, (wx) => {
+          if (!wx) return;
+          myLocalWxCache = wx;
+          if (logBackdrop && logBackdrop.classList.contains('open') && logComment && logTargetPinned && logTargetPinned.call === p.call) {
+            logComment.value = appendLogWxAndCredit(logComment.value, myLocalWxCache, logTargetPinned.weather || null);
+          }
+        });
       }
       if (logStatus) {
         logStatus.textContent = '';
@@ -2580,7 +3128,7 @@
         gridsquare: p.grid || '',
         qth: p.location || '',
         country: p.country || '',
-        comment: logComment ? logComment.value.trim() : ''
+        comment: appendLogWxAndCredit(logComment ? logComment.value.trim() : '', myLocalWxCache, p.weather || null)
       };
       if (logConfirmBtn) {
         logConfirmBtn.disabled = true;
@@ -2836,6 +3384,7 @@
 
     const openCfg = () => {
       if (!cfgBackdrop) return;
+      closeQuickMenu();
       const s = api.getState();
       if (cfgCallsign) cfgCallsign.value = s.myCallsign || '';
       if (cfgGrid) cfgGrid.value = s.homeGrid || '';
@@ -2907,6 +3456,7 @@
         if (expBackdrop && expBackdrop.classList.contains('open')) closeExpModal();
         else if (logBackdrop && logBackdrop.classList.contains('open')) closeLogModal();
         else if (cfgBackdrop && cfgBackdrop.classList.contains('open')) closeCfg();
+        else if (qdOpen) closeQuickMenu();
         else if (openPicker && tgPopover) {
           openPicker = null;
           editingSlot = null;
@@ -2918,6 +3468,7 @@
     };
     let syncWorkingHeightFn = null;
     const onResize = () => {
+      if (qdOpen) syncQdTop();
       if (openPicker) {
         positionPopover(getVisibleAnchor(openPicker));
       }
@@ -2941,7 +3492,11 @@
     if (hoseClose) hoseClose.addEventListener('click', closeHoseDrawer);
     if (hosePopout) hosePopout.addEventListener('click', onHosePopout);
     if (alertTopBtn) alertTopBtn.addEventListener('click', onAlertTopClick);
-    if (themeSel) themeSel.addEventListener('change', onThemeChange);
+    if (quickMenuBtn) quickMenuBtn.addEventListener('click', onQuickMenuToggle);
+    if (qdBackdrop) qdBackdrop.addEventListener('click', onQdBackdropClick);
+    if (qdInfoBtn) qdInfoBtn.addEventListener('click', onQdInfoClick);
+    if (qdBackBtn) qdBackBtn.addEventListener('click', onQdBackClick);
+    if (qdThemeGrid) qdThemeGrid.addEventListener('click', onQdThemeGridClick);
     if (cfgBtn) cfgBtn.addEventListener('click', openCfg);
     if (cfgCloseBtn) cfgCloseBtn.addEventListener('click', closeCfg);
     if (cfgCancelBtn) cfgCancelBtn.addEventListener('click', closeCfg);
@@ -2991,22 +3546,30 @@
         myCallsignBadge.style.display = 'none';
       }
 
-      if (themeSel) {
+      if (qdThemeGrid) {
         const rawList = Array.isArray(s.themes) && s.themes.length ? s.themes : ['dark'];
         const list = rawList.map(t => String(t).trim().toLowerCase()).filter(Boolean);
+        const targetTheme = String(s.theme || 'dark').trim().toLowerCase();
         const sig = list.join('|');
-        if (themeSel.dataset.optsSig !== sig) {
-          themeSel.innerHTML = list
-            .map(t => `<option value="${t}">${t.toUpperCase()}</option>`)
-            .join('');
-          themeSel.dataset.optsSig = sig;
-        }
-        const activeEl = (root && root.activeElement) || document.activeElement;
-        const targetTheme = String(s.theme || '').trim().toLowerCase();
-        if (targetTheme && activeEl !== themeSel && themeSel.value !== targetTheme) {
-          if (list.includes(targetTheme)) {
-            themeSel.value = targetTheme;
-          }
+        if (qdThemeGrid.dataset.optsSig !== sig) {
+          qdThemeGrid.innerHTML = list.map((t) => {
+            const sw = THEME_SWATCHES[t] || {
+              label: t.charAt(0).toUpperCase() + t.slice(1),
+              bg: '#1b1c1f',
+              accent: '#7dd3fc',
+              text: '#f4f4f5',
+              border: 'rgba(212,212,216,0.28)',
+            };
+            const isAct = t === targetTheme;
+            return `<button type="button" class="tm-qd-theme-btn${isAct ? ' is-active' : ''}" data-theme-val="${escHtml(t)}" aria-pressed="${isAct ? 'true' : 'false'}" style="--sw-bg:${sw.bg};--sw-accent:${sw.accent};--sw-text:${sw.text};--sw-border:${sw.border};"><span class="tm-qd-swatch-dot" aria-hidden="true"></span><span>${escHtml(sw.label)}</span></button>`;
+          }).join('');
+          qdThemeGrid.dataset.optsSig = sig;
+        } else {
+          qdThemeGrid.querySelectorAll('[data-theme-val]').forEach((el) => {
+            const isAct = el.getAttribute('data-theme-val') === targetTheme;
+            el.classList.toggle('is-active', isAct);
+            el.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+          });
         }
       }
 
@@ -3848,7 +4411,12 @@
       if (hoseClose) hoseClose.removeEventListener('click', closeHoseDrawer);
       if (hosePopout) hosePopout.removeEventListener('click', onHosePopout);
       if (alertTopBtn) alertTopBtn.removeEventListener('click', onAlertTopClick);
-      if (themeSel) themeSel.removeEventListener('change', onThemeChange);
+      if (qdHideTimer) { clearTimeout(qdHideTimer); qdHideTimer = null; }
+      if (quickMenuBtn) quickMenuBtn.removeEventListener('click', onQuickMenuToggle);
+      if (qdBackdrop) qdBackdrop.removeEventListener('click', onQdBackdropClick);
+      if (qdInfoBtn) qdInfoBtn.removeEventListener('click', onQdInfoClick);
+      if (qdBackBtn) qdBackBtn.removeEventListener('click', onQdBackClick);
+      if (qdThemeGrid) qdThemeGrid.removeEventListener('click', onQdThemeGridClick);
       if (cfgBtn) cfgBtn.removeEventListener('click', openCfg);
       if (cfgCloseBtn) cfgCloseBtn.removeEventListener('click', closeCfg);
       if (cfgCancelBtn) cfgCancelBtn.removeEventListener('click', closeCfg);

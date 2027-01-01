@@ -399,7 +399,7 @@
 .tm-talker-card,
 .tm-working-card {
   width: 100%;
-  max-width: 440px;
+  max-width: 600px;
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--tm-surface);

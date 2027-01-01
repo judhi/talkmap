@@ -329,7 +329,7 @@
       width: 100%;
       border-collapse: collapse;
       text-align: left;
-      min-width: 760px;
+      min-width: 640px;
     }
     thead th {
       padding: 11px 16px;
@@ -339,6 +339,35 @@
       border-bottom: 1px solid var(--border);
       white-space: nowrap;
     }
+    .th-sort-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0;
+      margin: 0;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 150ms ease;
+    }
+    .th-sort-btn:hover { color: var(--text); }
+    .th-sort-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+    .th-sort-btn.is-active { color: var(--accent); }
+    .sort-arrow {
+      display: inline-flex;
+      align-items: center;
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+      opacity: 0.45;
+    }
+    .th-sort-btn:hover .sort-arrow { opacity: 0.85; }
+    .th-sort-btn.is-active .sort-arrow { opacity: 1; }
+    .col-num .th-sort-btn { justify-content: flex-end; }
     tbody td {
       padding: 11px 16px;
       height: 44px;
@@ -412,6 +441,52 @@
       margin-right: 6px;
     }
     .btn-link-sm:hover { background: var(--surface-hover); border-color: var(--accent); }
+    .action-icons {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      vertical-align: middle;
+    }
+    .icon-action-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
+    }
+    .icon-action-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .icon-action-btn:active { transform: scale(0.95); }
+    .icon-btn-medal {
+      color: #94a3b8;
+    }
+    .icon-btn-medal:hover {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.38);
+      color: #7dd3fc;
+    }
+    .icon-btn-medal.has-rule {
+      color: #fbbf24;
+    }
+    .icon-btn-medal.has-rule:hover {
+      background: rgba(251, 191, 36, 0.16);
+      border-color: rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+    }
+    .icon-btn-remove {
+      color: #ef4444;
+    }
+    .icon-btn-remove:hover {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.42);
+      color: #f87171;
+    }
 
     .vip-panel {
       margin-top: 22px;
@@ -637,14 +712,12 @@
         <table>
           <thead>
             <tr>
-              <th>Callsign</th>
-              <th>Operator</th>
-              <th>Modes</th>
-              <th>Event rules</th>
-              <th>Last accessed</th>
-              <th>Main last seen</th>
-              <th>NCS last seen</th>
-              <th class="col-num">Main / NCS</th>
+              <th data-sort-col="call"><button type="button" class="th-sort-btn" data-sort="call">Callsign<span class="sort-arrow" aria-hidden="true"></span></button></th>
+              <th data-sort-col="operator"><button type="button" class="th-sort-btn" data-sort="operator">Operator<span class="sort-arrow" aria-hidden="true"></span></button></th>
+              <th data-sort-col="modes"><button type="button" class="th-sort-btn" data-sort="modes">Modes<span class="sort-arrow" aria-hidden="true"></span></button></th>
+              <th data-sort-col="rules"><button type="button" class="th-sort-btn" data-sort="rules">Event rules<span class="sort-arrow" aria-hidden="true"></span></button></th>
+              <th data-sort-col="last"><button type="button" class="th-sort-btn" data-sort="last">Last accessed<span class="sort-arrow" aria-hidden="true"></span></button></th>
+              <th class="col-num" data-sort-col="hits"><button type="button" class="th-sort-btn" data-sort="hits">Main / NCS<span class="sort-arrow" aria-hidden="true"></span></button></th>
               <th class="col-actions">Action</th>
             </tr>
           </thead>
@@ -720,6 +793,8 @@
       let vipPerms = [];
       let defaultMaxEvents = 5;
       let filterMode = 'all';
+      let sortCol = 'last';
+      let sortDir = 'desc';
       let pendingDeleteCall = '';
       let lastLoadedAt = 0;
 
@@ -801,11 +876,11 @@
         emptyState.classList.add('hidden');
         for (let i = 0; i < 4; i++) {
           const tr = document.createElement('tr');
-          for (let j = 0; j < 9; j++) {
+          for (let j = 0; j < 7; j++) {
             const td = document.createElement('td');
             const bar = document.createElement('span');
             bar.className = 'skel';
-            bar.style.width = j === 0 ? '64px' : (j === 7 ? '48px' : '96px');
+            bar.style.width = j === 0 ? '64px' : (j === 5 ? '48px' : '88px');
             td.appendChild(bar);
             tr.appendChild(td);
           }
@@ -813,9 +888,37 @@
         }
       }
 
+      const SORT_ARROW_SVG = {
+        none: '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.75L6 2.25l2.5 2.5"/><path d="M3.5 7.25L6 9.75l2.5-2.5"/></svg>',
+        asc: '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5L6 4l3 3.5"/></svg>',
+        desc: '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5L6 8l3-3.5"/></svg>',
+      };
+
+      const MEDAL_ICON_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="5.25"/><path d="M8.7 12.8L7.5 21l4.5-2.5L16.5 21l-1.2-8.2"/><path d="M12 6.3l.7 1.4 1.5.2-1.1 1.1.3 1.5-1.4-.7-1.4.7.3-1.5-1.1-1.1 1.5-.2z" fill="currentColor" stroke="none"/></svg>';
+      const REMOVE_CIRCLE_X_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>';
+
+      function updateSortIndicators() {
+        document.querySelectorAll('thead th[data-sort-col]').forEach((th) => {
+          const col = th.getAttribute('data-sort-col');
+          const btn = th.querySelector('.th-sort-btn');
+          const arrow = th.querySelector('.sort-arrow');
+          const active = col === sortCol;
+          th.setAttribute('aria-sort', active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none');
+          if (btn) btn.classList.toggle('is-active', active);
+          if (arrow) arrow.innerHTML = active ? SORT_ARROW_SVG[sortDir] : SORT_ARROW_SVG.none;
+        });
+        if (sortSelect && (sortCol === 'last' || sortCol === 'hits' || sortCol === 'call')) {
+          sortSelect.value = sortCol;
+        }
+      }
+
+      function permScore(u) {
+        const p = u.perm || {};
+        return (p.multiEvent ? 2 : 0) + (p.noExpiry ? 1 : 0);
+      }
+
       function getFilteredUsers() {
         const q = searchInput.value.trim().toUpperCase();
-        const sortBy = sortSelect.value;
         const filtered = allUsers.filter((u) => {
           const ml = getModeLabel(u);
           if (filterMode === 'main' && !(u.mainHits > 0)) return false;
@@ -828,15 +931,23 @@
           }
           return true;
         });
+        const mult = sortDir === 'asc' ? 1 : -1;
         filtered.sort((a, b) => {
-          if (sortBy === 'hits') return (b.totalHits || 0) - (a.totalHits || 0);
-          if (sortBy === 'call') return String(a.callsign || '').localeCompare(String(b.callsign || ''));
-          return (b.lastAccessed || 0) - (a.lastAccessed || 0);
+          let cmp = 0;
+          if (sortCol === 'hits') cmp = (a.totalHits || 0) - (b.totalHits || 0);
+          else if (sortCol === 'call') cmp = String(a.callsign || '').localeCompare(String(b.callsign || ''));
+          else if (sortCol === 'operator') cmp = String(a.operator || '').localeCompare(String(b.operator || ''));
+          else if (sortCol === 'modes') cmp = getModeLabel(a).text.localeCompare(getModeLabel(b).text);
+          else if (sortCol === 'rules') cmp = permScore(a) - permScore(b);
+          else cmp = (a.lastAccessed || 0) - (b.lastAccessed || 0);
+          if (cmp === 0) cmp = String(a.callsign || '').localeCompare(String(b.callsign || ''));
+          return cmp * mult;
         });
         return filtered;
       }
 
       function renderTable() {
+        updateSortIndicators();
         while (usageBody.firstChild) usageBody.removeChild(usageBody.firstChild);
         const rows = getFilteredUsers();
         if (!rows.length) {
@@ -903,16 +1014,6 @@
           tdLast.appendChild(absSpan);
           tr.appendChild(tdLast);
 
-          const tdMain = document.createElement('td');
-          tdMain.className = 'mono ' + (u.mainLastAccessed ? '' : 'col-muted');
-          tdMain.textContent = u.mainLastAccessed ? formatUtc(u.mainLastAccessed) : '—';
-          tr.appendChild(tdMain);
-
-          const tdNcs = document.createElement('td');
-          tdNcs.className = 'mono ' + (u.ncsLastAccessed ? '' : 'col-muted');
-          tdNcs.textContent = u.ncsLastAccessed ? formatUtc(u.ncsLastAccessed) : '—';
-          tr.appendChild(tdNcs);
-
           const tdHits = document.createElement('td');
           tdHits.className = 'mono col-num';
           tdHits.textContent = `${u.mainHits || 0} / ${u.ncsHits || 0}`;
@@ -937,22 +1038,32 @@
             });
             tdAct.appendChild(cancelBtn);
           } else {
+            const wrap = document.createElement('div');
+            wrap.className = 'action-icons';
+
             const privBtn = document.createElement('button');
             privBtn.type = 'button';
-            privBtn.className = 'btn-link-sm';
-            privBtn.textContent = 'Privileges';
+            const hasRule = Boolean(p.multiEvent || p.noExpiry);
+            privBtn.className = 'icon-action-btn icon-btn-medal' + (hasRule ? ' has-rule' : '');
+            privBtn.title = hasRule ? 'Edit event privileges' : 'Event privileges';
+            privBtn.setAttribute('aria-label', `Event privileges for ${u.callsign}`);
+            privBtn.innerHTML = MEDAL_ICON_SVG;
             privBtn.addEventListener('click', () => openPermModal(u.callsign, u.perm));
-            tdAct.appendChild(privBtn);
+            wrap.appendChild(privBtn);
 
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
-            delBtn.className = 'btn-danger-text';
-            delBtn.textContent = 'Remove';
+            delBtn.className = 'icon-action-btn icon-btn-remove';
+            delBtn.title = `Remove ${u.callsign}`;
+            delBtn.setAttribute('aria-label', `Remove ${u.callsign}`);
+            delBtn.innerHTML = REMOVE_CIRCLE_X_SVG;
             delBtn.addEventListener('click', () => {
               pendingDeleteCall = u.callsign;
               renderTable();
             });
-            tdAct.appendChild(delBtn);
+            wrap.appendChild(delBtn);
+
+            tdAct.appendChild(wrap);
           }
           tr.appendChild(tdAct);
 
@@ -1306,7 +1417,25 @@
         if (ok) closePermModal();
       });
       searchInput.addEventListener('input', renderTable);
-      sortSelect.addEventListener('change', renderTable);
+      sortSelect.addEventListener('change', () => {
+        const nextCol = sortSelect.value || 'last';
+        sortCol = nextCol;
+        sortDir = (nextCol === 'call') ? 'asc' : 'desc';
+        renderTable();
+      });
+
+      document.querySelectorAll('thead .th-sort-btn[data-sort]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const col = btn.getAttribute('data-sort') || 'last';
+          if (sortCol === col) {
+            sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+          } else {
+            sortCol = col;
+            sortDir = (col === 'last' || col === 'hits') ? 'desc' : 'asc';
+          }
+          renderTable();
+        });
+      });
 
       document.querySelectorAll('.seg button').forEach((btn) => {
         btn.addEventListener('click', () => {

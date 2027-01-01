@@ -118,7 +118,7 @@ canvas.tm-map-canvas {
 .tm-main::after { content: ''; flex: 2.2 1 0; min-height: 4px; pointer-events: none; }
 .tm-main [data-tm="hero"] { flex: 0 0 auto; width: 100%; max-width: 1120px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; pointer-events: none; }
 .tm-talker-card {
-  pointer-events: auto; margin-top: 0; width: min(50%, 800px);
+  pointer-events: auto; margin-top: 0; width: min(50%, 600px); max-width: 600px;
   background: var(--tm-surface); border: 1px solid var(--tm-border); border-radius: 18px;
   padding: clamp(16px, 2vw, 28px) clamp(18px, 2.2vw, 32px);
   box-shadow: 0 12px 32px rgba(0,0,0,0.32); transition: border-color 0.18s ease, box-shadow 0.18s ease;
@@ -129,12 +129,14 @@ canvas.tm-map-canvas {
 .tm-working-card {
   position: relative;
   pointer-events: auto;
-  width: min(50%, 800px);
+  width: min(50%, 600px);
+  max-width: 600px;
   box-sizing: border-box;
   background: var(--tm-surface);
   border: 1px solid var(--tm-work-border);
   border-radius: 18px;
-  padding: clamp(7px, 0.9vw, 11px) clamp(18px, 2.2vw, 32px);
+  padding: clamp(8px, 0.9vw, 12px) clamp(18px, 2.2vw, 32px) clamp(14px, 1.4vw, 18px);
+  margin-bottom: 6px;
   box-shadow: 0 0 0 1px var(--tm-work-glow), 0 0 18px var(--tm-work-glow), 0 12px 32px rgba(0,0,0,0.32);
   overflow: visible;
   transition: border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -240,15 +242,15 @@ canvas.tm-map-canvas {
 .tm-work-w-wx {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: clamp(0.66rem, 0.76vw, 0.78rem);
+  gap: 5px;
+  font-size: clamp(0.84rem, 1vw, 1.02rem);
   color: var(--tm-text);
   line-height: 1;
   white-space: nowrap;
 }
-.tm-work-w-wx .tm-wx-icon { font-size: clamp(0.82rem, 0.95vw, 0.98rem); line-height: 1; }
-.tm-work-w-wx .tm-wx-temp { font-weight: 600; font-size: clamp(0.65rem, 0.75vw, 0.76rem); }
-.tm-work-w-wx .tm-wx-f { font-size: clamp(0.56rem, 0.65vw, 0.66rem); color: var(--tm-muted); }
+.tm-work-w-wx .tm-wx-icon { font-size: clamp(1.16rem, 1.38vw, 1.44rem); line-height: 1; }
+.tm-work-w-wx .tm-wx-temp { font-weight: 600; font-size: clamp(0.9rem, 1.08vw, 1.12rem); }
+.tm-work-w-wx .tm-wx-f { font-size: clamp(0.72rem, 0.84vw, 0.86rem); color: var(--tm-muted); }
 .tm-work-w-tg {
   background: var(--tm-accent-bg);
   border: 1px solid var(--tm-accent);
@@ -384,7 +386,7 @@ canvas.tm-map-canvas {
 .tm-flag-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; min-height: 38px; }
 .tm-flag { width: 58px; height: 38px; object-fit: cover; border-radius: 5px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
 .tm-dmrid { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.78rem; color: var(--tm-muted); border: 1px solid var(--tm-border); padding: 3px 8px; border-radius: 5px; background: var(--tm-pill-bg); }
-.tm-callsign { font-size: clamp(1.9rem, 3.4vw, 3.5rem); font-weight: 600; line-height: 1; color: var(--tm-callsign); letter-spacing: 0.01em; }
+.tm-callsign { font-size: clamp(1.75rem, 2.55vw, 3.15rem); font-weight: 600; line-height: 1; color: var(--tm-callsign); letter-spacing: 0.01em; }
 .tm-name { font-size: clamp(1.05rem, 1.5vw, 1.65rem); font-weight: 500; color: var(--tm-text); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tm-location { font-size: clamp(0.82rem, 1.1vw, 1.15rem); color: var(--tm-muted); margin-top: 4px; }
 .tm-card-right { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; text-align: right; flex-shrink: 0; }
@@ -612,11 +614,11 @@ canvas.tm-map-canvas {
   .tm-overlay { padding: 5px 14px 8px; gap: 7px; }
   .tm-main [data-tm="hero"] { gap: 12px; }
   .tm-talker-card { padding: 12px 18px; border-radius: 14px; }
-  .tm-working-card { padding: 6px 18px; border-radius: 14px; }
+  .tm-working-card { padding: 6px 18px 14px; border-radius: 14px; }
   .tm-work-wide-photo { width: 48px; height: 48px; border-radius: 9px; }
   .tm-work-w-flag { width: 24px; height: 16px; }
   .tm-work-callsign { font-size: clamp(1.15rem, 1.8vw, 1.55rem); }
-  .tm-callsign { font-size: clamp(1.65rem, 3vw, 2.5rem); }
+  .tm-callsign { font-size: clamp(1.65rem, 2.4vw, 2.4rem); }
   .tm-card-right { gap: 4px; }
   .tm-talker-time { margin-top: 0; font-size: clamp(1rem, 1.35vw, 1.35rem); }
   .tm-bottom { height: clamp(195px, 33vh, 255px); }
@@ -629,8 +631,8 @@ canvas.tm-map-canvas {
   .tm-brand { font-size: 0.98rem; }
   .tm-home-meta { font-size: 0.94rem; gap: 8px; }
   .tm-main [data-tm="hero"] { gap: 16px; }
-  .tm-talker-card { width: min(48%, 960px); border-radius: 20px; }
-  .tm-working-card { width: min(48%, 960px); border-radius: 20px; }
+  .tm-talker-card { width: min(48%, 960px); max-width: none; border-radius: 20px; }
+  .tm-working-card { width: min(48%, 960px); max-width: none; border-radius: 20px; }
   .tm-card-right { gap: 6px; }
   .tm-bottom { height: clamp(295px, 32vh, 390px); gap: 14px; }
   .tm-panel { padding: 10px 14px; border-radius: 16px; }
@@ -649,10 +651,11 @@ canvas.tm-map-canvas {
   .tm-home-meta { font-size: 1.18rem; gap: 10px; }
   .tm-conn-dot { width: 11px; height: 11px; }
   .tm-main [data-tm="hero"] { gap: 20px; }
-  .tm-talker-card { width: min(48%, 1240px); padding: 30px 38px; border-radius: 24px; }
-  .tm-working-card { width: min(48%, 1240px); padding: 14px 38px; border-radius: 24px; }
+  .tm-talker-card { width: min(48%, 1240px); max-width: none; padding: 30px 38px; border-radius: 24px; }
+  .tm-working-card { width: min(48%, 1240px); max-width: none; padding: 14px 38px 22px; border-radius: 24px; margin-bottom: 10px; }
   .tm-work-close-fab { top: -13px; width: 32px; height: 32px; }
   .tm-work-close-fab svg { width: 16px; height: 16px; }
+  .tm-work-log-btn { bottom: -15px; height: 30px; padding: 0 16px; font-size: 0.86rem; }
   .tm-work-wide-photo { width: 78px; height: 78px; border-radius: 12px; }
   .tm-work-w-flag { width: 36px; height: 24px; border-radius: 4px; }
   .tm-work-w-dmr { font-size: 0.9rem; }
@@ -660,9 +663,9 @@ canvas.tm-map-canvas {
   .tm-work-w-name { font-size: 1.28rem; }
   .tm-work-w-loc { font-size: 0.98rem; }
   .tm-work-w-tg { font-size: 0.9rem; padding: 3px 12px; }
-  .tm-work-w-wx .tm-wx-icon { font-size: 1.2rem; }
-  .tm-work-w-wx .tm-wx-temp { font-size: 0.96rem; }
-  .tm-work-w-wx .tm-wx-f { font-size: 0.82rem; }
+  .tm-work-w-wx .tm-wx-icon { font-size: 1.65rem; }
+  .tm-work-w-wx .tm-wx-temp { font-size: 1.28rem; }
+  .tm-work-w-wx .tm-wx-f { font-size: 1rem; }
   .tm-work-w-time { font-size: 1.52rem; }
   .tm-work-w-date { font-size: 0.86rem; }
   .tm-flag { width: 78px; height: 52px; border-radius: 6px; }

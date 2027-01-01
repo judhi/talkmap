@@ -1767,7 +1767,7 @@
         country: String(q.country || '').trim().slice(0, 64),
         my_gridsquare,
         station_callsign,
-        comment: String(q.comment || '').trim().slice(0, 200)
+        comment: String(q.comment || '').trim().slice(0, 300)
       };
     }
 
