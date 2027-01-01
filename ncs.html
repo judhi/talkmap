@@ -1321,11 +1321,22 @@
     .ev-row-new:hover td { background: #e0f2fe !important; }
     .ev-tag-new { color: #0369a1; font-weight: 700; }
     .ev-tag-srv { color: #15803d; font-weight: 600; }
+    .ev-row-rm td { background: #fef2f2; color: #991b1b; }
+    .ev-row-rm td.ev-rm-strike { text-decoration: line-through; opacity: 0.72; }
+    .ev-row-rm:hover td { background: #fee2e2 !important; }
+    .ev-tag-rm { color: #b91c1c; font-weight: 700; }
     .ev-rm-btn {
       padding: 2px 7px !important;
       font-size: 11px !important;
       color: #b91c1c !important;
       border-color: #fecaca !important;
+      background: #ffffff !important;
+    }
+    .ev-undo-btn {
+      padding: 2px 7px !important;
+      font-size: 11px !important;
+      color: #0369a1 !important;
+      border-color: #bae6fd !important;
       background: #ffffff !important;
     }
     .ev-row-winner td { background: #fffbeb; }
@@ -4250,6 +4261,7 @@
         hostPrizes: null,
         existingServerQsos: [],
         stagedNewQsos: [],
+        removedServerKeys: new Set(),
         lastStats: null,
         winnersViewFilter: 'all',
         // Cropper state (16:10 canvas = 1280x800)
@@ -5085,13 +5097,33 @@
       function renderEqslReviewTable() {
         const existing = eqslState.existingServerQsos || [];
         const staged = eqslState.stagedNewQsos || [];
+        const removedKeys = eqslState.removedServerKeys || (eqslState.removedServerKeys = new Set());
         const ev = eqslState.hostActiveEvent;
         const locked = Boolean(ev && ev.prizesDrawn);
 
-        eqslPublishBtn.disabled = locked || staged.length === 0;
-        eqslPublishBtn.textContent = staged.length > 0 ? `Upload New QSOs (${staged.length})` : 'Upload New QSOs';
+        let keptServerCount = 0;
+        let removedCount = 0;
+        existing.forEach((q) => {
+          if (removedKeys.has(eqslDedupKey(q))) removedCount++;
+          else keptServerCount++;
+        });
 
-        const parts = [`<strong>${existing.length}</strong> on server`];
+        const hasChanges = staged.length > 0 || removedCount > 0;
+        eqslPublishBtn.disabled = locked || !hasChanges;
+        if (staged.length > 0 && removedCount > 0) {
+          eqslPublishBtn.textContent = `Sync Changes (+${staged.length} / −${removedCount})`;
+        } else if (removedCount > 0) {
+          eqslPublishBtn.textContent = `Sync Changes (−${removedCount})`;
+        } else if (staged.length > 0) {
+          eqslPublishBtn.textContent = `Upload New QSOs (${staged.length})`;
+        } else {
+          eqslPublishBtn.textContent = 'Upload New QSOs';
+        }
+
+        const parts = [`<strong>${keptServerCount}</strong> on server`];
+        if (removedCount > 0) {
+          parts.push(`<strong style="color:#b91c1c;">${removedCount}</strong> to remove`);
+        }
         if (eqslState.lastStats) {
           parts.push(`<strong>${eqslState.lastStats.processed}</strong> processed`);
           parts.push(`<strong>${staged.length}</strong> new`);
@@ -5117,17 +5149,24 @@
             </tr>
           `);
         });
-        existing.forEach((q) => {
+        existing.forEach((q, idx) => {
+          const key = eqslDedupKey(q);
+          const isRemoved = removedKeys.has(key);
           const bm = [q.band || '—', q.submode ? `${q.mode || 'DV'}/${q.submode}` : (q.mode || '—')].join(' ');
+          const actionHtml = locked
+            ? ''
+            : (isRemoved
+              ? `<button type="button" class="ev-undo-btn" data-undo-srv="${idx}">Undo</button>`
+              : `<button type="button" class="ev-rm-btn" data-rm-srv="${idx}">Remove</button>`);
           rowsHtml.push(`
-            <tr>
-              <td>${q.seq ? '#' + escHtml(q.seq) : '—'}</td>
-              <td>${escHtml(q.call)}</td>
-              <td>${escHtml(eqslFmtDate(q.qso_date))} ${escHtml(eqslFmtTime(q.time_on))}</td>
-              <td>${escHtml(bm)}</td>
-              <td class="ev-tag-srv">On server</td>
-              <td title="${escHtml(q.comment)}">${escHtml((q.comment || '').slice(0, 36))}</td>
-              <td></td>
+            <tr class="${isRemoved ? 'ev-row-rm' : ''}">
+              <td class="${isRemoved ? 'ev-rm-strike' : ''}">${q.seq ? '#' + escHtml(q.seq) : '—'}</td>
+              <td class="${isRemoved ? 'ev-rm-strike' : ''}">${escHtml(q.call)}</td>
+              <td class="${isRemoved ? 'ev-rm-strike' : ''}">${escHtml(eqslFmtDate(q.qso_date))} ${escHtml(eqslFmtTime(q.time_on))}</td>
+              <td class="${isRemoved ? 'ev-rm-strike' : ''}">${escHtml(bm)}</td>
+              <td class="${isRemoved ? 'ev-tag-rm' : 'ev-tag-srv'}">${isRemoved ? 'Will remove' : 'On server'}</td>
+              <td class="${isRemoved ? 'ev-rm-strike' : ''}" title="${escHtml(q.comment)}">${escHtml((q.comment || '').slice(0, 36))}</td>
+              <td>${actionHtml}</td>
             </tr>
           `);
         });
@@ -5140,12 +5179,34 @@
       }
 
       eqslReviewBody.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-rm-new]');
-        if (!btn) return;
-        const idx = Number(btn.getAttribute('data-rm-new'));
-        if (Number.isInteger(idx) && idx >= 0 && idx < eqslState.stagedNewQsos.length) {
-          eqslState.stagedNewQsos.splice(idx, 1);
-          renderEqslReviewTable();
+        const rmNewBtn = e.target.closest('button[data-rm-new]');
+        if (rmNewBtn) {
+          const idx = Number(rmNewBtn.getAttribute('data-rm-new'));
+          if (Number.isInteger(idx) && idx >= 0 && idx < eqslState.stagedNewQsos.length) {
+            eqslState.stagedNewQsos.splice(idx, 1);
+            renderEqslReviewTable();
+          }
+          return;
+        }
+        const rmSrvBtn = e.target.closest('button[data-rm-srv]');
+        if (rmSrvBtn) {
+          const idx = Number(rmSrvBtn.getAttribute('data-rm-srv'));
+          const q = (eqslState.existingServerQsos || [])[idx];
+          if (q) {
+            if (!eqslState.removedServerKeys) eqslState.removedServerKeys = new Set();
+            eqslState.removedServerKeys.add(eqslDedupKey(q));
+            renderEqslReviewTable();
+          }
+          return;
+        }
+        const undoSrvBtn = e.target.closest('button[data-undo-srv]');
+        if (undoSrvBtn) {
+          const idx = Number(undoSrvBtn.getAttribute('data-undo-srv'));
+          const q = (eqslState.existingServerQsos || [])[idx];
+          if (q && eqslState.removedServerKeys) {
+            eqslState.removedServerKeys.delete(eqslDedupKey(q));
+            renderEqslReviewTable();
+          }
         }
       });
 
@@ -5443,6 +5504,7 @@
         const logsRes = await eqslFetchJson(`/eqsl/logs/${encodeURIComponent(owner)}`, { useKey: true });
         if (logsRes.ok && Array.isArray(logsRes.qsos)) {
           eqslState.existingServerQsos = logsRes.qsos;
+          if (eqslState.removedServerKeys) eqslState.removedServerKeys.clear();
           if (logsRes.event) {
             eqslState.hostActiveEvent = logsRes.event;
             headerEventData = logsRes.event;
@@ -5451,6 +5513,7 @@
           return { ok: true, count: logsRes.qsos.length };
         }
         eqslState.existingServerQsos = [];
+        if (eqslState.removedServerKeys) eqslState.removedServerKeys.clear();
         return { ok: false, status: logsRes.status, error: logsRes.error || 'Could not download existing server logs.' };
       }
 
@@ -5518,6 +5581,7 @@
           eqslState.hostPrizes = null;
           eqslState.existingServerQsos = [];
           eqslState.stagedNewQsos = [];
+          if (eqslState.removedServerKeys) eqslState.removedServerKeys.clear();
           eqslState.lastStats = null;
           syncEventModalView('create');
         }
@@ -5984,8 +6048,11 @@
             notes.push(`NCS: ${localQsos.length}`);
           }
 
-          // Deduplicate strictly by (baseCall, band, mode, UTC hour) against server logs + already staged rows
-          const serverKeys = new Set(eqslState.existingServerQsos.map(eqslDedupKey));
+          // Deduplicate strictly by (baseCall, band, mode, UTC hour) against active server logs (excluding rows staged for removal)
+          const removedKeys = eqslState.removedServerKeys || new Set();
+          const serverKeys = new Set(
+            eqslState.existingServerQsos.map(eqslDedupKey).filter(k => !removedKeys.has(k))
+          );
           const newMap = new Map();
           let dupSkipped = 0;
           let nonMatch = 0;
@@ -6038,34 +6105,56 @@
         }
       });
 
-      // Upload ONLY the new reviewed QSOs (server merges + dedups safely)
+      // Upload new reviewed QSOs and/or sync removals from server
       eqslPublishBtn.addEventListener('click', async () => {
         const ev = eqslState.hostActiveEvent;
-        if (!ev || !eqslState.stagedNewQsos.length) return;
+        if (!ev) return;
+        const removedKeys = eqslState.removedServerKeys || new Set();
+        const existing = eqslState.existingServerQsos || [];
+        const staged = eqslState.stagedNewQsos || [];
+        const keptServer = existing.filter(q => !removedKeys.has(eqslDedupKey(q)));
+        const removedCount = existing.length - keptServer.length;
+        if (!staged.length && removedCount === 0) return;
+
         eqslPublishBtn.disabled = true;
-        eqslSetStatus(eqslHostStatus, `Uploading ${eqslState.stagedNewQsos.length} new QSO(s)…`, '');
+        const isReplace = removedCount > 0;
+        eqslSetStatus(
+          eqslHostStatus,
+          isReplace
+            ? `Syncing changes (${staged.length} added, ${removedCount} removed)…`
+            : `Uploading ${staged.length} new QSO(s)…`,
+          ''
+        );
         const res = await eqslFetchJson('/eqsl/publish', {
           method: 'POST',
           useKey: true,
           body: {
             eventName: ev.eventName,
             commentPrefix: ev.commentPrefix || ev.eventName,
-            qsos: eqslState.stagedNewQsos
+            ...(isReplace ? { replaceAll: true } : {}),
+            qsos: isReplace ? keptServer.concat(staged) : staged
           }
         });
         if (!res.ok) {
           eqslPublishBtn.disabled = false;
           if (handleEqslSessionInvalid(res)) return;
-          eqslSetStatus(eqslHostStatus, res.error || 'Upload failed.', 'is-err');
+          eqslSetStatus(eqslHostStatus, res.error || (isReplace ? 'Sync failed.' : 'Upload failed.'), 'is-err');
           return;
         }
         eqslState.hostActiveEvent = res.event;
         headerEventData = res.event;
         updateHeaderMeta();
         eqslState.stagedNewQsos = [];
+        if (eqslState.removedServerKeys) eqslState.removedServerKeys.clear();
         eqslState.lastStats = null;
         await loadServerEventLogs(res.event.ownerCallsign);
-        eqslSetStatus(eqslHostStatus, `Uploaded ${res.addedCount || 0} new QSO(s). Total on server: ${res.event.qsoCount}.`, 'is-ok');
+        eqslSetStatus(
+          eqslHostStatus,
+          isReplace
+            ? `Synced changes (removed ${removedCount}, added ${staged.length}). Total on server: ${res.event.qsoCount}.`
+            : `Uploaded ${res.addedCount || 0} new QSO(s). Total on server: ${res.event.qsoCount}.`,
+          'is-ok'
+        );
         syncEventModalView('running');
       });
 
@@ -6415,6 +6504,7 @@
         eqslState.hostPrizes = null;
         eqslState.existingServerQsos = [];
         eqslState.stagedNewQsos = [];
+        if (eqslState.removedServerKeys) eqslState.removedServerKeys.clear();
         eqslState.lastStats = null;
         ncs.netName = '';
         saveNcs();

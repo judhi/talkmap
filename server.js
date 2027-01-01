@@ -1970,6 +1970,13 @@ app.get('/event/:call', (req, res) => {
   return res.redirect(302, `/qsl/?event=${encodeURIComponent(target)}`);
 });
 
+// Redirect: /ncs and /ncs/ -> /ncs.html
+app.get(['/ncs', '/ncs/'], (req, res) => {
+  const qIdx = req.originalUrl.indexOf('?');
+  const qs = qIdx >= 0 ? req.originalUrl.slice(qIdx) : '';
+  return res.redirect(302, `/ncs.html${qs}`);
+});
+
 // Public event metadata
 app.get('/eqsl/event/:call', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
