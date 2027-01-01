@@ -1,5 +1,5 @@
 <!-- TalkMap v2 Layout: Blue Globe (consolidated with layout-base.css + marker-overlay.js) -->
-<link rel="stylesheet" href="./layout-base.css?v=v38" />
+<link rel="stylesheet" href="./layout-base.css?v=v39" />
 
 <div class="tm-root" id="tmRoot" data-state="idle">
   <canvas class="tm-map-canvas" id="tmGlobeCanvas"></canvas>
@@ -75,15 +75,27 @@
       cx = w * 0.5;
       cy = (topBound + bottomBound) / 2;
     } else {
-      cx = (heroRect && heroRect.width > 0)
-        ? heroRect.right + (w - heroRect.right) / 2
-        : w * 0.62;
-      if (hasWork && heroRect && heroRect.height > 0) {
-        cy = heroRect.bottom;
+      const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
+      const isCockpitSplit = Boolean(
+        bottomRect && bottomRect.width > 0 && bottomRect.width < w * 0.65 &&
+        heroRect && heroRect.width > 0 && bottomRect.left > heroRect.right - 20
+      );
+      if (isCockpitSplit) {
+        const topBarRect = shadow.querySelector('[data-tm="topbar"]')?.getBoundingClientRect?.();
+        const topBound = topBarRect && topBarRect.bottom > 0 ? topBarRect.bottom : 42;
+        cx = (heroRect.right + bottomRect.left) / 2;
+        cy = (topBound + h) / 2;
       } else {
-        cy = (heroRect && heroRect.height > 0)
-          ? heroRect.top + heroRect.height / 2
-          : h * 0.43;
+        cx = (heroRect && heroRect.width > 0)
+          ? heroRect.right + (w - heroRect.right) / 2
+          : w * 0.62;
+        if (hasWork && heroRect && heroRect.height > 0) {
+          cy = heroRect.bottom;
+        } else {
+          cy = (heroRect && heroRect.height > 0)
+            ? heroRect.top + heroRect.height / 2
+            : h * 0.43;
+        }
       }
     }
   }

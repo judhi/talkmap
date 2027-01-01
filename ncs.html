@@ -2153,7 +2153,7 @@
   </div>
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script src="services.js?v=v39"></script>
+  <script src="services.js?v=v40"></script>
   <script src="eqsl-card.js?v=v2"></script>
   <script>
     (function () {
@@ -2431,7 +2431,7 @@
         if (brandCallEl) {
           brandCallEl.textContent = String(s.myCallsign || myCall || '').trim().toUpperCase();
         }
-        const ev = (typeof eqslState !== 'undefined' && eqslState && eqslState.hostActiveEvent) || headerEventData;
+        const ev = headerEventData;
         const banner = document.getElementById('ncsEventBanner');
         const bannerName = document.getElementById('ncsEventBannerName');
         const bannerTg = document.getElementById('ncsEventBannerTg');
@@ -2623,7 +2623,8 @@
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'X-QRZ-Logbook-Key': key
+              'X-QRZ-Logbook-Key': key,
+              ...(typeof svc.getUsageHeaders === 'function' ? svc.getUsageHeaders('ncs') : {})
             },
             body: JSON.stringify(payload || {})
           });
@@ -4225,7 +4226,10 @@
       }
 
       async function eqslFetchJson(path, opts = {}) {
-        const headers = { ...(opts.headers || {}) };
+        const headers = {
+          ...(typeof svc.getUsageHeaders === 'function' ? svc.getUsageHeaders('ncs') : {}),
+          ...(opts.headers || {})
+        };
         if (opts.useKey) {
           if (hasQrzEventKey()) {
             headers['X-QRZ-Logbook-Key'] = ncsQrzKey;

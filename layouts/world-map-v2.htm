@@ -1,5 +1,5 @@
 <!-- TalkMap v2 Layout: Flat World Map (consolidated with layout-base.css + marker-overlay.js) -->
-<link rel="stylesheet" href="./layout-base.css?v=v38" />
+<link rel="stylesheet" href="./layout-base.css?v=v39" />
 
 <!-- Optional layout-specific override (uncomment to restore 55dvh bottom panel on mobile)
 <style>
@@ -70,15 +70,27 @@
       focusX = w * 0.5;
       focusY = (topBound + bottomBound) / 2;
     } else {
-      focusX = (heroRect && heroRect.width > 0)
-        ? heroRect.right + (w - heroRect.right) / 2
-        : w * 0.62;
-      if (hasWork && heroRect && heroRect.height > 0) {
-        focusY = heroRect.bottom;
+      const bottomRect = bottomEl ? bottomEl.getBoundingClientRect() : null;
+      const isCockpitSplit = Boolean(
+        bottomRect && bottomRect.width > 0 && bottomRect.width < w * 0.65 &&
+        heroRect && heroRect.width > 0 && bottomRect.left > heroRect.right - 20
+      );
+      if (isCockpitSplit) {
+        const topBarRect = shadow.querySelector('[data-tm="topbar"]')?.getBoundingClientRect?.();
+        const topBound = topBarRect && topBarRect.bottom > 0 ? topBarRect.bottom : 42;
+        focusX = (heroRect.right + bottomRect.left) / 2;
+        focusY = (topBound + h) / 2;
       } else {
-        focusY = (heroRect && heroRect.height > 0)
-          ? heroRect.top + heroRect.height / 2
-          : h * 0.36;
+        focusX = (heroRect && heroRect.width > 0)
+          ? heroRect.right + (w - heroRect.right) / 2
+          : w * 0.62;
+        if (hasWork && heroRect && heroRect.height > 0) {
+          focusY = heroRect.bottom;
+        } else {
+          focusY = (heroRect && heroRect.height > 0)
+            ? heroRect.top + heroRect.height / 2
+            : h * 0.36;
+        }
       }
     }
   }

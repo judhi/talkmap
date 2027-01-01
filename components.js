@@ -1302,6 +1302,12 @@
           .tm-s-row:hover {
             background: var(--tm-accent-bg);
           }
+          .tm-talker-card,
+          .tm-p-row,
+          .tm-s-row {
+            cursor: pointer;
+            touch-action: manipulation;
+          }
           .tm-tg-row-pill,
           .tm-tg-row-btn {
             display: inline-flex;
@@ -1333,7 +1339,7 @@
             filter: brightness(1.18);
             box-shadow: 0 0 8px var(--tm-live-bg);
           }
-          @media (min-width: 1920px) and (orientation: landscape) {
+          @media (min-width: 1920px) and (min-height: 701px) and (orientation: landscape) {
             .tm-brand { font-size: 0.98rem !important; }
             .tm-top-center { font-size: 0.96rem !important; }
             .tm-ui-icon { width: 19px; height: 19px; }
@@ -1342,7 +1348,7 @@
               font-size: 0.96rem !important;
             }
           }
-          @media (min-width: 2560px) and (orientation: landscape) {
+          @media (min-width: 2560px) and (min-height: 701px) and (orientation: landscape) {
             .tm-brand { font-size: 1.24rem !important; gap: 6px !important; }
             .tm-top-center { font-size: 1.22rem !important; }
             .tm-ui-icon { width: 24px; height: 24px; }
@@ -1653,12 +1659,12 @@
 
     if (slotHero) {
       slotHero.innerHTML = `
-        <section class="tm-talker-card">
+        <section class="tm-talker-card" tabindex="0" title="Click or tap to pin to Working card • Double-click or double-tap to open on QRZ.com">
           <div class="tm-card-top">
             <div class="tm-card-left">
               <div class="tm-flag-row" style="align-items:stretch;">
                 <img class="tm-flag" data-ref="flag" alt="" style="visibility:hidden">
-                <div class="tm-dmrid tm-copy-dmr" data-ref="dmrId" role="button" tabindex="0" title="Click to copy DMR ID" style="display:none;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:1px;padding:2px 8px;min-width:0;max-width:190px;box-sizing:border-box;">
+                <div class="tm-dmrid tm-copy-dmr" data-ref="dmrId" role="button" tabindex="0" title="Click to copy DMR ID" style="display:none;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:1px;padding:2px 8px;min-width:0;max-width:100%;box-sizing:border-box;">
                   <div data-ref="dmrIdText" style="width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">DMR ID: —</div>
                   <div class="tm-dmrid-sub" data-ref="dmrMaster" style="display:none;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0.85;"></div>
                 </div>
@@ -1667,7 +1673,7 @@
                 <div class="tm-callsign" data-ref="callsign">—</div>
                 <span class="tm-wb-badge" data-ref="heroWbBadge" style="display:none"></span>
               </div>
-              <div class="tm-name tm-name-clickable" data-ref="name" role="button" tabindex="0" title="Click to pin to Working card">Select a primary TG</div>
+              <div class="tm-name tm-name-clickable" data-ref="name">Select a primary TG</div>
             </div>
             <div class="tm-card-right">
               <div class="tm-tg-pill" data-ref="tg">TG —</div>
@@ -3084,15 +3090,62 @@
     };
     if (wwPhotoEl) wwPhotoEl.addEventListener('error', onWwPhotoError);
 
-    const onHeroNameClick = (e) => {
-      if (!state || !state.active) return;
-      e.stopPropagation();
-      if (typeof api.pinStation === 'function') api.pinStation(state.active);
+    const DOUBLE_TAP_MS = 380;
+    const OPEN_GUARD_MS = 500;
+    let lastTapInfo = { key: '', ts: 0 };
+    let lastQrzOpenInfo = { call: '', ts: 0 };
+
+    const openQrzNewTab = (rawCall) => {
+      const cs = String(rawCall || '').trim().toUpperCase();
+      if (!cs) return;
+      const now = Date.now();
+      if (lastQrzOpenInfo.call === cs && (now - lastQrzOpenInfo.ts) < OPEN_GUARD_MS) return;
+      lastQrzOpenInfo = { call: cs, ts: now };
+      try {
+        const sel = window.getSelection && window.getSelection();
+        if (sel && typeof sel.removeAllRanges === 'function') sel.removeAllRanges();
+      } catch {}
+      const a = document.createElement('a');
+      a.href = qrzUrl(cs);
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      try { a.click(); } catch {}
+      document.body.removeChild(a);
     };
-    const onHeroNameKeyDown = (e) => {
+
+    const handleStationTap = (tapKey, stationObj, rawCall) => {
+      if (!stationObj || !rawCall) return;
+      const now = Date.now();
+      const isDouble = lastTapInfo.key === tapKey && (now - lastTapInfo.ts) <= DOUBLE_TAP_MS;
+      if (typeof api.pinStation === 'function') api.pinStation(stationObj);
+      if (isDouble) {
+        lastTapInfo = { key: '', ts: 0 };
+        openQrzNewTab(rawCall);
+      } else {
+        lastTapInfo = { key: tapKey, ts: now };
+      }
+    };
+
+    const onHeroCardClick = (e) => {
+      if (!state || !state.active || !state.active.cs) return;
+      if (e.target && e.target.closest && e.target.closest('.tm-copy-dmr')) return;
+      const cs = String(state.active.cs).trim().toUpperCase();
+      handleStationTap(`hero:${cs}`, state.active, cs);
+    };
+    const onHeroCardDblClick = (e) => {
+      if (!state || !state.active || !state.active.cs) return;
+      if (e.target && e.target.closest && e.target.closest('.tm-copy-dmr')) return;
+      openQrzNewTab(state.active.cs);
+    };
+    const onHeroCardKeyDown = (e) => {
+      if (e.target && e.target.closest && e.target.closest('.tm-copy-dmr')) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        onHeroNameClick(e);
+        if (state && state.active && typeof api.pinStation === 'function') {
+          api.pinStation(state.active);
+        }
       }
     };
     const onWorkClose = (e) => {
@@ -3183,9 +3236,10 @@
       }
     };
 
-    if (heroNameEl) {
-      heroNameEl.addEventListener('click', onHeroNameClick);
-      heroNameEl.addEventListener('keydown', onHeroNameKeyDown);
+    if (heroCardEl) {
+      heroCardEl.addEventListener('click', onHeroCardClick);
+      heroCardEl.addEventListener('dblclick', onHeroCardDblClick);
+      heroCardEl.addEventListener('keydown', onHeroCardKeyDown);
     }
     if (heroDmrIdEl) {
       heroDmrIdEl.addEventListener('click', onHeroDmrClick);
@@ -3198,12 +3252,23 @@
     if (wCloseFab) wCloseFab.addEventListener('click', onWorkClose);
 
     const onPrimaryListClick = (e) => {
-      const target = e.target && e.target.closest ? e.target.closest('.tm-p-name') : null;
-      if (!target || !pListEl || !pListEl.contains(target)) return;
-      e.stopPropagation();
-      const idx = Number(target.getAttribute('data-pidx'));
+      const rowEl = e.target && e.target.closest ? e.target.closest('.tm-p-row') : null;
+      if (!rowEl || !pListEl || !pListEl.contains(rowEl)) return;
+      const linkEl = e.target && e.target.closest ? e.target.closest('a.tm-call-link') : null;
+      if (linkEl) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1) return;
+        e.preventDefault();
+      }
+      const idx = Number(rowEl.getAttribute('data-pidx'));
       const row = state && Array.isArray(state.primaryHistory) ? state.primaryHistory[idx] : null;
-      if (row && typeof api.pinStation === 'function') api.pinStation(row);
+      if (row && row.call) handleStationTap(`p:${idx}:${String(row.call).toUpperCase()}`, row, row.call);
+    };
+    const onPrimaryListDblClick = (e) => {
+      const rowEl = e.target && e.target.closest ? e.target.closest('.tm-p-row') : null;
+      if (!rowEl || !pListEl || !pListEl.contains(rowEl)) return;
+      const idx = Number(rowEl.getAttribute('data-pidx'));
+      const row = state && Array.isArray(state.primaryHistory) ? state.primaryHistory[idx] : null;
+      if (row && row.call) openQrzNewTab(row.call);
     };
 
     const enrichAndPatchPopup = (win, row) => {
@@ -3257,23 +3322,41 @@
     };
 
     const onSecondaryListClick = (e) => {
-      const nameTarget = e.target && e.target.closest ? e.target.closest('.tm-s-name') : null;
-      if (nameTarget && sListEl && sListEl.contains(nameTarget)) {
+      const tgBtn = e.target && e.target.closest ? e.target.closest('[data-promote]') : null;
+      if (tgBtn && sListEl && sListEl.contains(tgBtn)) {
         e.stopPropagation();
-        const idx = Number(nameTarget.getAttribute('data-sidx'));
-        const row = state && Array.isArray(state.secondaryHistory) ? state.secondaryHistory[idx] : null;
-        if (row && typeof api.pinStation === 'function') api.pinStation(row);
+        const tg = tgBtn.getAttribute('data-promote');
+        if (tg) api.setPrimaryTg(tg);
         return;
       }
-      const tgBtn = e.target && e.target.closest ? e.target.closest('[data-promote]') : null;
-      if (!tgBtn || !sListEl || !sListEl.contains(tgBtn)) return;
-      e.stopPropagation();
-      const tg = tgBtn.getAttribute('data-promote');
-      if (tg) api.setPrimaryTg(tg);
+      const rowEl = e.target && e.target.closest ? e.target.closest('.tm-s-row') : null;
+      if (!rowEl || !sListEl || !sListEl.contains(rowEl)) return;
+      const linkEl = e.target && e.target.closest ? e.target.closest('a.tm-call-link') : null;
+      if (linkEl) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1) return;
+        e.preventDefault();
+      }
+      const idx = Number(rowEl.getAttribute('data-sidx'));
+      const row = state && Array.isArray(state.secondaryHistory) ? state.secondaryHistory[idx] : null;
+      if (row && row.call) handleStationTap(`s:${idx}:${String(row.call).toUpperCase()}`, row, row.call);
+    };
+    const onSecondaryListDblClick = (e) => {
+      if (e.target && e.target.closest && e.target.closest('[data-promote]')) return;
+      const rowEl = e.target && e.target.closest ? e.target.closest('.tm-s-row') : null;
+      if (!rowEl || !sListEl || !sListEl.contains(rowEl)) return;
+      const idx = Number(rowEl.getAttribute('data-sidx'));
+      const row = state && Array.isArray(state.secondaryHistory) ? state.secondaryHistory[idx] : null;
+      if (row && row.call) openQrzNewTab(row.call);
     };
 
-    if (pListEl) pListEl.addEventListener('click', onPrimaryListClick);
-    if (sListEl) sListEl.addEventListener('click', onSecondaryListClick);
+    if (pListEl) {
+      pListEl.addEventListener('click', onPrimaryListClick);
+      pListEl.addEventListener('dblclick', onPrimaryListDblClick);
+    }
+    if (sListEl) {
+      sListEl.addEventListener('click', onSecondaryListClick);
+      sListEl.addEventListener('dblclick', onSecondaryListDblClick);
+    }
 
     function tickTimes(s) {
       if (!s) return;
@@ -3523,13 +3606,13 @@
           const nowMs = Date.now();
           pList.innerHTML = s.primaryHistory.map((row, idx) => {
             const durTxt = row.isLive ? `${Math.max(0, Math.floor((nowMs - row.ts) / 1000))}s` : row.dur;
-            return `<div class="tm-p-row${row.isLive ? ' is-live' : ''}">
+            return `<div class="tm-p-row${row.isLive ? ' is-live' : ''}" data-pidx="${idx}" title="Click or tap to pin ${escHtml(row.call)} to Working card • Double-click or double-tap to open QRZ.com">
               <div class="tm-call-cell">
                 ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="" loading="lazy">` : '<span class="tm-row-flag"></span>'}
-                <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${row.call} on QRZ.com" onclick="event.stopPropagation()">${row.call}</a>
+                <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Double-click to open ${escHtml(row.call)} on QRZ.com">${row.call}</a>
                 ${wbRowHtml(row.call)}
               </div>
-              <div class="tm-truncate tm-p-name" data-pidx="${idx}" style="cursor:pointer;" title="Pin ${escHtml(row.call)} to Working card">${escHtml(row.name)}</div>
+              <div class="tm-truncate tm-p-name" data-pidx="${idx}">${escHtml(row.name)}</div>
               <div><span class="tm-tg-row-pill is-primary">${escHtml(formatRowTgLabel(row.tgNum))}</span></div>
               <div class="tm-right tm-mono"${row.isLive ? ` data-dur-idx="${idx}"` : ''}>${durTxt}</div>
               <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}"${!row.isLive ? ` data-ago-idx="${idx}"` : ''}>${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
@@ -3564,13 +3647,13 @@
               const started = row.startMs || row.ts || nowMs;
               const durTxt = row.isLive ? `${Math.max(0, Math.floor((nowMs - started) / 1000))}s` : (row.dur || '—');
               const tgLabel = formatRowTgLabel(row.tgNum);
-              return `<div class="tm-s-row${row.isLive ? ' is-live' : ''}">
+              return `<div class="tm-s-row${row.isLive ? ' is-live' : ''}" data-sidx="${idx}" title="Click or tap to pin ${escHtml(row.call)} to Working card • Double-click or double-tap to open QRZ.com">
                 <div class="tm-call-cell">
                   ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="" loading="lazy">` : '<span class="tm-row-flag"></span>'}
-                  <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${escHtml(row.call)} on QRZ.com" onclick="event.stopPropagation()">${escHtml(row.call)}</a>
+                  <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Double-click to open ${escHtml(row.call)} on QRZ.com">${escHtml(row.call)}</a>
                   ${wbRowHtml(row.call)}
                 </div>
-                <div class="tm-truncate tm-s-name" data-sidx="${idx}" style="cursor:pointer;" title="Pin ${escHtml(row.call)} to Working card">${escHtml(row.name || '—')}</div>
+                <div class="tm-truncate tm-s-name" data-sidx="${idx}">${escHtml(row.name || '—')}</div>
                 <div><button type="button" class="tm-tg-row-pill tm-tg-row-btn is-secondary" data-promote="${escHtml(row.tgNum)}" title="Switch Primary to ${escHtml(tgLabel)}">${escHtml(tgLabel)}</button></div>
                 <div class="tm-right tm-mono"${row.isLive ? ` data-sdur-idx="${idx}"` : ''}>${durTxt}</div>
                 <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}"${!row.isLive ? ` data-sago-idx="${idx}"` : ''}>${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
@@ -3731,9 +3814,10 @@
       if (logAutoCloseTimer) clearTimeout(logAutoCloseTimer);
       if (heroCopyTimer) clearTimeout(heroCopyTimer);
       if (workCopyTimer) clearTimeout(workCopyTimer);
-      if (heroNameEl) {
-        heroNameEl.removeEventListener('click', onHeroNameClick);
-        heroNameEl.removeEventListener('keydown', onHeroNameKeyDown);
+      if (heroCardEl) {
+        heroCardEl.removeEventListener('click', onHeroCardClick);
+        heroCardEl.removeEventListener('dblclick', onHeroCardDblClick);
+        heroCardEl.removeEventListener('keydown', onHeroCardKeyDown);
       }
       if (heroDmrIdEl) {
         heroDmrIdEl.removeEventListener('click', onHeroDmrClick);
@@ -3746,8 +3830,14 @@
       if (wCloseFab) wCloseFab.removeEventListener('click', onWorkClose);
       if (heroRo) heroRo.disconnect();
       if (wwPhotoEl) wwPhotoEl.removeEventListener('error', onWwPhotoError);
-      if (pListEl) pListEl.removeEventListener('click', onPrimaryListClick);
-      if (sListEl) sListEl.removeEventListener('click', onSecondaryListClick);
+      if (pListEl) {
+        pListEl.removeEventListener('click', onPrimaryListClick);
+        pListEl.removeEventListener('dblclick', onPrimaryListDblClick);
+      }
+      if (sListEl) {
+        sListEl.removeEventListener('click', onSecondaryListClick);
+        sListEl.removeEventListener('dblclick', onSecondaryListDblClick);
+      }
       if (primaryBadge) primaryBadge.removeEventListener('click', onPrimaryBadgeClick);
       if (tabPrimaryBadge) tabPrimaryBadge.removeEventListener('click', onPrimaryBadgeClick);
       if (secondaryBadge) secondaryBadge.removeEventListener('click', onSecondaryBadgeClick);

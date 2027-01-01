@@ -761,8 +761,8 @@
   }
 }
 
-/* Landscape phones: keep top bar compact & tighten vertical gap */
-@media (orientation: landscape) and (max-height: 520px) {
+/* Landscape phones: keep top bar compact & tighten vertical gap (skip ultra-wide displays) */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 999px) {
   .tm-overlay {
     padding: 6px 10px;
     gap: 6px;
@@ -780,5 +780,27 @@
   }
   .tm-list {
     max-height: 110px;
+  }
+}
+
+/* Ultra-wide short displays (car infotainment / cockpit strips) */
+@media (orientation: landscape) and (min-width: 1000px) and (max-height: 700px) and (min-aspect-ratio: 19/10) {
+  .tm-topbar {
+    padding: 4px 12px;
+  }
+  .tm-talker-card,
+  .tm-working-card {
+    width: 100%;
+    max-width: none;
+    padding: 10px 14px;
+  }
+  .tm-dmrid {
+    max-width: 100%;
+  }
+  .tm-callsign {
+    font-size: clamp(1.55rem, min(2.4vw, 6.4vh), 2.3rem);
+  }
+  .tm-list {
+    max-height: none;
   }
 }

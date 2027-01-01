@@ -1311,8 +1311,67 @@ export default {
     const corsHeaders = {
       "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-QRZ-Logbook-Key, Authorization",
+      "Access-Control-Allow-Headers": "Content-Type, X-QRZ-Logbook-Key, Authorization, X-Admin-Key, X-TalkMap-Call, X-TalkMap-Mode",
     };
+
+    // Passive callsign usage tracker from query headers (deduped in-memory per isolate, non-blocking)
+    const trackUsageFromHeaders = () => {
+      try {
+        if (request.method === "OPTIONS" || !env.TALKMAP_EQSL) return;
+        const p = url.pathname;
+        if (p.startsWith("/admin/") || p === "/usage/ping") return;
+        const rawCall = String(request.headers.get("X-TalkMap-Call") || "").trim().toUpperCase();
+        if (!/^[A-Z0-9/]{2,15}$/.test(rawCall)) return;
+        const rawMode = String(request.headers.get("X-TalkMap-Mode") || "").trim().toLowerCase();
+        const mode = rawMode === "ncs" ? "ncs" : "main";
+        const memKey = `${rawCall}|${mode}`;
+        const now = Date.now();
+        globalThis.__tmUsageHdrSeen = globalThis.__tmUsageHdrSeen || new Map();
+        const seen = globalThis.__tmUsageHdrSeen;
+        const last = seen.get(memKey) || 0;
+        if (now - last < 5 * 60 * 1000) return;
+        if (seen.size > 1000) seen.clear();
+        seen.set(memKey, now);
+        const kv = env.TALKMAP_EQSL;
+        const task = (async () => {
+          const kvKey = `usage:call:${rawCall}`;
+          const prev = await kv.get(kvKey, "json");
+          const t = Date.now();
+          if (prev) {
+            const modeLast = mode === "ncs" ? prev.ncsLastAccessed : prev.mainLastAccessed;
+            if (modeLast && t - modeLast < 5 * 60 * 1000) return;
+          }
+          const rec = prev
+            ? {
+                callsign: rawCall,
+                firstSeen: prev.firstSeen || t,
+                lastAccessed: t,
+                lastMode: mode,
+                operator: prev.operator || "",
+                mainLastAccessed: mode === "main" ? t : (prev.mainLastAccessed || 0),
+                ncsLastAccessed: mode === "ncs" ? t : (prev.ncsLastAccessed || 0),
+                mainHits: (prev.mainHits || 0) + (mode === "main" ? 1 : 0),
+                ncsHits: (prev.ncsHits || 0) + (mode === "ncs" ? 1 : 0),
+                totalHits: (prev.totalHits || 0) + 1,
+              }
+            : {
+                callsign: rawCall,
+                firstSeen: t,
+                lastAccessed: t,
+                lastMode: mode,
+                operator: "",
+                mainLastAccessed: mode === "main" ? t : 0,
+                ncsLastAccessed: mode === "ncs" ? t : 0,
+                mainHits: mode === "main" ? 1 : 0,
+                ncsHits: mode === "ncs" ? 1 : 0,
+                totalHits: 1,
+              };
+          await kv.put(kvKey, JSON.stringify(rec), { metadata: rec });
+        })().catch(() => {});
+        if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(task);
+      } catch {}
+    };
+    trackUsageFromHeaders();
 
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders });
@@ -1343,6 +1402,7 @@ export default {
         ...corsHeaders,
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
+        "X-Robots-Tag": "noindex, nofollow",
       };
       const outJson = (obj, status = 200) =>
         new Response(JSON.stringify(obj), { status, headers: jsonHdr });
@@ -1458,23 +1518,40 @@ export default {
       }
 
       if (url.pathname === "/admin/usage/setup" && request.method === "POST") {
+        const lockKey = `admin:lock:${clientKey}`;
+        const lockRec = await kv.get(lockKey, "json");
+        if (lockRec && lockRec.lockUntil && Date.now() < lockRec.lockUntil) {
+          return outJson({ ok: false, error: "Too many attempts. Try again in 15 minutes." }, 429);
+        }
+        const recordSetupFail = async () => {
+          const nextFails = (lockRec && Number(lockRec.count)) ? Number(lockRec.count) + 1 : 1;
+          const nextLock = nextFails >= ADMIN_MAX_FAILS
+            ? { count: 0, lockUntil: Date.now() + ADMIN_LOCKOUT_SEC * 1000 }
+            : { count: nextFails, lockUntil: 0 };
+          await kv.put(lockKey, JSON.stringify(nextLock), { expirationTtl: ADMIN_LOCKOUT_SEC });
+        };
         const mode = await getAdminMode();
         if (mode === "env_key") {
+          await recordSetupFail();
           return outJson({ ok: false, error: "Admin access is already configured via ADMIN_CACHE_KEY." }, 409);
         }
         if (mode === "password") {
+          await recordSetupFail();
           return outJson({ ok: false, error: "Admin password has already been claimed." }, 409);
         }
         let body = {};
         try {
           body = (await request.json()) || {};
         } catch {
+          await recordSetupFail();
           return outJson({ ok: false, error: "Invalid JSON body." }, 400);
         }
         const password = String(body.password || "");
         if (password.length < 10 || password.length > 128) {
+          await recordSetupFail();
           return outJson({ ok: false, error: "Choose an admin password between 10 and 128 characters." }, 400);
         }
+        if (lockRec) await kv.delete(lockKey);
         const saltHex = eqslRandomHex(16);
         const hashHex = await eqslDerivePbkdf2Hash(password, saltHex, EQSL_PBKDF2_ITERATIONS);
         await kv.put(

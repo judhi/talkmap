@@ -52,6 +52,36 @@
       grid-template-rows: auto auto minmax(0, 1fr) 40dvh;
     }
   }
+
+  @media (orientation: landscape) and (min-width: 1000px) and (max-height: 700px) and (min-aspect-ratio: 19/10) {
+    .tm-overlay {
+      grid-template-columns: minmax(330px, min(31vw, 500px)) minmax(180px, 1fr) minmax(380px, min(37vw, 640px));
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 8px 14px;
+      padding: 8px 14px 10px;
+      align-items: stretch;
+    }
+    .tm-overlay > [data-tm="topbar"] { grid-column: 1 / -1; grid-row: 1; }
+    .tm-overlay > [data-tm="hero"] { grid-column: 1; grid-row: 2; max-width: none; width: 100%; align-self: start; }
+    .tm-overlay > .tm-bottom {
+      grid-column: 3;
+      grid-row: 2;
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tm-overlay > .tm-bottom > [data-tm="primary-panel"],
+    .tm-overlay > .tm-bottom > [data-tm="secondary-panel"] {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .tm-overlay > .tm-bottom.no-secondary > [data-tm="secondary-panel"] { display: none; }
+    .tm-overlay > .tm-bottom .tm-list { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
+  }
 </style>
 
 <div class="tm-root" id="tmRoot" data-state="idle">
@@ -319,8 +349,19 @@
         curLat += (target.lat - curLat) * 0.055;
 
         const isWide = w > 900;
-        const cx = isWide ? w * 0.62 : w * 0.5;
-        const cy = isWide ? h * 0.43 : h * 0.48;
+        const heroRect = q('.tm-talker-card')?.getBoundingClientRect?.();
+        const bottomRect = q('#tmBottom')?.getBoundingClientRect?.();
+        const isCockpitSplit = Boolean(
+          bottomRect && bottomRect.width > 0 && bottomRect.width < w * 0.65 &&
+          heroRect && heroRect.width > 0 && bottomRect.left > heroRect.right - 20
+        );
+        const cx = isCockpitSplit
+          ? (heroRect.right + bottomRect.left) / 2
+          : (isWide ? w * 0.62 : w * 0.5);
+        const topBarRect = q('[data-tm="topbar"]')?.getBoundingClientRect?.();
+        const cy = isCockpitSplit
+          ? (((topBarRect && topBarRect.bottom > 0) ? topBarRect.bottom : 42) + h) / 2
+          : (isWide ? h * 0.43 : h * 0.48);
         const baseR = Math.max(40, Math.min(w, h) * 0.31);
         const r = baseR * curZoom;
 

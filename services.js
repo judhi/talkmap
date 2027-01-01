@@ -896,6 +896,21 @@
     } catch {}
   }
 
+  let activeUsageMode = 'main';
+  function getUsageHeaders(overrideMode) {
+    try {
+      const saved = String(lsGet(LS.myCallsign, '') || '').trim().toUpperCase();
+      if (!USAGE_CALL_RE.test(saved)) return {};
+      const m = (overrideMode === 'ncs' || overrideMode === 'main') ? overrideMode : activeUsageMode;
+      return {
+        'X-TalkMap-Call': saved,
+        'X-TalkMap-Mode': m
+      };
+    } catch {
+      return {};
+    }
+  }
+
   const QRZ_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
   const QRZ_MISS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
   let qrzCache = {};
@@ -1024,7 +1039,8 @@
     qrzWaiters.set(cs, typeof cb === 'function' ? [cb] : []);
 
     try {
-      const res = await fetch(`${QRZ_PROXY_URL}/?call=${encodeURIComponent(cs)}`);
+      const qHdrs = getUsageHeaders();
+      const res = await fetch(`${QRZ_PROXY_URL}/?call=${encodeURIComponent(cs)}`, Object.keys(qHdrs).length ? { headers: qHdrs } : undefined);
       if (res.status === 404) {
         cacheSetQrz(cs, null);
         notifyQrzWaiters(cs, null);
@@ -1056,6 +1072,7 @@
     const rawSavedCallsign = lsGet(LS.myCallsign, '');
     const savedCallsign = rawSavedCallsign || (cfg.myCallsign || '');
     const usageMode = (cfg.usageMode === 'ncs' || cfg.disableLogbook) ? 'ncs' : 'main';
+    activeUsageMode = usageMode;
     if (usageMode === 'main' && rawSavedCallsign) {
       setTimeout(() => reportUsage(rawSavedCallsign, 'main', '', false), 1200);
     }
@@ -1961,7 +1978,8 @@
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'X-QRZ-Logbook-Key': key
+            'X-QRZ-Logbook-Key': key,
+            ...getUsageHeaders(usageMode)
           },
           body: JSON.stringify(payload || {})
         });
@@ -3251,6 +3269,7 @@
     resolveQrzProfile,
     createStore,
     reportUsage,
+    getUsageHeaders,
     connectHose,
     connectRef030
   };

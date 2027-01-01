@@ -15,6 +15,22 @@ const CALLSIGN_RE = /^[A-Z0-9/]{2,15}$/;
 
 const app = express();
 
+// Reinforce search-engine blocking & no-cache on owner admin page
+app.use((req, res, next) => {
+  if (req.path === '/admin.html' || req.path === '/admin' || req.path.startsWith('/admin/usage')) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+  }
+  if (
+    req.path === '/api/qrz' ||
+    req.path.startsWith('/logbook/') ||
+    req.path.startsWith('/eqsl/')
+  ) {
+    try { trackUsageFromHeadersNode(req); } catch {}
+  }
+  next();
+});
+
 const qrzCache = new Map();
 let qrzCacheVersion = '2';
 let cachedSessionKey = null;
@@ -2456,10 +2472,71 @@ function getAdminAuthModeNode() {
 }
 
 function createAdminSessionNode(method) {
+  const now = Date.now();
+  if (adminSessions.size > 100) {
+    for (const [k, v] of adminSessions) {
+      if (!v || v.expiresAt <= now) adminSessions.delete(k);
+    }
+  }
   const token = crypto.randomBytes(32).toString('hex');
-  const expiresAt = Date.now() + ADMIN_SESSION_TTL_MS;
+  const expiresAt = now + ADMIN_SESSION_TTL_MS;
   adminSessions.set(token, { expiresAt, method });
   return { token, expiresAt };
+}
+
+function recordUsageNode(rawCall, rawMode, rawOperator) {
+  const callsign = String(rawCall || '').trim().toUpperCase();
+  const mode = String(rawMode || '').trim().toLowerCase();
+  const operator = sanitizeUsageOperator(rawOperator);
+  if (!USAGE_CALL_RE.test(callsign) || !USAGE_MODES.has(mode)) {
+    return { ok: false, error: 'Invalid callsign or mode.' };
+  }
+  const now = Date.now();
+  const prev = usageStore.get(callsign);
+  if (!prev && usageStore.size >= USAGE_MAX_RECORDS) {
+    return { ok: true, skipped: true };
+  }
+  if (prev) {
+    const modeLast = mode === 'ncs' ? prev.ncsLastAccessed : prev.mainLastAccessed;
+    const sameOp = !operator || operator === (prev.operator || '');
+    if (modeLast && now - modeLast < USAGE_DEDUP_MS && sameOp) {
+      return { ok: true, skipped: true };
+    }
+  }
+  const next = prev
+    ? {
+        ...prev,
+        lastAccessed: now,
+        lastMode: mode,
+        operator: mode === 'ncs' && operator ? operator : (prev.operator || operator || ''),
+        mainLastAccessed: mode === 'main' ? now : (prev.mainLastAccessed || 0),
+        ncsLastAccessed: mode === 'ncs' ? now : (prev.ncsLastAccessed || 0),
+        mainHits: (prev.mainHits || 0) + (mode === 'main' ? 1 : 0),
+        ncsHits: (prev.ncsHits || 0) + (mode === 'ncs' ? 1 : 0),
+        totalHits: (prev.totalHits || 0) + 1,
+      }
+    : {
+        callsign,
+        firstSeen: now,
+        lastAccessed: now,
+        lastMode: mode,
+        operator: operator || '',
+        mainLastAccessed: mode === 'main' ? now : 0,
+        ncsLastAccessed: mode === 'ncs' ? now : 0,
+        mainHits: mode === 'main' ? 1 : 0,
+        ncsHits: mode === 'ncs' ? 1 : 0,
+        totalHits: 1,
+      };
+  usageStore.set(callsign, next);
+  return { ok: true };
+}
+
+function trackUsageFromHeadersNode(req) {
+  const hdrCall = String(req.headers['x-talkmap-call'] || '').trim().toUpperCase();
+  if (!hdrCall || !USAGE_CALL_RE.test(hdrCall)) return;
+  const hdrMode = String(req.headers['x-talkmap-mode'] || '').trim().toLowerCase();
+  const mode = USAGE_MODES.has(hdrMode) ? hdrMode : 'main';
+  recordUsageNode(hdrCall, mode, '');
 }
 
 function resolveAdminAuthNode(req) {
@@ -2509,50 +2586,11 @@ app.post('/usage/ping', express.json({ limit: '2kb' }), (req, res) => {
     return res.status(429).json({ ok: false, error: 'Too many requests' });
   }
   const body = req.body && typeof req.body === 'object' ? req.body : {};
-  const callsign = String(body.callsign || '').trim().toUpperCase();
-  const mode = String(body.mode || '').trim().toLowerCase();
-  const operator = sanitizeUsageOperator(body.operator);
-  if (!USAGE_CALL_RE.test(callsign) || !USAGE_MODES.has(mode)) {
-    return res.status(400).json({ ok: false, error: 'Invalid callsign or mode.' });
+  const result = recordUsageNode(body.callsign, body.mode, body.operator);
+  if (!result.ok) {
+    return res.status(400).json(result);
   }
-  const now = Date.now();
-  const prev = usageStore.get(callsign);
-  if (!prev && usageStore.size >= USAGE_MAX_RECORDS) {
-    return res.json({ ok: true, skipped: true });
-  }
-  if (prev) {
-    const modeLast = mode === 'ncs' ? prev.ncsLastAccessed : prev.mainLastAccessed;
-    const sameOp = !operator || operator === (prev.operator || '');
-    if (modeLast && now - modeLast < USAGE_DEDUP_MS && sameOp) {
-      return res.json({ ok: true, skipped: true });
-    }
-  }
-  const next = prev
-    ? {
-        ...prev,
-        lastAccessed: now,
-        lastMode: mode,
-        operator: mode === 'ncs' && operator ? operator : (prev.operator || operator || ''),
-        mainLastAccessed: mode === 'main' ? now : (prev.mainLastAccessed || 0),
-        ncsLastAccessed: mode === 'ncs' ? now : (prev.ncsLastAccessed || 0),
-        mainHits: (prev.mainHits || 0) + (mode === 'main' ? 1 : 0),
-        ncsHits: (prev.ncsHits || 0) + (mode === 'ncs' ? 1 : 0),
-        totalHits: (prev.totalHits || 0) + 1,
-      }
-    : {
-        callsign,
-        firstSeen: now,
-        lastAccessed: now,
-        lastMode: mode,
-        operator: operator || '',
-        mainLastAccessed: mode === 'main' ? now : 0,
-        ncsLastAccessed: mode === 'ncs' ? now : 0,
-        mainHits: mode === 'main' ? 1 : 0,
-        ncsHits: mode === 'ncs' ? 1 : 0,
-        totalHits: 1,
-      };
-  usageStore.set(callsign, next);
-  return res.json({ ok: true });
+  return res.json(result);
 });
 
 app.get('/admin/usage/status', (req, res) => {
@@ -2563,18 +2601,26 @@ app.get('/admin/usage/status', (req, res) => {
 
 app.post('/admin/usage/setup', express.json({ limit: '2kb' }), (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
+  const ip = getClientIpKey(req);
+  if (isAdminLockedNode(ip)) {
+    return res.status(429).json({ ok: false, error: 'Too many attempts. Try again in 15 minutes.' });
+  }
   const mode = getAdminAuthModeNode();
   if (mode === 'env_key') {
+    recordAdminFailNode(ip);
     return res.status(409).json({ ok: false, error: 'Admin access is already configured via ADMIN_CACHE_KEY.' });
   }
   if (mode === 'password') {
+    recordAdminFailNode(ip);
     return res.status(409).json({ ok: false, error: 'Admin password has already been claimed.' });
   }
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const password = String(body.password || '');
   if (password.length < 10 || password.length > 128) {
+    recordAdminFailNode(ip);
     return res.status(400).json({ ok: false, error: 'Choose an admin password between 10 and 128 characters.' });
   }
+  adminFailMap.delete(ip);
   const saltHex = crypto.randomBytes(16).toString('hex');
   const hashHex = hashAdminPasswordNode(password, saltHex);
   adminClaimedCred = { saltHex, hashHex, createdAt: Date.now() };
