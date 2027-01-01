@@ -2445,10 +2445,11 @@ app.post('/eqsl/draw', express.json({ limit: '4kb' }), async (req, res) => {
 });
 
 // --- Usage Telemetry & Owner Admin Console API ---
-const USAGE_CALL_RE = /^[A-Z0-9/]{2,15}$/;
+const USAGE_CALL_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,15}$/;
+const USAGE_DEL_RE = /^[A-Z0-9/]{2,15}$/;
 const USAGE_MODES = new Set(['main', 'ncs']);
 const USAGE_MAX_RECORDS = 2000;
-const USAGE_DEDUP_MS = 5 * 60 * 1000; // skip redundant writes within 5 min per call+mode+op
+const USAGE_DEDUP_MS = 4 * 60 * 60 * 1000; // skip redundant writes within 4h per call+mode+op
 const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const ADMIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const ADMIN_MAX_FAILS = 5;
@@ -2471,7 +2472,7 @@ function checkUsagePingRate(ip) {
     usagePingRl.set(ip, { count: 1, windowStart: now });
     return true;
   }
-  if (cur.count >= 30) return false;
+  if (cur.count >= 10) return false;
   cur.count++;
   return true;
 }
@@ -2727,7 +2728,7 @@ app.delete('/admin/usage/:call', (req, res) => {
   const auth = resolveAdminAuthNode(req);
   if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
   const call = String(req.params.call || '').trim().toUpperCase();
-  if (!USAGE_CALL_RE.test(call)) {
+  if (!USAGE_DEL_RE.test(call)) {
     return res.status(400).json({ ok: false, error: 'Invalid callsign.' });
   }
   const deleted = usageStore.delete(call);

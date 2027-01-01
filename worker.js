@@ -1323,6 +1323,9 @@ export default {
       "Access-Control-Allow-Headers": "Content-Type, X-QRZ-Logbook-Key, Authorization, X-Admin-Key, X-TalkMap-Call, X-TalkMap-Mode",
     };
 
+    const USAGE_HEADER_CALL_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,15}$/;
+    const USAGE_DEDUP_WINDOW_MS = 4 * 60 * 60 * 1000; // 4 hours per callsign+mode (KV free-tier safe)
+
     // Passive callsign usage tracker from query headers (deduped in-memory per isolate, non-blocking)
     const trackUsageFromHeaders = () => {
       try {
@@ -1330,7 +1333,7 @@ export default {
         const p = url.pathname;
         if (p.startsWith("/admin/") || p === "/usage/ping") return;
         const rawCall = String(request.headers.get("X-TalkMap-Call") || "").trim().toUpperCase();
-        if (!/^[A-Z0-9/]{2,15}$/.test(rawCall)) return;
+        if (!USAGE_HEADER_CALL_RE.test(rawCall)) return;
         const rawMode = String(request.headers.get("X-TalkMap-Mode") || "").trim().toLowerCase();
         const mode = rawMode === "ncs" ? "ncs" : "main";
         const memKey = `${rawCall}|${mode}`;
@@ -1338,7 +1341,7 @@ export default {
         globalThis.__tmUsageHdrSeen = globalThis.__tmUsageHdrSeen || new Map();
         const seen = globalThis.__tmUsageHdrSeen;
         const last = seen.get(memKey) || 0;
-        if (now - last < 5 * 60 * 1000) return;
+        if (now - last < USAGE_DEDUP_WINDOW_MS) return;
         if (seen.size > 1000) seen.clear();
         seen.set(memKey, now);
         const kv = env.TALKMAP_EQSL;
@@ -1348,7 +1351,7 @@ export default {
           const t = Date.now();
           if (prev) {
             const modeLast = mode === "ncs" ? prev.ncsLastAccessed : prev.mainLastAccessed;
-            if (modeLast && t - modeLast < 5 * 60 * 1000) return;
+            if (modeLast && t - modeLast < USAGE_DEDUP_WINDOW_MS) return;
           }
           const rec = prev
             ? {
@@ -1380,7 +1383,6 @@ export default {
         if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(task);
       } catch {}
     };
-    trackUsageFromHeaders();
 
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders });
@@ -1388,6 +1390,7 @@ export default {
     if (origin && origin !== ALLOWED_ORIGIN) {
       return new Response("Forbidden", { status: 403 });
     }
+    trackUsageFromHeaders();
 
     // --- Short Redirect: /event/:call -> GitHub Pages /talkmap/qsl/?event=:call ---
     const eventRedirectMatch = url.pathname.match(/^\/event\/([A-Za-z0-9]{2,15})\/?$/);
@@ -1401,9 +1404,10 @@ export default {
 
     // --- Usage Telemetry & Owner Admin Console API (Cloudflare KV: TALKMAP_EQSL) ---
     if (url.pathname === "/usage/ping" || url.pathname.startsWith("/admin/usage")) {
-      const USAGE_CALL_RE = /^[A-Z0-9/]{2,15}$/;
+      const USAGE_CALL_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,15}$/;
+      const USAGE_DEL_RE = /^[A-Z0-9/]{2,15}$/;
       const USAGE_MODES = new Set(["main", "ncs"]);
-      const USAGE_DEDUP_MS = 5 * 60 * 1000;
+      const USAGE_DEDUP_MS = USAGE_DEDUP_WINDOW_MS;
       const ADMIN_SESSION_TTL_SEC = 86400;
       const ADMIN_LOCKOUT_SEC = 900;
       const ADMIN_MAX_FAILS = 5;
@@ -1464,7 +1468,7 @@ export default {
           if (rlMap.size > 500) rlMap.clear();
           rlMap.set(clientKey, { count: 1, windowStart: rlNow });
         } else {
-          if (rlCur.count >= 30) return outJson({ ok: false, error: "Too many requests" }, 429);
+          if (rlCur.count >= 10) return outJson({ ok: false, error: "Too many requests" }, 429);
           rlCur.count++;
         }
 
@@ -1693,7 +1697,7 @@ export default {
         } catch {
           return outJson({ ok: false, error: "Invalid callsign." }, 400);
         }
-        if (!USAGE_CALL_RE.test(call)) {
+        if (!USAGE_DEL_RE.test(call)) {
           return outJson({ ok: false, error: "Invalid callsign." }, 400);
         }
         const key = `usage:call:${call}`;

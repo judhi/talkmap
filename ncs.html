@@ -2228,8 +2228,8 @@
   </div>
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script src="services.js?v=v40"></script>
-  <script src="eqsl-card.js?v=v6"></script>
+  <script src="services.js?v=v41"></script>
+  <script src="eqsl-card.js?v=v7"></script>
   <script>
     (function () {
       'use strict';
@@ -2291,13 +2291,17 @@
       document.body.setAttribute('data-theme', baseSnap.theme || 'dark');
       const myCall = baseSnap.myCallsign || 'A65IV';
       if (svc.reportUsage) {
-        const savedMainCall = svc.lsGet ? svc.lsGet(svc.LS.myCallsign, '') : '';
-        const savedOp = String(ncs.operator || '').trim();
-        if (savedMainCall || savedOp) {
-          setTimeout(() => {
+        const pingNcsUsage = () => {
+          if (document.visibilityState !== 'visible') return;
+          const savedMainCall = svc.lsGet ? svc.lsGet(svc.LS.myCallsign, '') : '';
+          const savedOp = String(ncs.operator || '').trim();
+          if (savedMainCall || savedOp) {
             svc.reportUsage(savedMainCall || savedOp, 'ncs', savedOp, false);
-          }, 1200);
-        }
+          }
+        };
+        setTimeout(pingNcsUsage, 1200);
+        setInterval(pingNcsUsage, 15 * 60 * 1000);
+        document.addEventListener('visibilitychange', pingNcsUsage);
       }
 
       // TG Selector Button + Alert-style Add/Remove Chip Popover (matches Primary tab)
@@ -4469,6 +4473,10 @@
         ctx.fillText('QSO details area (keep main subject above this line)', 28, H - bandH + 30);
 
         const pvInk = fColor || '#F8FAFC';
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 2;
         ctx.fillStyle = aColor;
         ctx.font = `800 ${Math.round(36 * fScale)}px "Plus Jakarta Sans", -apple-system, sans-serif`;
         ctx.fillText('QSL!', 40, Math.round(38 + 36 * fScale * 0.86));
@@ -4477,9 +4485,9 @@
         ctx.fillText('CALLSIGN', 40, H - Math.round(110 + fScale * 18), Math.round(W * 0.48));
         ctx.fillStyle = pvInk;
         ctx.font = `600 ${sampleLblPx}px "Plus Jakarta Sans", -apple-system, sans-serif`;
-        ctx.globalAlpha = 0.82;
+        ctx.globalAlpha = 0.88;
         ctx.fillText('TalkMap eQSL', 40, H - 34, W - 80);
-        ctx.globalAlpha = 1;
+        ctx.restore();
       }
 
       function exportCroppedDataUrl() {

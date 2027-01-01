@@ -471,9 +471,9 @@
     }
 
     const cx = W * 0.50;
-    const cy = Math.round((mapTop + mapBottom) / 2);
+    const cy = Math.round(fullH * 0.50);
     const distKm = (hostCoord && callerCoord) ? haversineKm(hostCoord, callerCoord) : 0;
-    const radius = Math.min(availH * 0.49, W * 0.48);
+    const radius = Math.min(fullH * 0.45, W * 0.36);
 
     const mid = midpointCoord(hostCoord, callerCoord);
     const cLat = Math.max(-68, Math.min(68, mid.lat));
@@ -619,12 +619,10 @@
   }
 
   function drawWorldBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto, hasCallerPhoto, fontScale, box) {
-    const mapTop = box && Number.isFinite(box.top) ? box.top : 64;
-    const mapBottom = box && Number.isFinite(box.bottom) ? box.bottom : Math.round(topH * 0.94);
-    const availH = Math.max(160, mapBottom - mapTop);
-    const mapH = availH;
+    const fullH = box && Number.isFinite(box.fullH) ? box.fullH : topH;
+    const mapH = fullH;
     const mapW = W;
-    const padTop = Math.round((mapTop + mapBottom - mapH) / 2);
+    const padTop = 0;
     const padLeft = 0;
 
     const mid = midpointCoord(hostCoord, callerCoord);
@@ -727,17 +725,7 @@
     }
     ctx.restore();
 
-    // Subtle top/bottom hairline borders (edge-to-edge full width map)
-    ctx.strokeStyle = theme.stroke;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, padTop);
-    ctx.lineTo(W, padTop);
-    ctx.moveTo(0, padTop + mapH);
-    ctx.lineTo(W, padTop + mapH);
-    ctx.stroke();
-
-    // Station pins & labels
+    // Full-bleed edge-to-edge map (100% width × 100% height, no border hairlines)
     const hP = hostCoord ? proj(hostCoord.lat, hostCoord.lon) : null;
     const cP = callerCoord ? proj(callerCoord.lat, callerCoord.lon) : null;
     const pickAlignRight = (self, other) => {
@@ -916,11 +904,11 @@
     ctx.fillStyle = baseFill;
     ctx.fillRect(0, 0, W, H);
 
-    // Compute header baseline and open center band for Globe / World Map (symmetric margins)
+    // Compute header baseline and full-canvas dimensions (100% width × 100% height centered map/globe)
     const headerBaseline = Math.round(38 + Math.max(fQsl, fTitle) * 0.86);
     const mapBox = {
-      top: Math.round(headerBaseline + 22),
-      bottom: Math.max(Math.round(headerBaseline + 22) + 180, overlayTop - 16),
+      top: 0,
+      bottom: H,
       fullH: H
     };
 
@@ -997,9 +985,24 @@
     const hdrAccent = customAccentColor || theme.accent;
 
     // Header: "QSL!" before event name (top left), de HOST (top right), generous top margin
+    const setTextShadow = (blur = 12, offY = 2) => {
+      const darkInk = customFontColor ? isDarkHex(customFontColor) : isLightSurface;
+      ctx.shadowColor = darkInk ? 'rgba(255, 255, 255, 0.88)' : 'rgba(0, 0, 0, 0.88)';
+      ctx.shadowBlur = blur;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = offY;
+    };
+    const clearTextShadow = () => {
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+    };
+
     const evTitle = String(ev.eventName || 'SES / Net Event');
     const metaStr = `de ${hostCall}`;
 
+    setTextShadow(10, 2);
     ctx.textAlign = 'right';
     ctx.font = `500 ${fMeta}px "IBM Plex Mono", ui-monospace, monospace`;
     const metaMaxW = Math.round(W * 0.36);
@@ -1018,6 +1021,7 @@
     ctx.fillStyle = hdrInk;
     ctx.font = `700 ${fTitle}px "Plus Jakarta Sans", -apple-system, sans-serif`;
     ctx.fillText(evTitle, titleX, headerBaseline, titleMaxW);
+    clearTextShadow();
 
     // NCS QRZ photo: top right, directly below NCS info
     if (hasNcsPhoto) {
@@ -1040,6 +1044,7 @@
       drawPhotoBadge(ctx, opts.callerImg, callerShape, 40, callerBadgeY, callerSize, theme, isWinner ? theme.gold : ovAccent, '');
     }
 
+    setTextShadow(14, 3);
     ctx.fillStyle = ovAccent;
     ctx.font = `700 ${fCall}px "IBM Plex Mono", ui-monospace, monospace`;
     ctx.fillText(callerCall, 40, callBaseline, Math.round(W * 0.45));
@@ -1088,6 +1093,7 @@
     }
     ctx.textAlign = 'left';
 
+    clearTextShadow();
     ctx.fillStyle = isLightSurface ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.24)';
     ctx.fillRect(40, specLineY, W - 80, 1);
 
@@ -1108,6 +1114,7 @@
       { label: 'GRID', val: callerGrid || '—' }
     );
 
+    setTextShadow(10, 2);
     const colW = (W - 80) / cols.length;
     for (let i = 0; i < cols.length; i++) {
       const x = 40 + i * colW;
@@ -1122,6 +1129,7 @@
     ctx.fillStyle = ovMuted;
     ctx.font = `500 ${fFoot}px "Plus Jakarta Sans", -apple-system, sans-serif`;
     ctx.fillText('TalkMap eQSL', 40, footBaseline, W - 80);
+    clearTextShadow();
   }
 
   window.__tmEqslCard = {

@@ -864,8 +864,9 @@
   const USAGE_API_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
     ? 'https://talkmap.judhi.workers.dev'
     : '';
-  const USAGE_CALL_RE = /^[A-Z0-9/]{2,15}$/;
-  const USAGE_THROTTLE_MS = 30 * 60 * 1000; // 30 minutes per mode
+  const USAGE_CALL_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,15}$/;
+  const USAGE_THROTTLE_MS = 4 * 60 * 60 * 1000; // 4 hours per mode (keeps counter low-volume)
+  const USAGE_HEARTBEAT_CHECK_MS = 15 * 60 * 1000; // check every 15m while tab is visible
 
   function reportUsage(rawCall, rawMode, rawOperator, force) {
     try {
@@ -1039,8 +1040,7 @@
     qrzWaiters.set(cs, typeof cb === 'function' ? [cb] : []);
 
     try {
-      const qHdrs = getUsageHeaders();
-      const res = await fetch(`${QRZ_PROXY_URL}/?call=${encodeURIComponent(cs)}`, Object.keys(qHdrs).length ? { headers: qHdrs } : undefined);
+      const res = await fetch(`${QRZ_PROXY_URL}/?call=${encodeURIComponent(cs)}`);
       if (res.status === 404) {
         cacheSetQrz(cs, null);
         notifyQrzWaiters(cs, null);
@@ -1075,6 +1075,15 @@
     activeUsageMode = usageMode;
     if (usageMode === 'main' && rawSavedCallsign) {
       setTimeout(() => reportUsage(rawSavedCallsign, 'main', '', false), 1200);
+    }
+    if (usageMode === 'main' && typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const maybePingMain = () => {
+        if (document.visibilityState !== 'visible') return;
+        const curCall = String(lsGet(LS.myCallsign, '') || '').trim().toUpperCase();
+        if (curCall) reportUsage(curCall, 'main', '', false);
+      };
+      setInterval(maybePingMain, USAGE_HEARTBEAT_CHECK_MS);
+      document.addEventListener('visibilitychange', maybePingMain);
     }
     const maxPri = cfg.maxPrimaryHistory || 15;
     const maxSec = cfg.maxSecondaryHistory || 12;
