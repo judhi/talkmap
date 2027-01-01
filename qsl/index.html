@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>TalkMap eQSL — Claim Your Card</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --ink-body: #475569;
+      --ink-muted: #64748b;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --accent: #0369a1;
+      --accent-hover: #075985;
+      --ok: #047857;
+      --gold-ink: #92400e;
+      --gold-bg: #fffbeb;
+      --gold-border: #fcd34d;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      max-width: 720px;
+      min-height: 100dvh;
+      margin: 0 auto;
+      padding: 40px 20px 28px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .hdr {
+      margin-bottom: 24px;
+    }
+
+    .hdr h1 {
+      margin: 0 0 6px;
+      font-size: clamp(1.6rem, 3vw, 2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-wrap: balance;
+    }
+
+    .hdr p {
+      margin: 0;
+      color: var(--ink-body);
+      font-size: 15px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .lookup-form {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 12px;
+      align-items: end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .field label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-body);
+    }
+
+    .field input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      background: #ffffff;
+      color: var(--ink);
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 15px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .field input::placeholder {
+      text-transform: none;
+      font-family: "Plus Jakarta Sans", -apple-system, sans-serif;
+      font-weight: 400;
+      color: #94a3b8;
+      letter-spacing: 0;
+    }
+
+    .field input:focus-visible,
+    .btn:focus-visible,
+    .match-btn:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 20px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      text-decoration: none;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #f1f5f9;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .result-slot {
+      margin-top: 20px;
+    }
+
+    .msg-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 28px 24px;
+      text-align: center;
+    }
+
+    .msg-box h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink);
+      text-wrap: balance;
+    }
+
+    .msg-box p {
+      margin: 0 auto;
+      max-width: 52ch;
+      color: var(--ink-body);
+      font-size: 14px;
+    }
+
+    .result-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .event-meta {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 4px 10px;
+      font-size: 13px;
+      color: var(--ink-muted);
+      text-align: center;
+    }
+
+    .event-meta strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .mono {
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .match-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .match-btn {
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: #f8fafc;
+      color: var(--ink-body);
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+
+    .match-btn.active {
+      background: #e0f2fe;
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+
+    .prize-note {
+      width: 100%;
+      max-width: 640px;
+      padding: 10px 14px;
+      border: 1px solid var(--gold-border);
+      background: var(--gold-bg);
+      color: var(--gold-ink);
+      border-radius: 7px;
+      font-size: 14px;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .canvas-frame {
+      width: 100%;
+      max-width: 640px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #0b1117;
+    }
+
+    .canvas-frame canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 10;
+    }
+
+    .dl-row {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .ftr {
+      margin-top: auto;
+      padding-top: 28px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px 16px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .ftr a {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .ftr a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 640px) {
+      .page { padding: 24px 16px 24px; }
+      .card { padding: 16px; }
+      .lookup-form { grid-template-columns: 1fr; }
+      .dl-row { justify-content: stretch; }
+      .dl-row .btn { flex: 1; }
+      .ftr { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="hdr">
+      <h1>TalkMap eQSL</h1>
+      <p>Enter the net controller’s callsign and your callsign to view and download your confirmed eQSL card.</p>
+    </header>
+
+    <section class="card" aria-label="eQSL Lookup">
+      <form class="lookup-form" id="lookupForm">
+        <div class="field">
+          <label for="hostInput">NCS / Host Callsign</label>
+          <input id="hostInput" name="event" type="text" maxlength="15" autocomplete="off" placeholder="e.g. YD1BCL" required />
+        </div>
+        <div class="field">
+          <label for="callerInput">Your Callsign</label>
+          <input id="callerInput" name="call" type="text" maxlength="18" autocomplete="off" placeholder="e.g. KE2BCX" required />
+        </div>
+        <button type="submit" class="btn btn-primary" id="searchBtn">Find Card</button>
+      </form>
+    </section>
+
+    <section class="result-slot" id="resultSlot" aria-live="polite" style="display:none;"></section>
+
+    <footer class="ftr">
+      <span>Want to run your own net? <a href="../ncs.html">Open Net Control Mode</a></span>
+      <span>Cards stay available for 7 days after the event.</span>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const API_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+        ? 'https://talkmap.judhi.workers.dev'
+        : '';
+
+      const form = document.getElementById('lookupForm');
+      const hostInput = document.getElementById('hostInput');
+      const callerInput = document.getElementById('callerInput');
+      const searchBtn = document.getElementById('searchBtn');
+      const resultSlot = document.getElementById('resultSlot');
+
+      let activeState = {
+        event: null,
+        imgEl: null,
+        imgObjUrl: '',
+        matches: [],
+        activeIdx: 0,
+        prize: null
+      };
+
+      function escHtml(v) {
+        return String(v === undefined || v === null ? '' : v)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function stripBaseCall(raw) {
+        const parts = String(raw || '')
+          .trim()
+          .toUpperCase()
+          .split('/')
+          .map(p => p.split('-')[0].trim())
+          .filter(Boolean);
+        if (!parts.length) return '';
+        const best = parts.reduce((a, b) => (b.length > a.length ? b : a), '');
+        return /^[A-Z0-9]{2,15}$/.test(best) ? best : '';
+      }
+
+      function fmtDate(d) {
+        const s = String(d || '').replace(/\D/g, '');
+        return s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : (s || '—');
+      }
+
+      function fmtTime(t) {
+        const s = String(t || '').replace(/\D/g, '');
+        return s.length >= 4 ? `${s.slice(0, 2)}:${s.slice(2, 4)}Z` : (s || '—');
+      }
+
+      function fmtRemaining(expiresAt) {
+        const ms = Math.max(0, (Number(expiresAt) || 0) - Date.now());
+        if (!ms) return 'Expired';
+        const mins = Math.floor(ms / 60000);
+        const days = Math.floor(mins / 1440);
+        const hrs = Math.floor((mins % 1440) / 60);
+        const rem = mins % 60;
+        if (days > 0) return `${days}d ${hrs}h left`;
+        if (hrs > 0) return `${hrs}h ${rem}m left`;
+        return `${rem}m left`;
+      }
+
+      function showMessage(title, detail) {
+        resultSlot.style.display = 'block';
+        resultSlot.innerHTML = `
+          <div class="msg-box">
+            <h2>${escHtml(title)}</h2>
+            <p>${escHtml(detail)}</p>
+          </div>
+        `;
+      }
+
+      async function loadEventImage(owner) {
+        try {
+          const res = await fetch(`${API_BASE}/eqsl/image/${encodeURIComponent(owner)}?t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) return null;
+          const blob = await res.blob();
+          const objUrl = URL.createObjectURL(blob);
+          const img = new Image();
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = objUrl;
+          });
+          if (activeState.imgObjUrl) URL.revokeObjectURL(activeState.imgObjUrl);
+          activeState.imgObjUrl = objUrl;
+          activeState.imgEl = img;
+          return img;
+        } catch {
+          return null;
+        }
+      }
+
+      function drawCard(canvas, ev, q, img, prize) {
+        const ctx = canvas.getContext('2d');
+        const W = canvas.width;
+        const H = canvas.height;
+        const bandH = Math.round(H * 0.33);
+        const topH = H - bandH;
+        const isWinner = Boolean(prize && prize.serial);
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = '#0a121c';
+        ctx.fillRect(0, 0, W, H);
+
+        if (img && img.width > 0 && img.height > 0) {
+          const imgRatio = img.width / img.height;
+          const targetRatio = W / H;
+          let sx = 0, sy = 0, sw = img.width, sh = img.height;
+          if (imgRatio > targetRatio) {
+            sw = img.height * targetRatio;
+            sx = (img.width - sw) / 2;
+          } else {
+            sh = img.width / targetRatio;
+            sy = (img.height - sh) / 2;
+          }
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+        } else {
+          const g = ctx.createLinearGradient(0, 0, W, H);
+          g.addColorStop(0, '#0f2033');
+          g.addColorStop(1, '#09111a');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        const topGrad = ctx.createLinearGradient(0, 0, 0, 110);
+        topGrad.addColorStop(0, 'rgba(7, 12, 18, 0.82)');
+        topGrad.addColorStop(1, 'rgba(7, 12, 18, 0)');
+        ctx.fillStyle = topGrad;
+        ctx.fillRect(0, 0, W, 110);
+
+        const evTitle = String(ev.eventName || 'SES / Net Event');
+        const evCode = String(ev.eventCode || '');
+        const hostCall = String(ev.ownerCallsign || '').toUpperCase();
+
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = '700 28px "Plus Jakarta Sans", -apple-system, sans-serif';
+        ctx.fillText(evTitle, 40, 48, W - 360);
+
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+        ctx.font = '500 17px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${evCode}  ·  de ${hostCall}`, W - 40, 46);
+        ctx.textAlign = 'left';
+
+        ctx.fillStyle = 'rgba(11, 17, 23, 0.90)';
+        ctx.fillRect(0, topH, W, bandH);
+
+        ctx.fillStyle = isWinner ? '#f59e0b' : '#2f455c';
+        ctx.fillRect(0, topH, W, isWinner ? 4 : 2);
+
+        if (isWinner) {
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.72)';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(3, 3, W - 6, H - 6);
+        }
+
+        const callText = String(q.call || '').toUpperCase();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 58px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.fillText(callText, 40, topH + 74);
+
+        const opName = String(q.name || '').trim();
+        if (opName) {
+          ctx.fillStyle = '#9fb2c7';
+          ctx.font = '500 21px "Plus Jakarta Sans", -apple-system, sans-serif';
+          ctx.fillText(opName.slice(0, 34), 40, topH + 106);
+        }
+
+        ctx.textAlign = 'right';
+        const seqLabel = q.seq ? `Seq #${String(q.seq).padStart(3, '0')}` : '';
+        ctx.fillStyle = '#34d399';
+        ctx.font = '700 24px "Plus Jakarta Sans", -apple-system, sans-serif';
+        ctx.fillText(seqLabel ? `QSO Confirmed  ·  ${seqLabel}` : 'QSO Confirmed', W - 40, topH + 56);
+
+        if (isWinner) {
+          const totalPad = String(prize.total || 0).padStart(3, '0');
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = '700 22px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.fillText(`Door Prize Winner  ·  Prize No. ${prize.serial} / ${totalPad}`, W - 40, topH + 92);
+        } else {
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '500 17px "Plus Jakarta Sans", -apple-system, sans-serif';
+          ctx.fillText('Issued via TalkMap NCS  ·  Verified QRZ.com Log', W - 40, topH + 92);
+        }
+        ctx.textAlign = 'left';
+
+        const specY = topH + 132;
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.fillRect(40, specY, W - 80, 1);
+
+        const modeLabel = q.submode ? `${q.mode || 'DV'}/${q.submode}` : (q.mode || '—');
+        const cols = [
+          { label: 'UTC DATE', val: fmtDate(q.qso_date) },
+          { label: 'TIME', val: fmtTime(q.time_on) },
+          { label: 'BAND', val: q.band || '—' },
+          { label: 'MODE', val: modeLabel },
+          { label: 'FREQ (MHz)', val: q.freq || '—' },
+          { label: 'RST S/R', val: `${q.rst_sent || '59'} / ${q.rst_rcvd || '59'}` },
+          { label: 'GRID', val: q.gridsquare || '—' }
+        ];
+        const colW = (W - 80) / cols.length;
+        for (let i = 0; i < cols.length; i++) {
+          const x = 40 + i * colW;
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '600 13px "Plus Jakarta Sans", -apple-system, sans-serif';
+          ctx.fillText(cols[i].label, x, specY + 30);
+          ctx.fillStyle = '#f1f5f9';
+          ctx.font = '700 22px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.fillText(String(cols[i].val), x, specY + 62, colW - 10);
+        }
+
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
+        ctx.font = '500 13px "Plus Jakarta Sans", -apple-system, sans-serif';
+        ctx.fillText(`To: ${callText}  ·  ${evTitle}  ·  7-day temporary eQSL certificate`, 40, H - 18);
+      }
+
+      function downloadCanvas(canvas, format) {
+        const ev = activeState.event;
+        const q = activeState.matches[activeState.activeIdx];
+        if (!ev || !q) return;
+        const ext = format === 'jpg' ? 'jpg' : 'png';
+        const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+        const prizeTag = activeState.prize && activeState.prize.serial ? `_PRIZE${activeState.prize.serial}` : '';
+        const safeCode = String(ev.eventCode || 'EVENT').replace(/[^A-Z0-9-]/gi, '');
+        const safeCall = String(q.call || 'CALL').replace(/[^A-Z0-9]/gi, '');
+        const fname = `eQSL_${safeCode}_${safeCall}${prizeTag}.${ext}`;
+        canvas.toBlob((blob) => {
+          if (!blob) return;
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fname;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }, mime, format === 'jpg' ? 0.92 : undefined);
+      }
+
+      function renderResultCard() {
+        const ev = activeState.event;
+        const q = activeState.matches[activeState.activeIdx];
+        if (!ev || !q) return;
+
+        const prizeHtml = activeState.prize && activeState.prize.serial
+          ? `<div class="prize-note">Congratulations! Door Prize Winner &middot; Prize No. ${escHtml(activeState.prize.serial)} / ${escHtml(String(activeState.prize.total || 0).padStart(3, '0'))}</div>`
+          : '';
+
+        const pickerHtml = activeState.matches.length > 1
+          ? `<div class="match-bar" id="matchBar">${activeState.matches.map((m, i) =>
+              `<button type="button" class="match-btn ${i === activeState.activeIdx ? 'active' : ''}" data-idx="${i}">${escHtml(fmtDate(m.qso_date))} ${escHtml(fmtTime(m.time_on))} (${escHtml(m.band || m.mode || '')})</button>`
+            ).join('')}</div>`
+          : '';
+
+        const dateRangeTxt = (ev.startDate && ev.stopDate)
+          ? (ev.startDate === ev.stopDate ? ev.startDate : `${ev.startDate} to ${ev.stopDate}`)
+          : '';
+        const descHtml = ev.description
+          ? `<p style="margin:-4px 0 0;font-size:13px;color:var(--ink-body);text-align:center;max-width:640px;">${escHtml(ev.description)}</p>`
+          : '';
+
+        resultSlot.style.display = 'block';
+        resultSlot.innerHTML = `
+          <div class="result-panel">
+            <div class="event-meta">
+              <strong>${escHtml(ev.eventName)}</strong>
+              <span aria-hidden="true">&middot;</span>
+              <span class="mono">${escHtml(ev.eventCode)}</span>
+              <span aria-hidden="true">&middot;</span>
+              <span>de <strong>${escHtml(ev.ownerCallsign)}</strong></span>
+              ${dateRangeTxt ? `<span aria-hidden="true">&middot;</span><span class="mono">${escHtml(dateRangeTxt)}</span>` : ''}
+              <span aria-hidden="true">&middot;</span>
+              <span>${escHtml(fmtRemaining(ev.expiresAt))}</span>
+            </div>
+            ${descHtml}
+            ${pickerHtml}
+            ${prizeHtml}
+            <div class="canvas-frame">
+              <canvas id="eqslCanvas" width="1280" height="800"></canvas>
+            </div>
+            <div class="dl-row">
+              <button type="button" class="btn" id="dlJpgBtn">Download JPG</button>
+              <button type="button" class="btn btn-primary" id="dlPngBtn">Download PNG</button>
+            </div>
+          </div>
+        `;
+
+        const canvas = document.getElementById('eqslCanvas');
+        drawCard(canvas, ev, q, activeState.imgEl, activeState.prize);
+
+        document.getElementById('dlPngBtn').addEventListener('click', () => downloadCanvas(canvas, 'png'));
+        document.getElementById('dlJpgBtn').addEventListener('click', () => downloadCanvas(canvas, 'jpg'));
+
+        const bar = document.getElementById('matchBar');
+        if (bar) {
+          bar.querySelectorAll('button[data-idx]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              activeState.activeIdx = Number(btn.dataset.idx) || 0;
+              renderResultCard();
+            });
+          });
+        }
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const owner = stripBaseCall(hostInput.value);
+        const call = stripBaseCall(callerInput.value);
+        if (!owner) {
+          showMessage('Check the host callsign', 'Please enter a valid NCS or special event station callsign.');
+          return;
+        }
+        if (!call) {
+          showMessage('Check your callsign', 'Please enter a valid amateur radio callsign to search.');
+          return;
+        }
+        hostInput.value = owner;
+        callerInput.value = call;
+
+        // Keep URL bookmarkable without reloading
+        try {
+          const nextUrl = new URL(location.href);
+          nextUrl.searchParams.set('event', owner);
+          history.replaceState(null, '', nextUrl.toString());
+        } catch {}
+
+        searchBtn.disabled = true;
+        searchBtn.textContent = 'Checking…';
+        try {
+          const res = await fetch(`${API_BASE}/eqsl/lookup?owner=${encodeURIComponent(owner)}&call=${encodeURIComponent(call)}`, { cache: 'no-store' });
+          const data = await res.json().catch(() => ({}));
+          if (res.status === 404 || data.active === false) {
+            showMessage(
+              `Sorry, no active eQSL event for ${owner}`,
+              'There is no published event running under this callsign right now, or the 7-day download window has ended.'
+            );
+            return;
+          }
+          if (!res.ok || !data.ok) {
+            showMessage(
+              'Sorry, we could not check the log right now',
+              data.error || `Please try again in a moment (HTTP ${res.status}).`
+            );
+            return;
+          }
+          const matches = Array.isArray(data.matches) ? data.matches : [];
+          if (!matches.length) {
+            showMessage(
+              `Sorry, ${call} was not found`,
+              `We couldn't find a confirmed QSO for ${call} in ${data.event.eventName} (de ${data.event.ownerCallsign}). Double-check the spelling or contact the net controller.`
+            );
+            return;
+          }
+          activeState.event = data.event;
+          activeState.matches = matches;
+          activeState.activeIdx = 0;
+          activeState.prize = data.prize || null;
+          await loadEventImage(owner);
+          renderResultCard();
+        } catch {
+          showMessage(
+            'Sorry, unable to reach the eQSL server',
+            'Please check your internet connection and try again.'
+          );
+        } finally {
+          searchBtn.disabled = false;
+          searchBtn.textContent = 'Find Card';
+        }
+      });
+
+      // Auto-fill NCS/host callsign from ?event= parameter
+      try {
+        const params = new URLSearchParams(location.search);
+        const evParam = stripBaseCall(params.get('event') || '');
+        if (evParam) {
+          hostInput.value = evParam;
+          callerInput.focus();
+        } else {
+          hostInput.focus();
+        }
+      } catch {}
+    })();
+  </script>
+</body>
+</html>

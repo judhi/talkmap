@@ -2,14 +2,15 @@
 <!--
   ==============================================================================
   TalkMap NCS Mode (ncs.html)
-  Version:   v2.3
+  Version:   v2.4
   Date:      2026-12-31
   Author:    Judhi Prasetyo (A65IV)
   Co-Author: Gemini
-  Notes:     - Integrated isolated BYOAK QRZ Logbook API key (separate from TalkMap)
-             - Added configurable Auto-log vs. Manual batch upload & per-row retry
-             - Added 24-hour same-comment net duplicate check (no lifetime badges)
-             - Added cog icon on settings badge, local time next to UTC, session timer under weather
+  Notes:     - Added temporary 7-day eQSL Card Issuer modal (QRZ auth, 1 active event/image per host)
+             - Auto-injects session sequence number (#001, #002...) into COMMENT
+             - Added locked server-side Door Prize draw (001 to n) printed on winning eQSL cards
+             - Added callsign-based shareable links (?eqsl=<call> & /event/<call> redirect)
+             - Integrated isolated BYOAK QRZ Logbook API key (separate from TalkMap)
              - Upgraded ADIF/CSV export & escaped dynamic row fields
   ==============================================================================
 -->
@@ -18,7 +19,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>TalkMap NCS Mode</title>
-  <link rel="stylesheet" href="themes.css?v=v37" />
+  <link rel="stylesheet" href="themes.css?v=v38" />
   <style>
     :root {
       --ncs-bg: #0b1117;
@@ -299,22 +300,48 @@
       border-radius: 6px;
       text-align: center;
       white-space: nowrap;
-      cursor: pointer;
+      cursor: default;
     }
-    .ncs-center-call:hover {
+    .ncs-cog-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border-radius: 6px;
+      background: #142230;
+      border: 1px solid #2b4259;
+      color: var(--ncs-accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .ncs-cog-btn:hover {
+      background: #1b3146;
       border-color: var(--ncs-accent);
+      color: #ffffff;
     }
     .ncs-cfg-cog {
-      width: 15px;
-      height: 15px;
+      width: 16px;
+      height: 16px;
       flex-shrink: 0;
-      opacity: 0.9;
+      opacity: 0.95;
+    }
+    .btn-event-cta {
+      background: #0284c7 !important;
+      border: 1px solid #38bdf8 !important;
+      color: #ffffff !important;
+      font-weight: 700 !important;
+    }
+    .btn-event-cta:hover {
+      background: #0369a1 !important;
+      border-color: #7dd3fc !important;
     }
     .ncs-right-bar {
       display: flex;
       align-items: center;
       justify-content: flex-end;
-      gap: 14px;
+      gap: 10px;
       flex-wrap: wrap;
     }
     /* Borderless Local Weather + Session Timer stack */
@@ -850,6 +877,381 @@
       .ncs-panel.mobile-show { display: flex; }
       .top-sub { padding-left: 0; flex-wrap: wrap; }
     }
+
+    /* <CALLSIGN> Event Modal — light clean workspace surface (strictly zero animations/transitions) */
+    .ncs-modal.eqsl-wide {
+      max-width: 900px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+      box-shadow: 0 24px 64px rgba(2, 6, 23, 0.45);
+    }
+    .ncs-modal.eqsl-wide .ncs-modal-hdr {
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      color: #0f172a;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .ncs-modal.eqsl-wide .ncs-modal-body {
+      background: #ffffff;
+      color: #0f172a;
+      gap: 16px;
+      padding: 18px 20px;
+      max-height: 76vh;
+    }
+    .ncs-modal.eqsl-wide .ncs-modal-ftr {
+      background: #f8fafc;
+      border-top: 1px solid #e2e8f0;
+      color: #475569;
+    }
+    .ncs-modal.eqsl-wide input[type="text"],
+    .ncs-modal.eqsl-wide input[type="date"],
+    .ncs-modal.eqsl-wide input[type="number"],
+    .ncs-modal.eqsl-wide select,
+    .ncs-modal.eqsl-wide textarea {
+      background: #ffffff;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    .ncs-modal.eqsl-wide textarea { resize: vertical; min-height: 60px; }
+    .ncs-modal.eqsl-wide input:focus-visible,
+    .ncs-modal.eqsl-wide select:focus-visible,
+    .ncs-modal.eqsl-wide textarea:focus-visible,
+    .ncs-modal.eqsl-wide button:focus-visible,
+    .ncs-modal.eqsl-wide a:focus-visible {
+      outline: 2px solid #0369a1;
+      outline-offset: 2px;
+    }
+    .ncs-modal.eqsl-wide button,
+    .ev-btn {
+      background: #ffffff;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 7px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .ncs-modal.eqsl-wide button:hover:not(:disabled),
+    .ev-btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+    .ncs-modal.eqsl-wide button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .ncs-modal.eqsl-wide .ev-btn-primary {
+      background: #0369a1;
+      border-color: #0369a1;
+      color: #ffffff;
+    }
+    .ncs-modal.eqsl-wide .ev-btn-primary:hover:not(:disabled) {
+      background: #075985;
+      border-color: #075985;
+    }
+    .ncs-modal.eqsl-wide .ev-btn-danger {
+      background: #fef2f2;
+      border-color: #fca5a5;
+      color: #b91c1c;
+    }
+    .ncs-modal.eqsl-wide .ev-btn-danger:hover:not(:disabled) {
+      background: #fee2e2;
+      border-color: #ef4444;
+    }
+    .ncs-modal.eqsl-wide .btn-sm,
+    .ncs-modal.eqsl-wide .ev-btn-sm {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+    .ncs-modal.eqsl-wide .ncs-hint { color: #475569; font-size: 12px; line-height: 1.45; }
+    .ncs-modal.eqsl-wide .ncs-check-lbl { color: #1e293b; font-size: 13px; }
+    .ev-field-lbl {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+    .ev-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 640px) {
+      .ev-grid-2 { grid-template-columns: 1fr; }
+    }
+    .ev-status {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      min-height: 0;
+    }
+    .ev-status:empty { display: none; }
+    .ev-status.is-ok { color: #15803d; }
+    .ev-status.is-err { color: #b91c1c; }
+    .ev-status.is-warn { color: #92400e; }
+    .ev-meta-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 10px;
+      font-size: 13px;
+      color: #475569;
+    }
+    .ev-meta-line strong { color: #0f172a; font-weight: 600; }
+    .eqsl-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .eqsl-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 14px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .ev-sec-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0;
+    }
+    .eqsl-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .eqsl-crop-frame {
+      width: 100%;
+      max-width: 640px;
+      background: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    .eqsl-crop-frame.is-dragging { cursor: grabbing; }
+    .eqsl-canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 10;
+    }
+    .ev-crop-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 14px;
+      max-width: 640px;
+    }
+    .ev-crop-toolbar input[type="range"] {
+      width: 140px;
+      accent-color: #0369a1;
+    }
+    .eqsl-link-box {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+      align-items: center;
+    }
+    .eqsl-link-box.with-open { grid-template-columns: 1fr auto auto; }
+    .eqsl-link-box input {
+      width: 100%;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      background: #f8fafc !important;
+      color: #0f172a !important;
+    }
+    .ev-src-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ev-src-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .ev-src-row:last-child { border-bottom: 0; }
+    .ev-tbl-wrap {
+      max-height: 220px;
+      overflow: auto;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      background: #ffffff;
+    }
+    .eqsl-winner-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      color: #0f172a;
+    }
+    .eqsl-winner-tbl th, .eqsl-winner-tbl td {
+      text-align: left;
+      padding: 6px 9px;
+      border-bottom: 1px solid #f1f5f9;
+      white-space: nowrap;
+    }
+    .eqsl-winner-tbl th {
+      position: sticky;
+      top: 0;
+      background: #f8fafc;
+      color: #475569;
+      font-weight: 600;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .eqsl-winner-tbl tbody tr:hover { background: #f8fafc; }
+    .ev-row-new td { background: #f0f9ff; }
+    .ev-row-new:hover td { background: #e0f2fe !important; }
+    .ev-tag-new { color: #0369a1; font-weight: 700; }
+    .ev-tag-srv { color: #15803d; font-weight: 600; }
+    .ev-rm-btn {
+      padding: 2px 7px !important;
+      font-size: 11px !important;
+      color: #b91c1c !important;
+      border-color: #fecaca !important;
+      background: #ffffff !important;
+    }
+    .ev-row-winner td { background: #fffbeb; }
+    .ev-row-winner:hover td { background: #fef3c7 !important; }
+    .eqsl-prize-serial { color: #92400e; font-weight: 700; }
+    .ev-winner-star {
+      color: #d97706;
+      font-weight: 700;
+    }
+    .ev-summary-card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 10px 12px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 8px 16px;
+      font-size: 12px;
+      color: #334155;
+    }
+    .ev-summary-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .ev-summary-lbl {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #64748b;
+    }
+    .ev-summary-val {
+      font-size: 13px;
+      font-weight: 600;
+      color: #0f172a;
+      word-break: break-word;
+    }
+    .ev-summary-full {
+      grid-column: 1 / -1;
+    }
+    .ev-filter-group {
+      display: inline-flex;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .ev-filter-group button {
+      border: 0 !important;
+      border-radius: 0 !important;
+      padding: 4px 10px !important;
+      font-size: 12px !important;
+      background: #ffffff !important;
+      color: #475569 !important;
+    }
+    .ev-filter-group button + button {
+      border-left: 1px solid #cbd5e1 !important;
+    }
+    .ev-filter-group button.is-active {
+      background: #0f172a !important;
+      color: #ffffff !important;
+    }
+    .ev-warn-box {
+      padding: 10px 12px;
+      border: 1px solid #fcd34d;
+      background: #fffbeb;
+      color: #92400e;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    .ev-danger-box {
+      padding: 10px 12px;
+      border: 1px solid #fecaca;
+      background: #fef2f2;
+      border-radius: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .ev-danger-box .ncs-check-lbl { color: #7f1d1d; font-size: 12px; font-weight: 500; }
+    .ev-loading-box {
+      padding: 28px 16px;
+      text-align: center;
+      color: #475569;
+      font-size: 13px;
+    }
+    .ev-auth-box {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 16px;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      background: #f8fafc;
+    }
+    .ev-auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 460px;
+    }
+    .ev-auth-link {
+      border: 0 !important;
+      background: transparent !important;
+      color: #0369a1 !important;
+      padding: 4px 2px !important;
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .ev-auth-link:hover { color: #0c4a6e !important; }
+    .ev-code-input {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+      letter-spacing: 0.28em;
+      font-size: 16px !important;
+      font-weight: 700 !important;
+      width: 170px;
+      text-align: center;
+    }
+    .ev-qrz-opt-note {
+      font-size: 11.5px;
+      color: #64748b;
+      padding: 4px 0 0;
+    }
   </style>
 </head>
 <body data-theme="dark" data-ncs-qrz="0">
@@ -870,12 +1272,8 @@
         </div>
       </div>
 
-      <div class="ncs-center-call" id="ncsCallBadge" role="button" tabindex="0" title="Click to configure Net Control settings">
-        <svg class="ncs-cfg-cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-        </svg>
-        <span id="ncsCallBadgeText">A65IV • Net Session</span>
+      <div class="ncs-center-call" id="ncsCallBadge">
+        <span id="ncsCallBadgeText">NCS: A65IV Op: A65IV</span>
       </div>
 
       <div class="ncs-right-bar">
@@ -890,7 +1288,14 @@
             <span class="ncs-loc" id="locClock">--:--:-- LOC</span>
           </div>
         </div>
-        <button class="btn-green btn-sm" id="btnToggleSession">Start Net</button>
+        <button type="button" class="btn-sm btn-event-cta" id="btnOpenEqsl" title="Create or manage your active event and eQSL logs">Create/View Event</button>
+        <button class="btn-green btn-sm" id="btnToggleSession">Start Feed</button>
+        <button type="button" class="ncs-cog-btn" id="btnNcsCfg" title="Net Control Settings" aria-label="Net Control Settings">
+          <svg class="ncs-cfg-cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -1104,8 +1509,8 @@
           <input type="text" id="cfgCall" style="width:100%;" placeholder="A65IV" />
         </label>
         <label>
-          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Operator</span>
-          <input type="text" id="cfgOperator" style="width:100%;" placeholder="e.g. A65IV / Judhi" />
+          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Operator Callsign</span>
+          <input type="text" id="cfgOperator" style="width:100%;" placeholder="e.g. A65IV" />
         </label>
         <label>
           <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">QTH Locator (Maidenhead)</span>
@@ -1114,10 +1519,6 @@
         <label>
           <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Frequency (MHz)</span>
           <input type="text" id="cfgFreq" style="width:100%;" placeholder="e.g. 434.500" />
-        </label>
-        <label>
-          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Net Event Info (default comment prefix for 24h match)</span>
-          <input type="text" id="cfgEvent" style="width:100%;" placeholder="e.g. WW91 Weekend Net" />
         </label>
         <div class="ncs-divider"></div>
         <div class="ncs-sec-title">
@@ -1131,6 +1532,7 @@
             <input type="password" id="cfgQrzKey" maxlength="64" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" />
             <button type="button" class="btn-sm" id="cfgQrzEyeBtn">Show</button>
             <button type="button" class="btn-sm" id="cfgQrzTestBtn">Test &amp; Connect</button>
+            <button type="button" class="btn-sm btn-red" id="cfgQrzClearBtn" title="Clear saved QRZ Logbook key">Clear Key</button>
           </div>
         </label>
         <label class="ncs-check-lbl">
@@ -1200,8 +1602,298 @@
     </div>
   </div>
 
+  <!-- <CALLSIGN> Event Modal (Light theme, Create Event + Populate Event Log) -->
+  <div class="ncs-backdrop" id="modalEqsl">
+    <div class="ncs-modal eqsl-wide">
+      <div class="ncs-modal-hdr">
+        <span id="eqslModalTitle">Event</span>
+        <button type="button" class="btn-sm" id="closeEqslModal" aria-label="Close">✕</button>
+      </div>
+
+      <div class="ncs-modal-body">
+        <div class="ev-status" id="eqslHostStatus" aria-live="polite"></div>
+
+        <!-- Loading state while checking server -->
+        <div class="ev-loading-box" id="eqslLoadingView" style="display:none;">
+          Checking server for your active event…
+        </div>
+
+        <!-- AUTH VIEW: Sign In or Verify Callsign via QRZ Email Code (no paid QRZ API required) -->
+        <div id="eqslAuthView" style="display:none;flex-direction:column;gap:14px;">
+          <div class="ev-auth-box">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <div class="ev-sec-title" style="margin:0;">Host Event Access</div>
+                <div class="ncs-hint" style="margin-top:2px;">Verify your callsign once with a code emailed to your QRZ.com address, then return anytime with your passcode.</div>
+              </div>
+              <div class="ev-filter-group" role="tablist" aria-label="Event access mode">
+                <button type="button" class="is-active" id="eqslAuthTabLogin">Sign In</button>
+                <button type="button" id="eqslAuthTabVerify">Verify Callsign</button>
+              </div>
+            </div>
+
+            <!-- Returning operator: Sign In -->
+            <form class="ev-auth-form" id="eqslAuthLoginForm" autocomplete="off">
+              <label>
+                <span class="ev-field-lbl">Callsign</span>
+                <input type="text" id="eqslLoginCall" maxlength="15" style="width:100%;text-transform:uppercase;" placeholder="e.g. A65IV" required />
+              </label>
+              <label>
+                <span class="ev-field-lbl">Passcode</span>
+                <input type="password" id="eqslLoginPass" maxlength="128" style="width:100%;" placeholder="Enter your event passcode" required />
+              </label>
+              <div class="eqsl-row" style="gap:12px;">
+                <button type="submit" class="ev-btn-primary" id="eqslLoginSubmitBtn">Sign In</button>
+                <button type="button" class="ev-auth-link" id="eqslForgotPassBtn">Forgot passcode?</button>
+              </div>
+            </form>
+
+            <!-- First-time / reset: QRZ Email Code + Set Passcode -->
+            <form class="ev-auth-form" id="eqslAuthVerifyForm" style="display:none;" autocomplete="off">
+              <div class="eqsl-row" style="align-items:flex-end;gap:8px;">
+                <label style="flex:1;min-width:160px;">
+                  <span class="ev-field-lbl">Callsign</span>
+                  <input type="text" id="eqslVerifyCall" maxlength="15" style="width:100%;text-transform:uppercase;" placeholder="e.g. A65IV" required />
+                </label>
+                <button type="button" id="eqslSendCodeBtn">Send Code</button>
+              </div>
+              <div class="ncs-hint" id="eqslMaskedEmailHint">We will email a 6-digit code to the address listed for your callsign on QRZ.com.</div>
+
+              <label>
+                <span class="ev-field-lbl">6-Digit Verification Code</span>
+                <input type="text" id="eqslVerifyCode" class="ev-code-input" inputmode="numeric" maxlength="6" placeholder="000000" required />
+              </label>
+
+              <div class="ev-grid-2">
+                <label>
+                  <span class="ev-field-lbl">New Passcode (min 6 chars)</span>
+                  <input type="password" id="eqslVerifyPass" minlength="6" maxlength="128" style="width:100%;" placeholder="At least 6 characters" required />
+                </label>
+                <label>
+                  <span class="ev-field-lbl">Confirm Passcode</span>
+                  <input type="password" id="eqslVerifyPassConfirm" minlength="6" maxlength="128" style="width:100%;" placeholder="Re-enter passcode" required />
+                </label>
+              </div>
+
+              <div class="eqsl-row" style="gap:10px;">
+                <button type="submit" class="ev-btn-primary" id="eqslVerifySubmitBtn">Verify &amp; Save Passcode</button>
+              </div>
+            </form>
+          </div>
+          <div class="ncs-hint">Paid QRZ Logbook API subscriber? You can connect your key in Settings for one-click access and optional QRZ.com log syncing.</div>
+        </div>
+
+        <!-- STATE A: No active event running — Create Event Form -->
+        <div id="eqslCreateView" style="display:none;flex-direction:column;gap:14px;">
+          <div class="ncs-hint">No active event is currently running for <strong id="eqslCreateOwnerCall">—</strong>. Create a new event (up to 7 days) and frame your card photo. You can populate and upload logs right after publishing.</div>
+
+          <label>
+            <span class="ev-field-lbl">Event Name <span style="color:#b91c1c;">*</span></span>
+            <input type="text" id="evCreateName" maxlength="80" style="width:100%;" placeholder="e.g. WW91 Weekend Net" />
+            <span class="ncs-hint" style="display:block;margin-top:3px;">Used as the comment prefix when matching entries from QRZ.com, ADIF/CSV, or your NCS log list.</span>
+          </label>
+
+          <label>
+            <span class="ev-field-lbl">Description</span>
+            <textarea id="evCreateDesc" maxlength="240" style="width:100%;" placeholder="Optional short note about this net or special event (shown to callers on /qsl/)."></textarea>
+          </label>
+
+          <div class="ev-grid-2">
+            <label>
+              <span class="ev-field-lbl">Start Date (UTC) <span style="color:#b91c1c;">*</span></span>
+              <input type="date" id="evCreateStart" style="width:100%;" />
+            </label>
+            <label>
+              <span class="ev-field-lbl">Stop Date (UTC, max 7 days) <span style="color:#b91c1c;">*</span></span>
+              <input type="date" id="evCreateStop" style="width:100%;" />
+            </label>
+          </div>
+
+          <div class="eqsl-section">
+            <div class="ev-sec-title">Card Photo (16:10)</div>
+            <div class="ncs-hint">Upload a PNG, JPG, or WebP photo. Drag inside the frame to reposition and use the zoom slider to crop.</div>
+            <div class="eqsl-row">
+              <input type="file" id="eqslBgFile" accept="image/jpeg,image/png,image/webp" />
+              <span class="ncs-hint" id="eqslImgSizeNote"></span>
+            </div>
+            <div class="eqsl-crop-frame" id="eqslCropFrame" title="Drag to reposition photo">
+              <canvas class="eqsl-canvas" id="eqslHostPreviewCanvas" width="1280" height="800"></canvas>
+            </div>
+            <div class="ev-crop-toolbar" id="eqslCropToolbar" style="display:none;">
+              <label class="eqsl-row" style="gap:6px;font-size:12px;color:#334155;">
+                <span>Zoom</span>
+                <input type="range" id="eqslCropZoom" min="1" max="3" step="0.02" value="1" />
+                <span class="eqsl-mono" id="eqslCropZoomVal">1.0×</span>
+              </label>
+              <button type="button" class="btn-sm" id="eqslCropResetBtn">Reset Frame</button>
+              <span class="ncs-hint">Drag photo to reposition</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- STATE B: Active event running — Populate Event Log, Share Links, Door Prize, Close -->
+        <div id="eqslRunningView" style="display:none;flex-direction:column;gap:14px;">
+          <!-- Event summary -->
+          <div id="eqslActiveHeaderWrap" style="display:flex;flex-direction:column;gap:4px;">
+            <div class="ev-meta-line" id="eqslActiveMeta"></div>
+            <div class="ncs-hint" id="eqslActiveDesc" style="display:none;"></div>
+          </div>
+
+          <!-- Populate Event Log -->
+          <div class="eqsl-section" id="eqslPopulateSection">
+            <div class="eqsl-row" style="justify-content:space-between;">
+              <h3 class="ev-sec-title">Populate Event Log</h3>
+              <button type="button" class="btn-sm" id="eqslReloadServerBtn">Reload Server Logs</button>
+            </div>
+            <div class="ncs-hint">Choose one or more sources to combine. Entries matching <strong id="eqslMatchPrefixReadout">—</strong> at the start of their comment are loaded, checked against logs already on the server, and deduplicated by <strong>callsign + band + mode + UTC hour</strong>.</div>
+
+            <div class="ev-src-list">
+              <div class="ev-src-row">
+                <label class="ncs-check-lbl">
+                  <input type="checkbox" id="eqslChkSrcAdif" /> Upload ADIF / CSV file
+                </label>
+                <div class="eqsl-row" id="eqslSrcAdifControls" style="display:none;">
+                  <input type="file" id="eqslAdifFile" accept=".adi,.adif,.csv,.txt" />
+                </div>
+              </div>
+
+              <div class="ev-src-row" id="eqslSrcQrzRow">
+                <label class="ncs-check-lbl">
+                  <input type="checkbox" id="eqslChkSrcQrz" /> Get from QRZ.com log
+                </label>
+                <div class="eqsl-row" id="eqslSrcQrzControls" style="display:none;">
+                  <select id="eqslQrzMax" style="width:155px;">
+                    <option value="100">Up to 100 QSOs</option>
+                    <option value="250" selected>Up to 250 QSOs</option>
+                    <option value="500">Up to 500 QSOs</option>
+                    <option value="1000">Up to 1,000 QSOs</option>
+                  </select>
+                </div>
+              </div>
+              <div class="ev-qrz-opt-note" id="eqslSrcQrzNote" style="display:none;">QRZ.com log sync is optional — connect a QRZ Logbook key in Settings.</div>
+
+              <div class="ev-src-row">
+                <label class="ncs-check-lbl">
+                  <input type="checkbox" id="eqslChkSrcNcs" /> Retrieve from current NCS log list
+                </label>
+                <span class="ncs-hint eqsl-mono" id="eqslSrcNcsCount">0 confirmed</span>
+              </div>
+            </div>
+
+            <div class="eqsl-row" style="justify-content:space-between;">
+              <button type="button" id="eqslLoadSourcesBtn">Load Selected Sources</button>
+              <button type="button" class="ev-btn-primary" id="eqslPublishBtn" disabled>Upload New QSOs</button>
+            </div>
+
+            <div class="ev-meta-line" id="eqslImportSummary">No logs loaded yet.</div>
+
+            <div class="ev-tbl-wrap" id="eqslReviewWrap">
+              <table class="eqsl-winner-tbl">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Callsign</th>
+                    <th>UTC</th>
+                    <th>Band / Mode</th>
+                    <th>Source</th>
+                    <th>Comment</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="eqslReviewBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Share Links -->
+          <div class="eqsl-section">
+            <h3 class="ev-sec-title">Caller Lookup Links</h3>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <span class="ncs-hint">Direct lookup page link</span>
+              <div class="eqsl-link-box with-open">
+                <input type="text" id="eqslDirectLink" readonly />
+                <button type="button" class="btn-sm" id="eqslCopyDirectBtn">Copy</button>
+                <a class="ev-btn ev-btn-sm" id="eqslOpenCallerLink" href="./qsl/" target="_blank" rel="noopener">Open</a>
+              </div>
+              <span class="ncs-hint">Short redirect link</span>
+              <div class="eqsl-link-box">
+                <input type="text" id="eqslShortLink" readonly />
+                <button type="button" class="btn-sm" id="eqslCopyShortBtn">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Door Prize Mode (001 to n, locked once drawn) -->
+          <div class="eqsl-section" id="eqslPrizeBox">
+            <h3 class="ev-sec-title">Door Prize Mode</h3>
+            <div id="eqslPrizeDrawWrap" class="eqsl-row">
+              <label class="ncs-hint" for="eqslPrizeCount" style="margin:0;">Number of prizes (unique callers):</label>
+              <input type="number" id="eqslPrizeCount" min="1" max="500" value="1" style="width:82px;" />
+              <label class="ncs-check-lbl"><input type="checkbox" id="eqslChkDrawLock" /> Lock draw</label>
+              <button type="button" class="btn-sm" id="eqslRunDrawBtn" disabled>Run Prize Draw</button>
+            </div>
+            <div id="eqslPrizeHint" class="ncs-hint">Randomly selects unique callers with serial numbers 001 to n printed on winning eQSL cards. Once drawn, winners are locked and new log uploads stop until the event is closed.</div>
+            <div id="eqslWinnersWrap" style="display:none;flex-direction:column;gap:10px;">
+              <div class="ev-summary-card" id="eqslPostDrawSummary"></div>
+              <div class="eqsl-row" style="justify-content:space-between;gap:8px;">
+                <div class="eqsl-row" style="gap:10px;">
+                  <span class="ev-meta-line" id="eqslWinnersSummary"></span>
+                  <div class="ev-filter-group" role="group" aria-label="Participant view filter">
+                    <button type="button" class="is-active" id="eqslFilterAllBtn">All Callers</button>
+                    <button type="button" id="eqslFilterWinnersBtn">Winners Only</button>
+                  </div>
+                </div>
+                <div class="eqsl-row" style="gap:6px;">
+                  <button type="button" class="btn-sm" id="eqslCopyWinnersBtn">Copy Winners</button>
+                  <button type="button" class="btn-sm" id="eqslCsvAllBtn">All CSV</button>
+                  <button type="button" class="btn-sm" id="eqslTxtAllBtn">All TXT</button>
+                  <button type="button" class="btn-sm" id="eqslCsvWinnersBtn">Winners CSV</button>
+                  <button type="button" class="btn-sm" id="eqslTxtWinnersBtn">Winners TXT</button>
+                </div>
+              </div>
+              <div class="ev-tbl-wrap" style="max-height:280px;">
+                <table class="eqsl-winner-tbl">
+                  <thead>
+                    <tr>
+                      <th>Winner</th>
+                      <th>Seq</th>
+                      <th>Callsign</th>
+                      <th>Name</th>
+                      <th>UTC</th>
+                      <th>Band / Mode</th>
+                      <th>Comment</th>
+                    </tr>
+                  </thead>
+                  <tbody id="eqslWinnersBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Close & Clear Event (explicit confirmation required) -->
+          <div class="eqsl-section">
+            <div class="ev-danger-box">
+              <label class="ncs-check-lbl">
+                <input type="checkbox" id="eqslChkClearEvent" />
+                I understand closing this event permanently removes all uploaded logs and event info.
+              </label>
+              <button type="button" class="ev-btn-danger btn-sm" id="eqslClearEventBtn" disabled>Close &amp; Clear Event</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ncs-modal-ftr">
+        <span class="ncs-hint" style="margin-right:auto;" id="eqslFooterHint">Events auto-expire after their stop date (max 7 days). No QRZ keys or raw emails are stored.</span>
+        <button type="button" id="eqslSignOutBtn" style="display:none;">Sign Out</button>
+        <button type="button" id="eqslCancelBtn">Cancel</button>
+        <button type="button" class="ev-btn-primary" id="eqslCreatePublishBtn" style="display:none;">Publish Event</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script src="services.js?v=v37"></script>
+  <script src="services.js?v=v38"></script>
   <script>
     (function () {
       'use strict';
@@ -1234,6 +1926,7 @@
         running: false,
         startedAt: null,
         swapped: false,
+        nextSeq: 1,
         queue: [],
         confirmed: []
       };
@@ -1462,10 +2155,11 @@
 
       function updateHeaderMeta() {
         const s = store.getSnapshot();
-        const call = s.myCallsign || myCall;
-        const netInfo = ncs.netName ? ` • ${ncs.netName}` : '';
+        const ncsCall = String(s.myCallsign || myCall || 'A65IV').trim().toUpperCase();
+        const rawOp = String(ncs.operator || ncsCall).trim();
+        const opCall = /^[A-Za-z0-9/-]+$/.test(rawOp) ? rawOp.toUpperCase() : rawOp;
         const badgeTxt = document.getElementById('ncsCallBadgeText');
-        if (badgeTxt) badgeTxt.textContent = `${call}${netInfo}`;
+        if (badgeTxt) badgeTxt.textContent = `NCS: ${ncsCall} Op: ${opCall}`;
         renderTgMenu();
       }
       updateHeaderMeta();
@@ -1580,6 +2274,13 @@
       }
       function getNetCommentPrefix() {
         return String(ncs.netName || '').trim();
+      }
+      function getNextSeqNum() {
+        const maxConfirmed = ncs.confirmed.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0);
+        return Math.max(Number(ncs.nextSeq) || 1, maxConfirmed + 1);
+      }
+      function fmtSeq(n) {
+        return String(Math.max(1, Number(n) || 1)).padStart(3, '0');
       }
       function parseQrzUtcMs(qsoDate, timeOn) {
         const d = String(qsoDate || '').replace(/\D/g, '');
@@ -1913,7 +2614,7 @@
       // Session start/end toggle (gates auto-queuing & resets timer cleanly)
       const btnToggleSession = document.getElementById('btnToggleSession');
       function syncSessionBtn() {
-        btnToggleSession.textContent = ncs.running ? 'End Net' : 'Start Net';
+        btnToggleSession.textContent = ncs.running ? 'Stop Feed' : 'Start Feed';
         btnToggleSession.className = ncs.running ? 'btn-red btn-sm' : 'btn-green btn-sm';
         if (!ncs.running && !ncs.startedAt) {
           document.getElementById('sessionTimer').textContent = '00:00:00';
@@ -2200,7 +2901,7 @@
 
         const qList = document.getElementById('queueList');
         if (!ncs.queue.length) {
-          qList.innerHTML = `<div class="ncs-empty">Waiting for check-ins on TG ${escHtml(store.getSnapshot().primaryTg || '--')}${ncs.running ? '' : ' (Net stopped — click Start Net to auto-log)'}...</div>`;
+          qList.innerHTML = `<div class="ncs-empty">Waiting for check-ins on TG ${escHtml(store.getSnapshot().primaryTg || '--')}${ncs.running ? '' : ' (Feed stopped — click Start Feed to auto-log)'}...</div>`;
         } else {
           qList.innerHTML = ncs.queue.map((item, idx) => {
             const isTop = idx === 0;
@@ -2284,7 +2985,7 @@
             }
             return `
               <div class="q-row ${isTalking ? 'is-talking' : ''}">
-                <span class="pos-num">${idx + 1}</span>
+                <span class="pos-num" title="Check-in Sequence">#${fmtSeq(item.seq || (idx + 1))}</span>
                 ${flagHtml(item.iso)}
                 <a class="call-link" href="https://www.qrz.com/db/${encodeURIComponent(item.call)}" target="_blank" rel="noopener">${safeCall}</a>
                 <span class="row-name">${escHtml(item.name || '')}</span>
@@ -2433,7 +3134,7 @@
         if (!ncsQrz.verified) return;
         const pNorm = normPrefix(getNetCommentPrefix());
         if (!pNorm) {
-          setFooterNote('Set a Net Event Info prefix in Settings first for 24h QRZ matching.');
+          setFooterNote('Create an active event via Create/View Event for 24h QRZ matching.');
           return;
         }
         ncs.queue.forEach(item => enqueue24hCheck(item.call, true));
@@ -2496,7 +3197,7 @@
           b.textContent = `Already logged in the last 24h for this net (${fmtUtcTime(hit.lastUtcMs)} UTC, ${src}). Confirm only if you intend to log again.`;
           b.className = 'ncs-banner show is-warn';
         } else if (ncsQrz.verified && !normPrefix(getNetCommentPrefix())) {
-          b.textContent = 'Tip: Set Net Event Info in Settings to enable 24h same-comment duplicate checks against QRZ.';
+          b.textContent = 'Tip: Create an active event using Create/View Event to enable 24h same-comment duplicate checks against QRZ.';
           b.className = 'ncs-banner show is-info';
         } else {
           b.className = 'ncs-banner';
@@ -2530,14 +3231,11 @@
         setRstMeter(ncsQrzCfg.rstRcvd || '59');
 
         const prefix = getNetCommentPrefix();
+        const nextSeqTag = `#${fmtSeq(getNextSeqNum())}`;
         const preEl = document.getElementById('logPrefixPreview');
         if (preEl) {
-          if (prefix) {
-            preEl.textContent = `Prefix: ${prefix}`;
-            preEl.style.display = 'inline-block';
-          } else {
-            preEl.style.display = 'none';
-          }
+          preEl.textContent = prefix ? `Comment prefix: ${prefix} ${nextSeqTag}` : `Comment prefix: ${nextSeqTag}`;
+          preEl.style.display = 'inline-block';
         }
         document.getElementById('logComments').value = item.note || '';
         const stEl = document.getElementById('logQrzStatus');
@@ -2571,14 +3269,19 @@
         if (idx < 0) { closeLog(); return; }
         const item = ncs.queue.splice(idx, 1)[0];
         const prefix = getNetCommentPrefix();
+        const seqNum = getNextSeqNum();
+        const seqTag = `#${fmtSeq(seqNum)}`;
+        ncs.nextSeq = seqNum + 1;
         const remarks = document.getElementById('logComments').value.trim();
-        const combinedComment = [prefix, remarks].filter(Boolean).join(' - ');
+        const headComment = [prefix, seqTag].filter(Boolean).join(' ');
+        const combinedComment = [headComment, remarks].filter(Boolean).join(' - ');
         const modeRaw = document.getElementById('logMode') ? document.getElementById('logMode').value : 'DIGITALVOICE:DMR';
         const modeParts = modeRaw.includes(':') ? modeRaw.split(':') : [modeRaw, ''];
         const sug = getSuggestedNcsMode();
 
         const row = {
           call: item.call,
+          seq: seqNum,
           name: item.name,
           city: item.city || '',
           iso: item.iso,
@@ -2767,6 +3470,7 @@
       doClearBtn.onclick = () => {
         if (!chkClear.checked) return;
         ncs.confirmed = [];
+        ncs.nextSeq = 1;
         saveNcs();
         render();
         closeClear();
@@ -2783,7 +3487,6 @@
         document.getElementById('cfgOperator').value = ncs.operator || s.myCallsign || myCall;
         document.getElementById('cfgGrid').value = s.homeGrid || '';
         document.getElementById('cfgFreq').value = ncs.freq || '';
-        document.getElementById('cfgEvent').value = ncs.netName || '';
         cfgQrzKeyEl.value = '';
         cfgQrzKeyEl.type = 'password';
         cfgQrzEyeBtn.textContent = 'Show';
@@ -2801,10 +3504,7 @@
         syncNcsQrzUi();
         modalNcsCfg.classList.add('open');
       }
-      document.getElementById('ncsCallBadge').onclick = openNcsCfgModal;
-      document.getElementById('ncsCallBadge').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNcsCfgModal(); }
-      });
+      document.getElementById('btnNcsCfg').onclick = openNcsCfgModal;
       cfgQrzEyeBtn.addEventListener('click', () => {
         const show = cfgQrzKeyEl.type === 'password';
         cfgQrzKeyEl.type = show ? 'text' : 'password';
@@ -2829,7 +3529,7 @@
           else if (!ncsQrzRemember) localStorage.removeItem(LS_NCS_QRZ_KEY);
         } catch {}
       });
-      document.getElementById('cfgQrzDisconnectBtn').addEventListener('click', () => {
+      function clearNcsQrzKey(showClearedNotice) {
         ncsQrzKey = '';
         ncsQrzRemember = false;
         ncsQrz.verified = false;
@@ -2847,11 +3547,22 @@
           localStorage.removeItem(LS_NCS_QRZ_24H);
         } catch {}
         cfgQrzKeyEl.value = '';
+        cfgQrzKeyEl.type = 'password';
+        cfgQrzEyeBtn.textContent = 'Show';
         cfgQrzKeyEl.placeholder = 'XXXX-XXXX-XXXX-XXXX';
         cfgQrzRememberEl.checked = false;
         syncNcsQrzUi();
+        if (showClearedNotice) {
+          const statusEl = document.getElementById('cfgQrzStatus');
+          if (statusEl) {
+            statusEl.textContent = 'QRZ Logbook key cleared.';
+            statusEl.className = 'ncs-qrz-status';
+          }
+        }
         render();
-      });
+      }
+      document.getElementById('cfgQrzClearBtn').addEventListener('click', () => clearNcsQrzKey(true));
+      document.getElementById('cfgQrzDisconnectBtn').addEventListener('click', () => clearNcsQrzKey(true));
 
       const closeNcsCfg = () => modalNcsCfg.classList.remove('open');
       document.getElementById('closeNcsCfg').onclick = closeNcsCfg;
@@ -2865,10 +3576,8 @@
         if (nextGrid && store.setHomeGrid(nextGrid)) {
           refreshLocalWeather();
         }
-        const prevNet = ncs.netName;
         ncs.operator = document.getElementById('cfgOperator').value.trim();
         ncs.freq = document.getElementById('cfgFreq').value.trim();
-        ncs.netName = document.getElementById('cfgEvent').value.trim();
         if (ncsQrz.verified) {
           ncsQrzCfg.uploadMode = document.getElementById('cfgQrzUploadMode').value === 'manual' ? 'manual' : 'auto';
           ncsQrzCfg.band = document.getElementById('cfgQrzBand').value;
@@ -2880,12 +3589,1546 @@
         }
         saveNcs();
         updateHeaderMeta();
-        if (prevNet !== ncs.netName && ncsQrz.verified) {
-          ncs.queue.forEach(item => enqueue24hCheck(item.call, false));
-        }
         render();
         closeNcsCfg();
       };
+
+      // =========================================================================
+      // <CALLSIGN> Event Manager (Create Event + 16:10 Cropper + Populate Log)
+      // =========================================================================
+      const EQSL_API_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+        ? 'https://talkmap.judhi.workers.dev'
+        : '';
+      const EQSL_SHORT_ORIGIN = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+        ? 'https://talkmap.judhi.workers.dev'
+        : location.origin;
+
+      const modalEqsl = document.getElementById('modalEqsl');
+      const eqslModalTitle = document.getElementById('eqslModalTitle');
+      const eqslHostStatus = document.getElementById('eqslHostStatus');
+      const eqslLoadingView = document.getElementById('eqslLoadingView');
+      const eqslCreateView = document.getElementById('eqslCreateView');
+      const eqslCreateOwnerCall = document.getElementById('eqslCreateOwnerCall');
+      const evCreateName = document.getElementById('evCreateName');
+      const evCreateDesc = document.getElementById('evCreateDesc');
+      const evCreateStart = document.getElementById('evCreateStart');
+      const evCreateStop = document.getElementById('evCreateStop');
+      const eqslBgFile = document.getElementById('eqslBgFile');
+      const eqslImgSizeNote = document.getElementById('eqslImgSizeNote');
+      const eqslCropFrame = document.getElementById('eqslCropFrame');
+      const eqslHostPreviewCanvas = document.getElementById('eqslHostPreviewCanvas');
+      const eqslCropToolbar = document.getElementById('eqslCropToolbar');
+      const eqslCropZoom = document.getElementById('eqslCropZoom');
+      const eqslCropZoomVal = document.getElementById('eqslCropZoomVal');
+      const eqslCropResetBtn = document.getElementById('eqslCropResetBtn');
+      const eqslCreatePublishBtn = document.getElementById('eqslCreatePublishBtn');
+      const eqslCancelBtn = document.getElementById('eqslCancelBtn');
+
+      const eqslRunningView = document.getElementById('eqslRunningView');
+      const eqslActiveHeaderWrap = document.getElementById('eqslActiveHeaderWrap');
+      const eqslActiveMeta = document.getElementById('eqslActiveMeta');
+      const eqslActiveDesc = document.getElementById('eqslActiveDesc');
+      const eqslAuthView = document.getElementById('eqslAuthView');
+      const eqslAuthTabLogin = document.getElementById('eqslAuthTabLogin');
+      const eqslAuthTabVerify = document.getElementById('eqslAuthTabVerify');
+      const eqslAuthLoginForm = document.getElementById('eqslAuthLoginForm');
+      const eqslAuthVerifyForm = document.getElementById('eqslAuthVerifyForm');
+      const eqslLoginCall = document.getElementById('eqslLoginCall');
+      const eqslLoginPass = document.getElementById('eqslLoginPass');
+      const eqslLoginSubmitBtn = document.getElementById('eqslLoginSubmitBtn');
+      const eqslForgotPassBtn = document.getElementById('eqslForgotPassBtn');
+      const eqslVerifyCall = document.getElementById('eqslVerifyCall');
+      const eqslSendCodeBtn = document.getElementById('eqslSendCodeBtn');
+      const eqslMaskedEmailHint = document.getElementById('eqslMaskedEmailHint');
+      const eqslVerifyCode = document.getElementById('eqslVerifyCode');
+      const eqslVerifyPass = document.getElementById('eqslVerifyPass');
+      const eqslVerifyPassConfirm = document.getElementById('eqslVerifyPassConfirm');
+      const eqslVerifySubmitBtn = document.getElementById('eqslVerifySubmitBtn');
+      const eqslSignOutBtn = document.getElementById('eqslSignOutBtn');
+      const eqslPopulateSection = document.getElementById('eqslPopulateSection');
+      const eqslReloadServerBtn = document.getElementById('eqslReloadServerBtn');
+      const eqslMatchPrefixReadout = document.getElementById('eqslMatchPrefixReadout');
+      const eqslChkSrcAdif = document.getElementById('eqslChkSrcAdif');
+      const eqslSrcAdifControls = document.getElementById('eqslSrcAdifControls');
+      const eqslAdifFile = document.getElementById('eqslAdifFile');
+      const eqslSrcQrzRow = document.getElementById('eqslSrcQrzRow');
+      const eqslSrcQrzNote = document.getElementById('eqslSrcQrzNote');
+      const eqslChkSrcQrz = document.getElementById('eqslChkSrcQrz');
+      const eqslSrcQrzControls = document.getElementById('eqslSrcQrzControls');
+      const eqslQrzMax = document.getElementById('eqslQrzMax');
+      const eqslChkSrcNcs = document.getElementById('eqslChkSrcNcs');
+      const eqslSrcNcsCount = document.getElementById('eqslSrcNcsCount');
+      const eqslLoadSourcesBtn = document.getElementById('eqslLoadSourcesBtn');
+      const eqslPublishBtn = document.getElementById('eqslPublishBtn');
+      const eqslImportSummary = document.getElementById('eqslImportSummary');
+      const eqslReviewBody = document.getElementById('eqslReviewBody');
+
+      const eqslShortLink = document.getElementById('eqslShortLink');
+      const eqslDirectLink = document.getElementById('eqslDirectLink');
+      const eqslOpenCallerLink = document.getElementById('eqslOpenCallerLink');
+      const eqslPrizeDrawWrap = document.getElementById('eqslPrizeDrawWrap');
+      const eqslPrizeCount = document.getElementById('eqslPrizeCount');
+      const eqslChkDrawLock = document.getElementById('eqslChkDrawLock');
+      const eqslRunDrawBtn = document.getElementById('eqslRunDrawBtn');
+      const eqslPrizeHint = document.getElementById('eqslPrizeHint');
+      const eqslWinnersWrap = document.getElementById('eqslWinnersWrap');
+      const eqslPostDrawSummary = document.getElementById('eqslPostDrawSummary');
+      const eqslWinnersSummary = document.getElementById('eqslWinnersSummary');
+      const eqslFilterAllBtn = document.getElementById('eqslFilterAllBtn');
+      const eqslFilterWinnersBtn = document.getElementById('eqslFilterWinnersBtn');
+      const eqslWinnersBody = document.getElementById('eqslWinnersBody');
+      const eqslChkClearEvent = document.getElementById('eqslChkClearEvent');
+      const eqslClearEventBtn = document.getElementById('eqslClearEventBtn');
+
+      const eqslState = {
+        // Session token is held strictly in JS memory (never localStorage/sessionStorage)
+        sessionToken: '',
+        sessionOwner: '',
+        authTab: 'login',
+        sendCooldownTimer: null,
+        sendCooldownEnd: 0,
+        hostActiveEvent: null,
+        hostPrizes: null,
+        existingServerQsos: [],
+        stagedNewQsos: [],
+        lastStats: null,
+        winnersViewFilter: 'all',
+        // Cropper state (16:10 canvas = 1280x800)
+        cropImg: null,
+        cropObjUrl: '',
+        cropZoom: 1,
+        cropOffX: 0,
+        cropOffY: 0,
+        dragging: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        dragBaseX: 0,
+        dragBaseY: 0
+      };
+
+      function hasQrzEventKey() {
+        return Boolean(ncsQrz.verified && ncsQrzKey);
+      }
+
+      function hasEqslAuth() {
+        return Boolean(hasQrzEventKey() || (eqslState.sessionToken && eqslState.sessionOwner));
+      }
+
+      function getEqslActiveOwner() {
+        if (hasQrzEventKey()) return eqslStripBase(ncsQrz.callsign || myCall);
+        return eqslStripBase(eqslState.sessionOwner || '');
+      }
+
+      function clearEqslSession() {
+        eqslState.sessionToken = '';
+        eqslState.sessionOwner = '';
+      }
+
+      function eqslStripBase(raw) {
+        const parts = String(raw || '').trim().toUpperCase().split('/').map(p => p.split('-')[0].trim()).filter(Boolean);
+        if (!parts.length) return '';
+        const best = parts.reduce((a, b) => (b.length > a.length ? b : a), '');
+        return /^[A-Z0-9]{2,15}$/.test(best) ? best : '';
+      }
+
+      function eqslFmtDate(d) {
+        const s = String(d || '').replace(/\D/g, '');
+        return s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : (s || '—');
+      }
+
+      function eqslFmtTime(t) {
+        const s = String(t || '').replace(/\D/g, '');
+        return s.length >= 4 ? `${s.slice(0, 2)}:${s.slice(2, 4)}Z` : (s || '—');
+      }
+
+      function eqslFmtRemaining(expiresAt) {
+        const ms = Math.max(0, (Number(expiresAt) || 0) - Date.now());
+        if (!ms) return 'Expired';
+        const mins = Math.floor(ms / 60000);
+        const days = Math.floor(mins / 1440);
+        const hrs = Math.floor((mins % 1440) / 60);
+        const remMins = mins % 60;
+        if (days > 0) return `${days}d ${hrs}h left`;
+        if (hrs > 0) return `${hrs}h ${remMins}m left`;
+        return `${remMins}m left`;
+      }
+
+      function eqslAddDaysIso(isoDate, deltaDays) {
+        const ms = Date.parse(`${isoDate}T00:00:00Z`);
+        if (!Number.isFinite(ms)) return isoDate;
+        return new Date(ms + deltaDays * DAY_MS).toISOString().slice(0, 10);
+      }
+
+      function eqslSetStatus(el, msg, kind) {
+        if (!el) return;
+        el.textContent = msg || '';
+        el.className = kind ? `ev-status ${kind}` : 'ev-status';
+      }
+
+      function eqslBuildDirectLink(owner) {
+        const dirPath = location.pathname.replace(/[^/]*$/, '');
+        return `${location.origin}${dirPath}qsl/?event=${encodeURIComponent(owner)}`;
+      }
+
+      function eqslBuildShortLink(owner) {
+        return `${EQSL_SHORT_ORIGIN}/event/${encodeURIComponent(owner)}`;
+      }
+
+      async function eqslCopyText(txt, btn) {
+        if (!txt) return;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(txt);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = txt;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          if (btn) {
+            const orig = btn.textContent;
+            btn.textContent = 'Copied';
+            setTimeout(() => { btn.textContent = orig; }, 1600);
+          }
+        } catch {}
+      }
+
+      async function eqslFetchJson(path, opts = {}) {
+        const headers = { ...(opts.headers || {}) };
+        if (opts.useKey) {
+          if (hasQrzEventKey()) {
+            headers['X-QRZ-Logbook-Key'] = ncsQrzKey;
+          } else if (eqslState.sessionToken) {
+            headers['Authorization'] = `Bearer ${eqslState.sessionToken}`;
+          }
+        }
+        if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+        let res;
+        try {
+          res = await fetch(`${EQSL_API_BASE}${path}`, {
+            method: opts.method || 'GET',
+            headers,
+            body: opts.body ? JSON.stringify(opts.body) : undefined,
+            cache: 'no-store'
+          });
+        } catch (err) {
+          return { ok: false, status: 0, error: err instanceof Error ? err.message : 'Unable to reach event relay.' };
+        }
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.ok) {
+          return { ok: false, status: res.status, active: json.active, retryAfterSec: json.retryAfterSec, error: json.error || `Request failed (HTTP ${res.status})` };
+        }
+        return json;
+      }
+
+      // ---- Date picker defaults & max 7-day clamping ----
+      function initCreateDateBounds(resetValues) {
+        const today = new Date().toISOString().slice(0, 10);
+        evCreateStart.min = today;
+        if (resetValues || !evCreateStart.value) evCreateStart.value = today;
+        const maxStop = eqslAddDaysIso(evCreateStart.value, 6); // 7 inclusive calendar days
+        evCreateStop.min = evCreateStart.value;
+        evCreateStop.max = maxStop;
+        if (resetValues || !evCreateStop.value || evCreateStop.value < evCreateStart.value || evCreateStop.value > maxStop) {
+          evCreateStop.value = maxStop;
+        }
+      }
+      evCreateStart.addEventListener('change', () => {
+        if (!evCreateStart.value) return;
+        const maxStop = eqslAddDaysIso(evCreateStart.value, 6);
+        evCreateStop.min = evCreateStart.value;
+        evCreateStop.max = maxStop;
+        if (!evCreateStop.value || evCreateStop.value < evCreateStart.value) evCreateStop.value = evCreateStart.value;
+        if (evCreateStop.value > maxStop) evCreateStop.value = maxStop;
+      });
+
+      // ---- Interactive 16:10 Canvas Photo Cropper (drag + zoom) ----
+      function drawCropperCanvas() {
+        const c = eqslHostPreviewCanvas;
+        const ctx = c.getContext('2d');
+        const W = c.width;
+        const H = c.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, W, H);
+        const img = eqslState.cropImg;
+        if (!img || !img.width || !img.height) {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+          ctx.lineWidth = 1;
+          for (let x = 0; x <= W; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+          for (let y = 0; y <= H; y += 80) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '600 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Select a PNG, JPG, or WebP photo (16:10)', W / 2, H / 2 - 6);
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '400 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          ctx.fillText('Lower third holds QSO details on the caller card', W / 2, H / 2 + 28);
+          ctx.textAlign = 'left';
+          return;
+        }
+        const coverScale = Math.max(W / img.width, H / img.height);
+        const scale = coverScale * eqslState.cropZoom;
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        const maxOffX = Math.max(0, (drawW - W) / 2);
+        const maxOffY = Math.max(0, (drawH - H) / 2);
+        eqslState.cropOffX = Math.max(-maxOffX, Math.min(maxOffX, eqslState.cropOffX));
+        eqslState.cropOffY = Math.max(-maxOffY, Math.min(maxOffY, eqslState.cropOffY));
+        const dx = (W - drawW) / 2 + eqslState.cropOffX;
+        const dy = (H - drawH) / 2 + eqslState.cropOffY;
+        ctx.drawImage(img, dx, dy, drawW, drawH);
+
+        // Subtle guide band showing where caller QSO text sits on the finished card
+        const bandH = Math.round(H * 0.33);
+        ctx.fillStyle = 'rgba(11, 17, 23, 0.42)';
+        ctx.fillRect(0, H - bandH, W, bandH);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.setLineDash([8, 6]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, H - bandH);
+        ctx.lineTo(W, H - bandH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.font = '600 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillText('QSO details area (keep main subject above this line)', 28, H - bandH + 34);
+      }
+
+      function exportCroppedDataUrl() {
+        const img = eqslState.cropImg;
+        if (!img || !img.width || !img.height) return { ok: false, error: 'Upload a card photo first.' };
+        const W = 1280;
+        const H = 800;
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, W, H);
+        const coverScale = Math.max(W / img.width, H / img.height);
+        const scale = coverScale * eqslState.cropZoom;
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        const maxOffX = Math.max(0, (drawW - W) / 2);
+        const maxOffY = Math.max(0, (drawH - H) / 2);
+        const ox = Math.max(-maxOffX, Math.min(maxOffX, eqslState.cropOffX));
+        const oy = Math.max(-maxOffY, Math.min(maxOffY, eqslState.cropOffY));
+        ctx.drawImage(img, (W - drawW) / 2 + ox, (H - drawH) / 2 + oy, drawW, drawH);
+        let quality = 0.86;
+        let dataUrl = c.toDataURL('image/jpeg', quality);
+        while (dataUrl.length > 590000 && quality > 0.35) {
+          quality -= 0.08;
+          dataUrl = c.toDataURL('image/jpeg', quality);
+        }
+        if (dataUrl.length > 620000) {
+          return { ok: false, error: 'Image is too large even after compression. Try a simpler JPG/PNG.' };
+        }
+        return { ok: true, dataUrl, kb: Math.round((dataUrl.length * 0.75) / 1024) };
+      }
+
+      eqslBgFile.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const allowed = new Set(['image/jpeg', 'image/png', 'image/webp']);
+        if (!allowed.has(file.type)) {
+          eqslSetStatus(eqslHostStatus, 'Please select a PNG, JPG, or WebP image (SVG is blocked).', 'is-err');
+          eqslBgFile.value = '';
+          return;
+        }
+        const objUrl = URL.createObjectURL(file);
+        try {
+          const img = new Image();
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = objUrl;
+          });
+          if (eqslState.cropObjUrl) URL.revokeObjectURL(eqslState.cropObjUrl);
+          eqslState.cropObjUrl = objUrl;
+          eqslState.cropImg = img;
+          eqslState.cropZoom = 1;
+          eqslState.cropOffX = 0;
+          eqslState.cropOffY = 0;
+          eqslCropZoom.value = '1';
+          eqslCropZoomVal.textContent = '1.0×';
+          eqslCropToolbar.style.display = 'flex';
+          eqslImgSizeNote.textContent = `${img.width}×${img.height} loaded — drag to frame`;
+          eqslSetStatus(eqslHostStatus, '', '');
+          drawCropperCanvas();
+        } catch {
+          URL.revokeObjectURL(objUrl);
+          eqslSetStatus(eqslHostStatus, 'Could not decode image file.', 'is-err');
+        }
+      });
+
+      eqslCropZoom.addEventListener('input', () => {
+        eqslState.cropZoom = Number(eqslCropZoom.value) || 1;
+        eqslCropZoomVal.textContent = `${eqslState.cropZoom.toFixed(1)}×`;
+        drawCropperCanvas();
+      });
+
+      eqslCropResetBtn.addEventListener('click', () => {
+        eqslState.cropZoom = 1;
+        eqslState.cropOffX = 0;
+        eqslState.cropOffY = 0;
+        eqslCropZoom.value = '1';
+        eqslCropZoomVal.textContent = '1.0×';
+        drawCropperCanvas();
+      });
+
+      eqslCropFrame.addEventListener('pointerdown', (e) => {
+        if (!eqslState.cropImg) return;
+        eqslState.dragging = true;
+        eqslState.dragStartX = e.clientX;
+        eqslState.dragStartY = e.clientY;
+        eqslState.dragBaseX = eqslState.cropOffX;
+        eqslState.dragBaseY = eqslState.cropOffY;
+        eqslCropFrame.classList.add('is-dragging');
+        if (eqslCropFrame.setPointerCapture) eqslCropFrame.setPointerCapture(e.pointerId);
+      });
+      eqslCropFrame.addEventListener('pointermove', (e) => {
+        if (!eqslState.dragging || !eqslState.cropImg) return;
+        const rect = eqslHostPreviewCanvas.getBoundingClientRect();
+        const ratioX = rect.width ? (1280 / rect.width) : 1;
+        const ratioY = rect.height ? (800 / rect.height) : 1;
+        eqslState.cropOffX = eqslState.dragBaseX + (e.clientX - eqslState.dragStartX) * ratioX;
+        eqslState.cropOffY = eqslState.dragBaseY + (e.clientY - eqslState.dragStartY) * ratioY;
+        drawCropperCanvas();
+      });
+      const endCropDrag = () => {
+        eqslState.dragging = false;
+        eqslCropFrame.classList.remove('is-dragging');
+      };
+      eqslCropFrame.addEventListener('pointerup', endCropDrag);
+      eqslCropFrame.addEventListener('pointercancel', endCropDrag);
+
+      // ---- ADIF & CSV Parsers + Exact (call, band, mode, UTC hour) Dedup ----
+      function parseClientAdifRecords(adifRaw) {
+        const raw = String(adifRaw || '').replace(/^\uFEFF/, '');
+        const bodyStart = raw.search(/<eoh>/i);
+        const body = bodyStart >= 0 ? raw.slice(bodyStart + 5) : raw;
+        const records = [];
+        const chunks = body.split(/<eor>/i);
+        const fieldRe = /<([a-z0-9_]+):(\d+)(?::[a-z])?>/gi;
+        const nextTagRe = /<[a-z0-9_]+:\d+(?::[a-z])?>/i;
+        for (const chunk of chunks) {
+          if (!chunk.trim()) continue;
+          const rec = {};
+          let m;
+          fieldRe.lastIndex = 0;
+          while ((m = fieldRe.exec(chunk)) !== null) {
+            const key = m[1].toLowerCase();
+            const len = Number(m[2]) || 0;
+            if (!Number.isFinite(len) || len < 0 || len > 4096) continue;
+            const valStart = m.index + m[0].length;
+            const expectedEnd = valStart + len;
+            const candidate = chunk.slice(valStart, expectedEnd);
+            const afterSlice = chunk.slice(expectedEnd);
+            if ((expectedEnd >= chunk.length || /^\s*</.test(afterSlice)) && !nextTagRe.test(candidate)) {
+              rec[key] = candidate.trim();
+              fieldRe.lastIndex = expectedEnd;
+            } else {
+              const rest = chunk.slice(valStart);
+              const nt = nextTagRe.exec(rest);
+              if (nt) {
+                rec[key] = rest.slice(0, nt.index).trim();
+                fieldRe.lastIndex = valStart + nt.index;
+              } else {
+                rec[key] = rest.trim();
+                fieldRe.lastIndex = chunk.length;
+              }
+            }
+          }
+          if (rec.call) {
+            if (!rec.comment) rec.comment = rec.comments || rec.notes || rec.note || '';
+            records.push(rec);
+          }
+        }
+        return records;
+      }
+
+      function parseCsvLine(line) {
+        const out = [];
+        let cur = '';
+        let inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (inQ) {
+            if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+            else if (ch === '"') inQ = false;
+            else cur += ch;
+          } else {
+            if (ch === '"') inQ = true;
+            else if (ch === ',') { out.push(cur.trim()); cur = ''; }
+            else cur += ch;
+          }
+        }
+        out.push(cur.trim());
+        return out;
+      }
+
+      function parseClientCsvRecords(csvRaw) {
+        const lines = String(csvRaw || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(l => l.trim());
+        if (lines.length < 2) return [];
+        const hdrs = parseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/[^a-z0-9_]/g, ''));
+        const pick = (row, names) => {
+          for (const n of names) {
+            const idx = hdrs.indexOf(n);
+            if (idx >= 0 && row[idx] !== undefined && row[idx] !== '') return row[idx];
+          }
+          return '';
+        };
+        const recs = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = parseCsvLine(lines[i]);
+          const call = pick(cols, ['call', 'callsign']);
+          const rawDate = pick(cols, ['qso_date', 'date', 'utc_date']).replace(/\D/g, '');
+          const rawTime = pick(cols, ['time_on', 'time', 'utc_time']).replace(/\D/g, '');
+          if (!call || rawDate.length < 8 || rawTime.length < 4) continue;
+          recs.push({
+            call,
+            seq: pick(cols, ['seq', 'sequence', 'checkin_seq']),
+            name: pick(cols, ['name', 'operator', 'op']),
+            qso_date: rawDate.slice(0, 8),
+            time_on: rawTime.slice(0, 4),
+            band: pick(cols, ['band']),
+            mode: pick(cols, ['mode']),
+            submode: pick(cols, ['submode']),
+            freq: pick(cols, ['freq', 'frequency', 'mhz']),
+            rst_sent: pick(cols, ['rst_sent', 'rsts']) || '59',
+            rst_rcvd: pick(cols, ['rst_rcvd', 'rstr', 'rst']) || '59',
+            gridsquare: pick(cols, ['gridsquare', 'grid', 'locator']),
+            comment: pick(cols, ['comment', 'comments', 'notes', 'note'])
+          });
+        }
+        return recs;
+      }
+
+      function eqslDedupKey(q) {
+        const base = eqslStripBase(q.call);
+        const band = String(q.band || '').trim().toLowerCase();
+        const mode = String(q.mode || '').trim().toUpperCase().split(':')[0];
+        const hr = String(q.qso_date || '').replace(/\D/g, '').slice(0, 8) + String(q.time_on || '').replace(/\D/g, '').slice(0, 2);
+        return `${base}|${band}|${mode}|${hr}`;
+      }
+
+      function eqslQsoRichness(q) {
+        return (
+          (Number(q.seq) > 0 ? 10 : 0) +
+          (q.name ? 3 : 0) +
+          (q.freq ? 2 : 0) +
+          (q.submode ? 2 : 0) +
+          (q.gridsquare ? 2 : 0) +
+          (q.comment ? Math.min(3, Math.floor(q.comment.length / 12)) : 0)
+        );
+      }
+
+      function normalizeEventQso(r, sourceLabel) {
+        const comment = String(r.comment || r.comments || r.notes || r.note || '').trim();
+        const seqMatch = comment.match(/#(\d{1,5})\b/);
+        const explicitSeq = Number(r.seq) > 0 ? Number(r.seq) : (seqMatch ? Number(seqMatch[1]) : 0);
+        const rawTime = String(r.time_on || '').replace(/\D/g, '');
+        return {
+          call: String(r.call || '').trim().toUpperCase(),
+          seq: explicitSeq > 0 ? String(explicitSeq).padStart(3, '0') : '',
+          name: String(r.name || '').trim(),
+          qso_date: String(r.qso_date || '').replace(/\D/g, '').slice(0, 8),
+          time_on: rawTime.length === 3 ? rawTime.padStart(4, '0') : rawTime.slice(0, 4),
+          band: String(r.band || '').trim(),
+          mode: String(r.mode || '').trim().toUpperCase(),
+          submode: String(r.submode || '').trim().toUpperCase(),
+          freq: String(r.freq || '').trim(),
+          rst_sent: String(r.rst_sent || '59').trim(),
+          rst_rcvd: String(r.rst_rcvd || '59').trim(),
+          gridsquare: String(r.gridsquare || '').trim().toUpperCase(),
+          comment,
+          _source: sourceLabel
+        };
+      }
+
+      function renderEqslReviewTable() {
+        const existing = eqslState.existingServerQsos || [];
+        const staged = eqslState.stagedNewQsos || [];
+        const ev = eqslState.hostActiveEvent;
+        const locked = Boolean(ev && ev.prizesDrawn);
+
+        eqslPublishBtn.disabled = locked || staged.length === 0;
+        eqslPublishBtn.textContent = staged.length > 0 ? `Upload New QSOs (${staged.length})` : 'Upload New QSOs';
+
+        const parts = [`<strong>${existing.length}</strong> on server`];
+        if (eqslState.lastStats) {
+          parts.push(`<strong>${eqslState.lastStats.processed}</strong> processed`);
+          parts.push(`<strong>${staged.length}</strong> new`);
+          parts.push(`<strong>${eqslState.lastStats.dupSkipped}</strong> duplicate${eqslState.lastStats.dupSkipped === 1 ? '' : 's'}`);
+          if (eqslState.lastStats.nonMatch > 0) parts.push(`${eqslState.lastStats.nonMatch} non-matching`);
+        } else {
+          parts.push(`<strong>${staged.length}</strong> new to upload`);
+        }
+        eqslImportSummary.innerHTML = parts.join(' &middot; ');
+
+        const rowsHtml = [];
+        staged.forEach((q, idx) => {
+          const bm = [q.band || '—', q.submode ? `${q.mode || 'DV'}/${q.submode}` : (q.mode || '—')].join(' ');
+          rowsHtml.push(`
+            <tr class="ev-row-new">
+              <td>${q.seq ? '#' + escHtml(q.seq) : 'auto'}</td>
+              <td><strong>${escHtml(q.call)}</strong></td>
+              <td>${escHtml(eqslFmtDate(q.qso_date))} ${escHtml(eqslFmtTime(q.time_on))}</td>
+              <td>${escHtml(bm)}</td>
+              <td class="ev-tag-new">New (${escHtml(q._source || 'Load')})</td>
+              <td title="${escHtml(q.comment)}">${escHtml((q.comment || '').slice(0, 36))}</td>
+              <td><button type="button" class="ev-rm-btn" data-rm-new="${idx}">Remove</button></td>
+            </tr>
+          `);
+        });
+        existing.forEach((q) => {
+          const bm = [q.band || '—', q.submode ? `${q.mode || 'DV'}/${q.submode}` : (q.mode || '—')].join(' ');
+          rowsHtml.push(`
+            <tr>
+              <td>${q.seq ? '#' + escHtml(q.seq) : '—'}</td>
+              <td>${escHtml(q.call)}</td>
+              <td>${escHtml(eqslFmtDate(q.qso_date))} ${escHtml(eqslFmtTime(q.time_on))}</td>
+              <td>${escHtml(bm)}</td>
+              <td class="ev-tag-srv">On server</td>
+              <td title="${escHtml(q.comment)}">${escHtml((q.comment || '').slice(0, 36))}</td>
+              <td></td>
+            </tr>
+          `);
+        });
+
+        if (!rowsHtml.length) {
+          eqslReviewBody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:18px;">No logs uploaded yet. Select a source above and click Load Selected Sources.</td></tr>`;
+        } else {
+          eqslReviewBody.innerHTML = rowsHtml.join('');
+        }
+      }
+
+      eqslReviewBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-rm-new]');
+        if (!btn) return;
+        const idx = Number(btn.getAttribute('data-rm-new'));
+        if (Number.isInteger(idx) && idx >= 0 && idx < eqslState.stagedNewQsos.length) {
+          eqslState.stagedNewQsos.splice(idx, 1);
+          renderEqslReviewTable();
+        }
+      });
+
+      function eqslGetEventMetaFields(ev) {
+        const start = ev && ev.startDate ? ev.startDate : '';
+        const stop = ev && ev.stopDate ? ev.stopDate : start;
+        let durationDays = 0;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(stop)) {
+          const sMs = Date.parse(`${start}T00:00:00Z`);
+          const eMs = Date.parse(`${stop}T00:00:00Z`);
+          if (Number.isFinite(sMs) && Number.isFinite(eMs) && eMs >= sMs) {
+            durationDays = Math.round((eMs - sMs) / (24 * 60 * 60 * 1000)) + 1;
+          }
+        }
+        const dateRange = start
+          ? (start === stop ? start : `${start} to ${stop}`)
+          : '—';
+        const durationTxt = durationDays > 0 ? `${durationDays} day${durationDays === 1 ? '' : 's'}` : '—';
+        const serverQsos = eqslState.existingServerQsos || [];
+        const uniqueBases = new Set(serverQsos.map(q => eqslStripBase(q.call)).filter(Boolean));
+        const participants = Math.max(uniqueBases.size, Number(ev && ev.uniqueCallCount) || 0);
+        const totalQsos = Math.max(serverQsos.length, Number(ev && ev.qsoCount) || 0);
+        return {
+          eventName: (ev && ev.eventName) || '—',
+          description: (ev && ev.description) || '—',
+          startDate: start || '—',
+          stopDate: stop || '—',
+          dateRange,
+          durationTxt,
+          dateWithDuration: durationDays > 0 ? `${dateRange} (${durationTxt})` : dateRange,
+          participants,
+          totalQsos
+        };
+      }
+
+      function renderEqslWinnersTable() {
+        const p = eqslState.hostPrizes;
+        const ev = eqslState.hostActiveEvent;
+        if (!p || !ev || !Array.isArray(p.winners) || !p.winners.length) {
+          eqslWinnersWrap.style.display = 'none';
+          return;
+        }
+        const meta = eqslGetEventMetaFields(ev);
+        eqslPrizeDrawWrap.style.display = 'none';
+        eqslPrizeHint.textContent = 'Winners are locked for this event. Close the event to start a new one.';
+
+        eqslPostDrawSummary.innerHTML = `
+          <div class="ev-summary-item">
+            <span class="ev-summary-lbl">Event Name</span>
+            <span class="ev-summary-val">${escHtml(meta.eventName)}</span>
+          </div>
+          <div class="ev-summary-item">
+            <span class="ev-summary-lbl">Date &amp; Duration</span>
+            <span class="ev-summary-val eqsl-mono">${escHtml(meta.dateWithDuration)}</span>
+          </div>
+          <div class="ev-summary-item">
+            <span class="ev-summary-lbl">Participants</span>
+            <span class="ev-summary-val">${meta.participants} unique (${meta.totalQsos} QSOs)</span>
+          </div>
+          <div class="ev-summary-item">
+            <span class="ev-summary-lbl">Winners</span>
+            <span class="ev-summary-val">${p.winners.length} locked</span>
+          </div>
+          <div class="ev-summary-item ev-summary-full">
+            <span class="ev-summary-lbl">Description</span>
+            <span class="ev-summary-val" style="font-weight:400;">${escHtml(meta.description)}</span>
+          </div>
+        `;
+
+        const byCall = p.byCall || {};
+        const winnersOnly = eqslState.winnersViewFilter === 'winners';
+        eqslFilterAllBtn.classList.toggle('is-active', !winnersOnly);
+        eqslFilterWinnersBtn.classList.toggle('is-active', winnersOnly);
+
+        const serverQsos = eqslState.existingServerQsos || [];
+        const rows = [];
+        if (winnersOnly) {
+          for (const w of p.winners) {
+            const matchQ = serverQsos.find(q => eqslStripBase(q.call) === eqslStripBase(w.baseCall || w.call)) || {};
+            const bm = [matchQ.band || '—', matchQ.submode ? `${matchQ.mode || 'DV'}/${matchQ.submode}` : (matchQ.mode || '—')].join(' ');
+            rows.push(`
+              <tr class="ev-row-winner">
+                <td class="eqsl-prize-serial"><span class="ev-winner-star">★</span> #${escHtml(w.serial)}</td>
+                <td>${w.seq ? '#' + escHtml(w.seq) : '—'}</td>
+                <td><strong>${escHtml(w.call)}</strong></td>
+                <td>${escHtml(matchQ.name || '—')}</td>
+                <td>${escHtml(eqslFmtDate(w.qso_date))} ${escHtml(eqslFmtTime(w.time_on))}</td>
+                <td>${escHtml(bm)}</td>
+                <td title="${escHtml(matchQ.comment || '')}">${escHtml((matchQ.comment || '—').slice(0, 38))}</td>
+              </tr>
+            `);
+          }
+        } else {
+          for (const q of serverQsos) {
+            const base = eqslStripBase(q.call);
+            const prizeSerial = byCall[base] || '';
+            const isWin = Boolean(prizeSerial);
+            const bm = [q.band || '—', q.submode ? `${q.mode || 'DV'}/${q.submode}` : (q.mode || '—')].join(' ');
+            rows.push(`
+              <tr class="${isWin ? 'ev-row-winner' : ''}">
+                <td class="${isWin ? 'eqsl-prize-serial' : ''}">${isWin ? `<span class="ev-winner-star">★</span> #${escHtml(prizeSerial)}` : '—'}</td>
+                <td>${q.seq ? '#' + escHtml(q.seq) : '—'}</td>
+                <td>${isWin ? `<strong>${escHtml(q.call)}</strong>` : escHtml(q.call)}</td>
+                <td>${escHtml(q.name || '—')}</td>
+                <td>${escHtml(eqslFmtDate(q.qso_date))} ${escHtml(eqslFmtTime(q.time_on))}</td>
+                <td>${escHtml(bm)}</td>
+                <td title="${escHtml(q.comment || '')}">${escHtml((q.comment || '—').slice(0, 38))}</td>
+              </tr>
+            `);
+          }
+        }
+
+        eqslWinnersSummary.innerHTML = winnersOnly
+          ? `Showing <strong>${p.winners.length}</strong> winner${p.winners.length === 1 ? '' : 's'}`
+          : `Showing <strong>${serverQsos.length}</strong> caller log${serverQsos.length === 1 ? '' : 's'} (<strong>${p.winners.length}</strong> winner${p.winners.length === 1 ? '' : 's'} starred)`;
+        eqslWinnersBody.innerHTML = rows.length
+          ? rows.join('')
+          : `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:16px;">No callers found on server.</td></tr>`;
+        eqslWinnersWrap.style.display = 'flex';
+      }
+
+      eqslFilterAllBtn.addEventListener('click', () => {
+        eqslState.winnersViewFilter = 'all';
+        renderEqslWinnersTable();
+      });
+      eqslFilterWinnersBtn.addEventListener('click', () => {
+        eqslState.winnersViewFilter = 'winners';
+        renderEqslWinnersTable();
+      });
+
+      function setEqslAuthTab(tab) {
+        eqslState.authTab = tab === 'verify' ? 'verify' : 'login';
+        const isVerify = eqslState.authTab === 'verify';
+        eqslAuthTabLogin.classList.toggle('is-active', !isVerify);
+        eqslAuthTabVerify.classList.toggle('is-active', isVerify);
+        eqslAuthLoginForm.style.display = isVerify ? 'none' : 'flex';
+        eqslAuthVerifyForm.style.display = isVerify ? 'flex' : 'none';
+      }
+
+      function startEqslSendCooldown(seconds) {
+        const sec = Math.max(0, Math.floor(Number(seconds) || 0));
+        if (eqslState.sendCooldownTimer) {
+          clearInterval(eqslState.sendCooldownTimer);
+          eqslState.sendCooldownTimer = null;
+        }
+        if (sec <= 0) {
+          eqslSendCodeBtn.disabled = false;
+          eqslSendCodeBtn.textContent = 'Send Code';
+          return;
+        }
+        eqslState.sendCooldownEnd = Date.now() + sec * 1000;
+        const tick = () => {
+          const left = Math.max(0, Math.ceil((eqslState.sendCooldownEnd - Date.now()) / 1000));
+          if (left <= 0) {
+            clearInterval(eqslState.sendCooldownTimer);
+            eqslState.sendCooldownTimer = null;
+            eqslSendCodeBtn.disabled = false;
+            eqslSendCodeBtn.textContent = 'Send Code';
+          } else {
+            eqslSendCodeBtn.disabled = true;
+            eqslSendCodeBtn.textContent = `Resend (${left}s)`;
+          }
+        };
+        tick();
+        eqslState.sendCooldownTimer = setInterval(tick, 500);
+      }
+
+      function handleEqslSessionInvalid(res) {
+        if (res && res.status === 401 && eqslState.sessionToken && !hasQrzEventKey()) {
+          clearEqslSession();
+          eqslSetStatus(eqslHostStatus, res.error || 'Session expired. Please sign in again.', 'is-warn');
+          syncEventModalView('auth');
+          return true;
+        }
+        return false;
+      }
+
+      function syncEventModalView(mode) {
+        const qrzActive = hasQrzEventKey();
+        const owner = mode === 'auth' ? '' : getEqslActiveOwner();
+        eqslModalTitle.textContent = owner ? `${owner} Event` : 'Event Access';
+        eqslCreateOwnerCall.textContent = owner || 'your callsign';
+        eqslSrcNcsCount.textContent = `${ncs.confirmed.length} confirmed`;
+
+        eqslLoadingView.style.display = mode === 'loading' ? 'block' : 'none';
+        eqslAuthView.style.display = mode === 'auth' ? 'flex' : 'none';
+        eqslCreateView.style.display = mode === 'create' ? 'flex' : 'none';
+        eqslRunningView.style.display = mode === 'running' ? 'flex' : 'none';
+        eqslCreatePublishBtn.style.display = mode === 'create' ? 'inline-flex' : 'none';
+        eqslSignOutBtn.style.display = (mode !== 'auth' && !qrzActive && Boolean(eqslState.sessionToken)) ? 'inline-flex' : 'none';
+        eqslCancelBtn.textContent = mode === 'create' ? 'Cancel' : 'Close';
+
+        if (mode === 'auth') {
+          const defaultCall = eqslStripBase(eqslLoginCall.value || eqslVerifyCall.value || myCall);
+          if (!eqslLoginCall.value && defaultCall) eqslLoginCall.value = defaultCall;
+          if (!eqslVerifyCall.value && defaultCall) eqslVerifyCall.value = defaultCall;
+          setEqslAuthTab(eqslState.authTab);
+          return;
+        }
+        if (mode === 'create') {
+          initCreateDateBounds(false);
+          drawCropperCanvas();
+          return;
+        }
+        if (mode !== 'running' || !eqslState.hostActiveEvent) return;
+
+        // Show optional QRZ.com log sync row only when a verified QRZ API key is connected
+        if (qrzActive) {
+          eqslSrcQrzRow.style.display = 'flex';
+          eqslSrcQrzNote.style.display = 'none';
+        } else {
+          eqslChkSrcQrz.checked = false;
+          eqslSrcQrzControls.style.display = 'none';
+          eqslSrcQrzRow.style.display = 'none';
+          eqslSrcQrzNote.style.display = 'block';
+        }
+
+        const ev = eqslState.hostActiveEvent;
+        const dateRangeTxt = (ev.startDate && ev.stopDate)
+          ? (ev.startDate === ev.stopDate ? ev.startDate : `${ev.startDate} to ${ev.stopDate}`)
+          : '';
+        eqslActiveMeta.innerHTML = [
+          `<strong>${escHtml(ev.eventName)}</strong>`,
+          `<span class="eqsl-mono">${escHtml(ev.eventCode)}</span>`,
+          dateRangeTxt ? `<span class="eqsl-mono">${escHtml(dateRangeTxt)}</span>` : '',
+          `<span>${escHtml(eqslFmtRemaining(ev.expiresAt))}</span>`,
+          `<span><strong>${ev.qsoCount || 0}</strong> QSOs</span>`,
+          `<span><strong>${ev.uniqueCallCount || 0}</strong> unique</span>`
+        ].filter(Boolean).join(' <span aria-hidden="true">&middot;</span> ');
+        if (ev.description) {
+          eqslActiveDesc.textContent = ev.description;
+          eqslActiveDesc.style.display = 'block';
+        } else {
+          eqslActiveDesc.style.display = 'none';
+        }
+        eqslMatchPrefixReadout.textContent = `"${ev.commentPrefix || ev.eventName}"`;
+
+        const directUrl = eqslBuildDirectLink(ev.ownerCallsign);
+        eqslDirectLink.value = directUrl;
+        eqslOpenCallerLink.href = directUrl;
+        eqslShortLink.value = eqslBuildShortLink(ev.ownerCallsign);
+
+        const maxPrizes = Math.max(1, ev.uniqueCallCount || 1);
+        eqslPrizeCount.max = String(maxPrizes);
+        if (Number(eqslPrizeCount.value) > maxPrizes) eqslPrizeCount.value = String(maxPrizes);
+
+        if (ev.prizesDrawn) {
+          eqslActiveHeaderWrap.style.display = 'none';
+          eqslPopulateSection.style.display = 'none';
+          renderEqslWinnersTable();
+        } else {
+          eqslActiveHeaderWrap.style.display = 'flex';
+          eqslPopulateSection.style.display = 'flex';
+          eqslPrizeDrawWrap.style.display = (ev.uniqueCallCount || 0) > 0 ? 'flex' : 'none';
+          eqslWinnersWrap.style.display = 'none';
+          eqslPrizeHint.textContent = (ev.uniqueCallCount || 0) > 0
+            ? 'Randomly selects unique callers with serial numbers 001 to n printed on winning eQSL cards. Once drawn, winners are locked and new log uploads stop until the event is closed.'
+            : 'Upload at least 1 QSO above before running a Door Prize draw.';
+          renderEqslReviewTable();
+        }
+      }
+
+      async function loadServerEventLogs(owner) {
+        const logsRes = await eqslFetchJson(`/eqsl/logs/${encodeURIComponent(owner)}`, { useKey: true });
+        if (logsRes.ok && Array.isArray(logsRes.qsos)) {
+          eqslState.existingServerQsos = logsRes.qsos;
+          if (logsRes.event) eqslState.hostActiveEvent = logsRes.event;
+          return { ok: true, count: logsRes.qsos.length };
+        }
+        eqslState.existingServerQsos = [];
+        return { ok: false, status: logsRes.status, error: logsRes.error || 'Could not download existing server logs.' };
+      }
+
+      async function refreshHostActiveEvent() {
+        if (!hasEqslAuth()) {
+          syncEventModalView('auth');
+          return;
+        }
+        const owner = getEqslActiveOwner();
+        if (!owner) {
+          syncEventModalView('auth');
+          return;
+        }
+        syncEventModalView('loading');
+        eqslSetStatus(eqslHostStatus, '', '');
+        const res = await eqslFetchJson(`/eqsl/event/${encodeURIComponent(owner)}`);
+        if (res.ok && res.event) {
+          eqslState.hostActiveEvent = res.event;
+          ncs.netName = res.event.eventName || ncs.netName;
+          saveNcs();
+          const logRes = await loadServerEventLogs(owner);
+          if (!logRes.ok) {
+            if (handleEqslSessionInvalid(logRes)) return;
+            eqslSetStatus(eqslHostStatus, logRes.error, 'is-warn');
+          }
+          if (res.event.prizesDrawn) {
+            const wRes = await eqslFetchJson(`/eqsl/winners/${encodeURIComponent(owner)}`, { useKey: true });
+            if (!wRes.ok && handleEqslSessionInvalid(wRes)) return;
+            eqslState.hostPrizes = wRes.ok ? wRes.prizes : null;
+          } else {
+            eqslState.hostPrizes = null;
+          }
+          eqslState.stagedNewQsos = [];
+          eqslState.lastStats = null;
+          syncEventModalView('running');
+        } else {
+          eqslState.hostActiveEvent = null;
+          eqslState.hostPrizes = null;
+          eqslState.existingServerQsos = [];
+          eqslState.stagedNewQsos = [];
+          eqslState.lastStats = null;
+          syncEventModalView('create');
+        }
+      }
+
+      // Auth tab toggle & handlers
+      eqslAuthTabLogin.addEventListener('click', () => {
+        eqslSetStatus(eqslHostStatus, '', '');
+        setEqslAuthTab('login');
+      });
+      eqslAuthTabVerify.addEventListener('click', () => {
+        eqslSetStatus(eqslHostStatus, '', '');
+        if (!eqslVerifyCall.value && eqslLoginCall.value) eqslVerifyCall.value = eqslLoginCall.value;
+        setEqslAuthTab('verify');
+      });
+      eqslForgotPassBtn.addEventListener('click', () => {
+        eqslVerifyCall.value = eqslStripBase(eqslLoginCall.value || myCall) || eqslLoginCall.value.trim().toUpperCase();
+        eqslSetStatus(eqslHostStatus, 'Request a new 6-digit code sent to your QRZ.com email to reset your passcode.', '');
+        setEqslAuthTab('verify');
+      });
+
+      eqslSendCodeBtn.addEventListener('click', async () => {
+        const call = eqslStripBase(eqslVerifyCall.value);
+        if (!call) {
+          eqslSetStatus(eqslHostStatus, 'Enter a valid callsign first.', 'is-err');
+          eqslVerifyCall.focus();
+          return;
+        }
+        eqslVerifyCall.value = call;
+        eqslSendCodeBtn.disabled = true;
+        eqslSetStatus(eqslHostStatus, `Sending verification code for ${call}…`, '');
+        const res = await eqslFetchJson('/eqsl/auth/send-code', {
+          method: 'POST',
+          body: { callsign: call }
+        });
+        if (!res.ok) {
+          if (res.retryAfterSec) startEqslSendCooldown(res.retryAfterSec);
+          else eqslSendCodeBtn.disabled = false;
+          eqslSetStatus(eqslHostStatus, res.error || 'Could not send verification code.', 'is-err');
+          return;
+        }
+        eqslMaskedEmailHint.textContent = `Code sent to ${res.maskedEmail} (expires in 10 minutes). Check spam/junk if needed.`;
+        eqslSetStatus(eqslHostStatus, `Verification code sent to ${res.maskedEmail}.`, 'is-ok');
+        startEqslSendCooldown(res.cooldownSec || 60);
+        eqslVerifyCode.focus();
+      });
+
+      eqslAuthVerifyForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const call = eqslStripBase(eqslVerifyCall.value);
+        const code = eqslVerifyCode.value.replace(/\s+/g, '');
+        const pass = eqslVerifyPass.value;
+        const confirm = eqslVerifyPassConfirm.value;
+        if (!call) {
+          eqslSetStatus(eqslHostStatus, 'Enter a valid callsign.', 'is-err');
+          return;
+        }
+        if (!/^\d{6}$/.test(code)) {
+          eqslSetStatus(eqslHostStatus, 'Enter the 6-digit code from your email.', 'is-err');
+          eqslVerifyCode.focus();
+          return;
+        }
+        if (pass.length < 6) {
+          eqslSetStatus(eqslHostStatus, 'Choose a passcode of at least 6 characters.', 'is-err');
+          eqslVerifyPass.focus();
+          return;
+        }
+        if (pass !== confirm) {
+          eqslSetStatus(eqslHostStatus, 'Passcodes do not match.', 'is-err');
+          eqslVerifyPassConfirm.focus();
+          return;
+        }
+        eqslVerifySubmitBtn.disabled = true;
+        eqslSetStatus(eqslHostStatus, 'Verifying code and saving passcode…', '');
+        const res = await eqslFetchJson('/eqsl/auth/verify-setup', {
+          method: 'POST',
+          body: { callsign: call, code, passcode: pass }
+        });
+        eqslVerifySubmitBtn.disabled = false;
+        if (!res.ok) {
+          eqslSetStatus(eqslHostStatus, res.error || 'Verification failed.', 'is-err');
+          return;
+        }
+        eqslState.sessionToken = res.token;
+        eqslState.sessionOwner = res.callsign;
+        eqslVerifyCode.value = '';
+        eqslVerifyPass.value = '';
+        eqslVerifyPassConfirm.value = '';
+        eqslLoginCall.value = res.callsign;
+        await refreshHostActiveEvent();
+        eqslSetStatus(
+          eqslHostStatus,
+          res.isReset ? 'Passcode updated and signed in.' : `Verified ${res.callsign} and passcode saved.`,
+          'is-ok'
+        );
+      });
+
+      eqslAuthLoginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const call = eqslStripBase(eqslLoginCall.value);
+        const pass = eqslLoginPass.value;
+        if (!call || !pass) {
+          eqslSetStatus(eqslHostStatus, 'Enter your callsign and passcode.', 'is-err');
+          return;
+        }
+        eqslLoginSubmitBtn.disabled = true;
+        eqslSetStatus(eqslHostStatus, `Signing in as ${call}…`, '');
+        const res = await eqslFetchJson('/eqsl/auth/login', {
+          method: 'POST',
+          body: { callsign: call, passcode: pass }
+        });
+        eqslLoginSubmitBtn.disabled = false;
+        if (!res.ok) {
+          eqslSetStatus(eqslHostStatus, res.error || 'Sign in failed.', 'is-err');
+          return;
+        }
+        eqslState.sessionToken = res.token;
+        eqslState.sessionOwner = res.callsign;
+        eqslLoginPass.value = '';
+        await refreshHostActiveEvent();
+      });
+
+      eqslSignOutBtn.addEventListener('click', async () => {
+        const tok = eqslState.sessionToken;
+        if (tok) {
+          await fetch(`${EQSL_API_BASE}/eqsl/auth/logout`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${tok}` },
+            cache: 'no-store'
+          }).catch(() => {});
+        }
+        clearEqslSession();
+        eqslState.hostActiveEvent = null;
+        eqslState.hostPrizes = null;
+        eqslState.existingServerQsos = [];
+        eqslState.stagedNewQsos = [];
+        eqslState.lastStats = null;
+        eqslSetStatus(eqslHostStatus, 'Signed out.', '');
+        syncEventModalView('auth');
+      });
+
+      // Open / Close modal (now available to all operators — QRZ API key optional)
+      document.getElementById('btnOpenEqsl').addEventListener('click', () => {
+        modalEqsl.classList.add('open');
+        eqslChkClearEvent.checked = false;
+        eqslClearEventBtn.disabled = true;
+        eqslSetStatus(eqslHostStatus, '', '');
+        if (hasEqslAuth()) {
+          refreshHostActiveEvent();
+        } else {
+          syncEventModalView('auth');
+        }
+      });
+      const closeEqslModal = () => modalEqsl.classList.remove('open');
+      document.getElementById('closeEqslModal').onclick = closeEqslModal;
+      eqslCancelBtn.onclick = closeEqslModal;
+
+      // Publish NEW event (0 QSOs allowed)
+      eqslCreatePublishBtn.addEventListener('click', async () => {
+        const eventName = evCreateName.value.trim();
+        const description = evCreateDesc.value.trim();
+        const startDate = evCreateStart.value;
+        const stopDate = evCreateStop.value;
+        if (!eventName) {
+          eqslSetStatus(eqslHostStatus, 'Enter an Event Name first.', 'is-err');
+          evCreateName.focus();
+          return;
+        }
+        if (!startDate || !stopDate || stopDate < startDate) {
+          eqslSetStatus(eqslHostStatus, 'Select a valid Start and Stop date.', 'is-err');
+          return;
+        }
+        const diffDays = Math.round((Date.parse(`${stopDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / DAY_MS) + 1;
+        if (diffDays > 7) {
+          eqslSetStatus(eqslHostStatus, 'Event duration cannot exceed 7 days.', 'is-err');
+          return;
+        }
+        const cropRes = exportCroppedDataUrl();
+        if (!cropRes.ok) {
+          eqslSetStatus(eqslHostStatus, cropRes.error, 'is-err');
+          return;
+        }
+        eqslCreatePublishBtn.disabled = true;
+        eqslSetStatus(eqslHostStatus, `Publishing event (${cropRes.kb} KB card photo)…`, '');
+        const res = await eqslFetchJson('/eqsl/publish', {
+          method: 'POST',
+          useKey: true,
+          body: {
+            eventName,
+            commentPrefix: eventName,
+            description,
+            startDate,
+            stopDate,
+            imageDataUrl: cropRes.dataUrl,
+            qsos: []
+          }
+        });
+        eqslCreatePublishBtn.disabled = false;
+        if (!res.ok) {
+          if (handleEqslSessionInvalid(res)) return;
+          eqslSetStatus(eqslHostStatus, res.error || 'Could not publish event.', 'is-err');
+          return;
+        }
+        eqslState.hostActiveEvent = res.event;
+        eqslState.existingServerQsos = [];
+        eqslState.stagedNewQsos = [];
+        eqslState.lastStats = null;
+        ncs.netName = res.event.eventName;
+        saveNcs();
+        evCreateName.value = '';
+        evCreateDesc.value = '';
+        eqslBgFile.value = '';
+        eqslState.cropImg = null;
+        eqslCropToolbar.style.display = 'none';
+        eqslImgSizeNote.textContent = '';
+        eqslSetStatus(eqslHostStatus, 'Event published! Now populate your event log below whenever you are ready.', 'is-ok');
+        syncEventModalView('running');
+      });
+
+      // Combinable source checkboxes
+      eqslChkSrcAdif.addEventListener('change', () => {
+        eqslSrcAdifControls.style.display = eqslChkSrcAdif.checked ? 'flex' : 'none';
+      });
+      eqslChkSrcQrz.addEventListener('change', () => {
+        eqslSrcQrzControls.style.display = eqslChkSrcQrz.checked ? 'flex' : 'none';
+      });
+
+      // Reload existing logs from server
+      eqslReloadServerBtn.addEventListener('click', async () => {
+        if (!eqslState.hostActiveEvent) return;
+        eqslReloadServerBtn.disabled = true;
+        eqslSetStatus(eqslHostStatus, 'Downloading logs already on the server…', '');
+        const r = await loadServerEventLogs(eqslState.hostActiveEvent.ownerCallsign);
+        eqslReloadServerBtn.disabled = false;
+        if (r.ok) eqslSetStatus(eqslHostStatus, `Loaded ${r.count} log record(s) from the server.`, 'is-ok');
+        else eqslSetStatus(eqslHostStatus, r.error, 'is-err');
+        renderEqslReviewTable();
+      });
+
+      // Load & combine selected sources, deduplicated against server logs by (call, band, mode, UTC hour)
+      eqslLoadSourcesBtn.addEventListener('click', async () => {
+        const ev = eqslState.hostActiveEvent;
+        if (!ev) return;
+        const useAdif = eqslChkSrcAdif.checked;
+        const useQrz = hasQrzEventKey() && eqslChkSrcQrz.checked;
+        const useNcs = eqslChkSrcNcs.checked;
+        if (!useAdif && !useQrz && !useNcs) {
+          eqslSetStatus(eqslHostStatus, 'Check at least one log source to load.', 'is-warn');
+          return;
+        }
+        const prefixNorm = normPrefix(ev.commentPrefix || ev.eventName);
+        const rawCombined = [];
+        const notes = [];
+
+        eqslLoadSourcesBtn.disabled = true;
+        eqslSetStatus(eqslHostStatus, 'Loading selected sources…', '');
+
+        try {
+          if (useAdif) {
+            const file = eqslAdifFile.files && eqslAdifFile.files[0];
+            if (!file) {
+              eqslSetStatus(eqslHostStatus, 'Choose an ADIF or CSV file first (or uncheck Upload ADIF / CSV).', 'is-warn');
+              eqslLoadSourcesBtn.disabled = false;
+              return;
+            }
+            const text = await file.text();
+            const isCsv = /\.csv$/i.test(file.name) || !/<eor>/i.test(text);
+            const recs = isCsv ? parseClientCsvRecords(text) : parseClientAdifRecords(text);
+            recs.forEach(r => rawCombined.push(normalizeEventQso(r, isCsv ? 'CSV' : 'ADIF')));
+            notes.push(`${file.name}: ${recs.length}`);
+          }
+
+          let qrzDiag = null;
+          if (useQrz) {
+            const maxNum = Number(eqslQrzMax.value) || 250;
+            const qrzRes = await callNcsQrzProxy('/fetch', {
+              max: maxNum,
+              newest: true,
+              startDate: ev.startDate || '',
+              stopDate: ev.stopDate || ''
+            });
+            if (!qrzRes.ok) {
+              eqslSetStatus(eqslHostStatus, qrzRes.error || 'Could not fetch QRZ.com log.', 'is-err');
+              eqslLoadSourcesBtn.disabled = false;
+              return;
+            }
+            const recs = qrzRes.records || [];
+            const normalizedQrz = recs.map(r => normalizeEventQso(r, 'QRZ.com'));
+            normalizedQrz.forEach(r => rawCombined.push(r));
+            const totalScanned = Number(qrzRes.totalFetched) || recs.length;
+            notes.push(totalScanned > recs.length ? `QRZ: ${recs.length}/${totalScanned}` : `QRZ: ${recs.length}`);
+            const dates = normalizedQrz.map(r => r.qso_date).filter(d => d.length === 8).sort();
+            const sampleComments = [];
+            const seenSamples = new Set();
+            for (let i = normalizedQrz.length - 1; i >= 0 && sampleComments.length < 3; i--) {
+              const c = String(normalizedQrz[i].comment || '').trim();
+              if (!c) continue;
+              const shortC = c.length > 42 ? `${c.slice(0, 42)}…` : c;
+              if (seenSamples.has(shortC)) continue;
+              seenSamples.add(shortC);
+              sampleComments.push(`"${shortC}"`);
+            }
+            qrzDiag = {
+              count: recs.length,
+              totalScanned,
+              dateFilter: qrzRes.dateFilter || '',
+              truncated: Boolean(qrzRes.truncated),
+              dateRange: dates.length ? `${eqslFmtDate(dates[0])} to ${eqslFmtDate(dates[dates.length - 1])}` : '',
+              sampleComments
+            };
+          }
+
+          if (useNcs) {
+            const localQsos = ncs.confirmed.map(r => {
+              const dt = new Date(r.confirmedAt || Date.now());
+              return normalizeEventQso({
+                call: r.call,
+                seq: r.seq || '',
+                name: r.name || '',
+                qso_date: dt.toISOString().slice(0, 10).replace(/-/g, ''),
+                time_on: dt.toISOString().slice(11, 16).replace(':', ''),
+                band: r.band || ncsQrzCfg.band || '70cm',
+                mode: r.mode || 'DIGITALVOICE',
+                submode: r.submode || 'DMR',
+                freq: r.freq || ncs.freq || '',
+                rst_sent: r.rstSent || ncsQrzCfg.rstSent || '59',
+                rst_rcvd: r.rst || '59',
+                gridsquare: '',
+                comment: r.comments || ''
+              }, 'NCS Log');
+            });
+            localQsos.forEach(r => rawCombined.push(r));
+            notes.push(`NCS: ${localQsos.length}`);
+          }
+
+          // Deduplicate strictly by (baseCall, band, mode, UTC hour) against server logs + already staged rows
+          const serverKeys = new Set(eqslState.existingServerQsos.map(eqslDedupKey));
+          const newMap = new Map();
+          let dupSkipped = 0;
+          let nonMatch = 0;
+
+          for (const q of rawCombined) {
+            const base = eqslStripBase(q.call);
+            if (!base || q.qso_date.length !== 8 || q.time_on.length < 4) { nonMatch++; continue; }
+            if (!q.comment || !commentMatchesPrefix(q.comment, prefixNorm)) { nonMatch++; continue; }
+            const key = eqslDedupKey(q);
+            if (serverKeys.has(key)) {
+              dupSkipped++;
+              continue;
+            }
+            if (newMap.has(key)) {
+              dupSkipped++;
+              if (eqslQsoRichness(q) > eqslQsoRichness(newMap.get(key))) {
+                newMap.set(key, q);
+              }
+              continue;
+            }
+            newMap.set(key, q);
+          }
+
+          const processed = rawCombined.length;
+          const mergedNew = Array.from(newMap.values()).sort((a, b) => (a.qso_date + a.time_on).localeCompare(b.qso_date + b.time_on));
+          eqslState.stagedNewQsos = mergedNew;
+          eqslState.lastStats = { processed, dupSkipped, nonMatch };
+          const summaryBits = [
+            `Processed ${processed} record${processed === 1 ? '' : 's'} (${notes.join(' · ')})`,
+            `${mergedNew.length} new`,
+            `${dupSkipped} duplicate/already on server`
+          ];
+          if (nonMatch > 0) summaryBits.push(`${nonMatch} didn't match "${ev.commentPrefix || ev.eventName}"`);
+
+          let statusMsg = `${summaryBits[0]} — ${summaryBits.slice(1).join(', ')}.`;
+          if (mergedNew.length) {
+            statusMsg += ' Review below and click Upload New QSOs to save.';
+          } else if (qrzDiag) {
+            const bits = [];
+            if (qrzDiag.dateFilter) bits.push(`queried ${qrzDiag.dateFilter}`);
+            if (qrzDiag.dateRange) bits.push(`found dates ${qrzDiag.dateRange}`);
+            if (qrzDiag.sampleComments.length && nonMatch > 0) bits.push(`latest comments: ${qrzDiag.sampleComments.join(', ')}`);
+            if (qrzDiag.truncated) bits.push('QRZ scan hit page cap');
+            if (bits.length) statusMsg += ` QRZ ${bits.join('; ')}.`;
+          }
+          eqslSetStatus(eqslHostStatus, statusMsg, mergedNew.length ? 'is-ok' : 'is-warn');
+          renderEqslReviewTable();
+        } finally {
+          eqslLoadSourcesBtn.disabled = false;
+        }
+      });
+
+      // Upload ONLY the new reviewed QSOs (server merges + dedups safely)
+      eqslPublishBtn.addEventListener('click', async () => {
+        const ev = eqslState.hostActiveEvent;
+        if (!ev || !eqslState.stagedNewQsos.length) return;
+        eqslPublishBtn.disabled = true;
+        eqslSetStatus(eqslHostStatus, `Uploading ${eqslState.stagedNewQsos.length} new QSO(s)…`, '');
+        const res = await eqslFetchJson('/eqsl/publish', {
+          method: 'POST',
+          useKey: true,
+          body: {
+            eventName: ev.eventName,
+            commentPrefix: ev.commentPrefix || ev.eventName,
+            qsos: eqslState.stagedNewQsos
+          }
+        });
+        if (!res.ok) {
+          eqslPublishBtn.disabled = false;
+          if (handleEqslSessionInvalid(res)) return;
+          eqslSetStatus(eqslHostStatus, res.error || 'Upload failed.', 'is-err');
+          return;
+        }
+        eqslState.hostActiveEvent = res.event;
+        eqslState.stagedNewQsos = [];
+        eqslState.lastStats = null;
+        await loadServerEventLogs(res.event.ownerCallsign);
+        eqslSetStatus(eqslHostStatus, `Uploaded ${res.addedCount || 0} new QSO(s). Total on server: ${res.event.qsoCount}.`, 'is-ok');
+        syncEventModalView('running');
+      });
+
+      // Copy link buttons
+      document.getElementById('eqslCopyShortBtn').addEventListener('click', (e) => eqslCopyText(eqslShortLink.value, e.currentTarget));
+      document.getElementById('eqslCopyDirectBtn').addEventListener('click', (e) => eqslCopyText(eqslDirectLink.value, e.currentTarget));
+
+      // Door Prize lock checkbox & draw
+      eqslChkDrawLock.addEventListener('change', () => {
+        eqslRunDrawBtn.disabled = !eqslChkDrawLock.checked;
+      });
+      eqslRunDrawBtn.addEventListener('click', async () => {
+        if (!eqslChkDrawLock.checked) return;
+        const n = Math.floor(Number(eqslPrizeCount.value) || 0);
+        eqslRunDrawBtn.disabled = true;
+        eqslSetStatus(eqslHostStatus, `Running random draw for ${n} prize(s)…`, '');
+        const res = await eqslFetchJson('/eqsl/draw', {
+          method: 'POST',
+          useKey: true,
+          body: { prizeCount: n }
+        });
+        eqslChkDrawLock.checked = false;
+        if (!res.ok) {
+          if (handleEqslSessionInvalid(res)) return;
+          eqslSetStatus(eqslHostStatus, res.error || 'Prize draw failed.', 'is-err');
+          return;
+        }
+        eqslState.hostActiveEvent = res.event;
+        eqslState.hostPrizes = res.prizes;
+        eqslState.winnersViewFilter = 'all';
+        if (!eqslState.existingServerQsos.length && res.event && res.event.ownerCallsign) {
+          await loadServerEventLogs(res.event.ownerCallsign);
+        }
+        eqslSetStatus(eqslHostStatus, `Door Prize draw complete (${res.prizes.total} winners locked).`, 'is-ok');
+        syncEventModalView('running');
+      });
+
+      function eqslSafeCsvCell(v) {
+        let s = String(v === undefined || v === null ? '' : v);
+        if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+        return `"${s.replace(/"/g, '""')}"`;
+      }
+
+      function eqslBuildExportRows(winnersOnly) {
+        const p = eqslState.hostPrizes || {};
+        const byCall = p.byCall || {};
+        const serverQsos = eqslState.existingServerQsos || [];
+        if (winnersOnly) {
+          return (p.winners || []).map(w => {
+            const m = serverQsos.find(q => eqslStripBase(q.call) === eqslStripBase(w.baseCall || w.call)) || {};
+            return {
+              winner: `★ #${w.serial}`,
+              prizeSerial: w.serial,
+              seq: w.seq || m.seq || '',
+              call: w.call,
+              name: m.name || '',
+              qso_date: w.qso_date || m.qso_date || '',
+              time_on: w.time_on || m.time_on || '',
+              band: m.band || '',
+              mode: m.submode ? `${m.mode || 'DV'}/${m.submode}` : (m.mode || ''),
+              comment: m.comment || ''
+            };
+          });
+        }
+        return serverQsos.map(q => {
+          const ps = byCall[eqslStripBase(q.call)] || '';
+          return {
+            winner: ps ? `★ #${ps}` : '',
+            prizeSerial: ps,
+            seq: q.seq || '',
+            call: q.call,
+            name: q.name || '',
+            qso_date: q.qso_date || '',
+            time_on: q.time_on || '',
+            band: q.band || '',
+            mode: q.submode ? `${q.mode || 'DV'}/${q.submode}` : (q.mode || ''),
+            comment: q.comment || ''
+          };
+        });
+      }
+
+      function eqslExportCsv(winnersOnly) {
+        const p = eqslState.hostPrizes;
+        const ev = eqslState.hostActiveEvent;
+        if (!p || !ev) return;
+        const meta = eqslGetEventMetaFields(ev);
+        const rows = eqslBuildExportRows(winnersOnly);
+        const metaLines = [
+          ['Event Name', meta.eventName],
+          ['Description', meta.description],
+          ['Date Range', meta.dateRange],
+          ['Duration', meta.durationTxt],
+          ['Participants', `${meta.participants} unique (${meta.totalQsos} QSOs)`],
+          ['Winners Drawn', String((p.winners || []).length)],
+          ['Export List', winnersOnly ? 'Winners Only' : 'All Callers']
+        ].map(pair => pair.map(eqslSafeCsvCell).join(','));
+        const hdr = ['WINNER', 'PRIZE_SERIAL', 'CHECKIN_SEQ', 'CALLSIGN', 'NAME', 'QSO_DATE', 'TIME_ON', 'BAND', 'MODE', 'COMMENT'].join(',');
+        const body = rows.map(r => [
+          r.winner, r.prizeSerial, r.seq, r.call, r.name, r.qso_date, r.time_on, r.band, r.mode, r.comment
+        ].map(eqslSafeCsvCell).join(','));
+        const slug = winnersOnly ? `door_prizes_winners_${ev.eventCode}.csv` : `door_prizes_all_${ev.eventCode}.csv`;
+        downloadFile(slug, [...metaLines, '', hdr, ...body].join('\n'), 'text/csv;charset=utf-8');
+      }
+
+      function eqslExportTxt(winnersOnly) {
+        const p = eqslState.hostPrizes;
+        const ev = eqslState.hostActiveEvent;
+        if (!p || !ev) return;
+        const meta = eqslGetEventMetaFields(ev);
+        const rows = eqslBuildExportRows(winnersOnly);
+        const lines = [
+          `Event Name: ${meta.eventName}`,
+          `Description: ${meta.description}`,
+          `Date: ${meta.dateWithDuration}`,
+          `Participants: ${meta.participants} unique callers (${meta.totalQsos} QSOs)`,
+          `Winners Drawn: ${(p.winners || []).length}`,
+          `List: ${winnersOnly ? 'Winners Only' : 'All Callers'}`,
+          '------------------------------------------------------------------------'
+        ];
+        for (const r of rows) {
+          const winTag = r.prizeSerial ? `[★ #${r.prizeSerial}] ` : '          ';
+          const seqTag = r.seq ? `#${r.seq}` : '----';
+          const dt = `${eqslFmtDate(r.qso_date)} ${eqslFmtTime(r.time_on)}`.trim();
+          const bm = [r.band, r.mode].filter(Boolean).join(' ');
+          lines.push(`${winTag}${seqTag.padEnd(5)} ${r.call.padEnd(10)} ${dt.padEnd(17)} ${bm.padEnd(16)} ${r.name}${r.comment ? ` | ${r.comment}` : ''}`);
+        }
+        const slug = winnersOnly ? `door_prizes_winners_${ev.eventCode}.txt` : `door_prizes_all_${ev.eventCode}.txt`;
+        downloadFile(slug, lines.join('\n'), 'text/plain;charset=utf-8');
+      }
+
+      // Copy Winners & CSV/TXT downloads
+      document.getElementById('eqslCopyWinnersBtn').addEventListener('click', (e) => {
+        const p = eqslState.hostPrizes;
+        const ev = eqslState.hostActiveEvent;
+        if (!p || !ev) return;
+        const meta = eqslGetEventMetaFields(ev);
+        const lines = [
+          `${meta.eventName} (${ev.eventCode}) — Door Prize Winners`,
+          `Date: ${meta.dateWithDuration} | Participants: ${meta.participants} unique`,
+          ...p.winners.map(w => `★ Prize #${w.serial}: ${w.call}${w.seq ? ` (Seq #${w.seq})` : ''}`)
+        ];
+        eqslCopyText(lines.join('\n'), e.currentTarget);
+      });
+      document.getElementById('eqslCsvAllBtn').addEventListener('click', () => eqslExportCsv(false));
+      document.getElementById('eqslTxtAllBtn').addEventListener('click', () => eqslExportTxt(false));
+      document.getElementById('eqslCsvWinnersBtn').addEventListener('click', () => eqslExportCsv(true));
+      document.getElementById('eqslTxtWinnersBtn').addEventListener('click', () => eqslExportTxt(true));
+
+      // Close & Clear Event (explicit confirmation required)
+      eqslChkClearEvent.addEventListener('change', () => {
+        eqslClearEventBtn.disabled = !eqslChkClearEvent.checked;
+      });
+      eqslClearEventBtn.addEventListener('click', async () => {
+        if (!eqslChkClearEvent.checked || !eqslState.hostActiveEvent) return;
+        const owner = eqslState.hostActiveEvent.ownerCallsign;
+        eqslClearEventBtn.disabled = true;
+        const res = await eqslFetchJson(`/eqsl/event/${encodeURIComponent(owner)}`, {
+          method: 'DELETE',
+          useKey: true
+        });
+        eqslChkClearEvent.checked = false;
+        if (!res.ok) {
+          if (handleEqslSessionInvalid(res)) return;
+          eqslSetStatus(eqslHostStatus, res.error || 'Could not close event.', 'is-err');
+          return;
+        }
+        eqslState.hostActiveEvent = null;
+        eqslState.hostPrizes = null;
+        eqslState.existingServerQsos = [];
+        eqslState.stagedNewQsos = [];
+        eqslState.lastStats = null;
+        ncs.netName = '';
+        saveNcs();
+        initCreateDateBounds(true);
+        eqslSetStatus(eqslHostStatus, 'Event closed and all uploaded logs were removed.', 'is-ok');
+        syncEventModalView('create');
+      });
+
+      // Redirect legacy ?eqsl=<OWNER> / #eqsl=<OWNER> bookmarks to /qsl/?event=<OWNER>
+      try {
+        const sp = new URLSearchParams(location.search);
+        const hashMatch = String(location.hash || '').match(/eqsl=([A-Za-z0-9]{2,15})/i);
+        const legacyParam = eqslStripBase(sp.get('eqsl') || (hashMatch ? hashMatch[1] : ''));
+        if (legacyParam) {
+          location.replace(`./qsl/?event=${encodeURIComponent(legacyParam)}`);
+          return;
+        }
+      } catch {}
 
       // Initial render & connect BrandMeister feed
       render();

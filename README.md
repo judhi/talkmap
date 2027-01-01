@@ -1,6 +1,6 @@
 # TalkMap v3 — BrandMeister DMR & D-STAR Monitor
 
-Real-time amateur radio activity monitor for **BrandMeister DMR** and **D-STAR (`REF030C`)** with interactive flat world map and 3D globe layouts, QRZ profile enrichment, weather & local time display, callsign alerts, inline Hoseline audio, and Net Control Station (`ncs.html`) mode.
+Real-time amateur radio activity monitor for **BrandMeister DMR** and **D-STAR (`REF030C`)** with interactive flat world map and 3D globe layouts, QRZ profile enrichment, weather & local time display, callsign alerts, inline Hoseline audio, and a free built-in **QRZ.com Logbook** logger.
 
 ---
 
@@ -24,17 +24,19 @@ Real-time amateur radio activity monitor for **BrandMeister DMR** and **D-STAR (
 - Fetches and caches last-heard data from `ref030.dstargateway.org` (8-second cache) via `/api/ref030` (local Express) or `/ref030` (Cloudflare Worker), including GPS link parsing and automatic D-STAR suffix stripping (e.g., `KE2BCX H` → `KE2BCX`) for accurate QRZ lookups.
 - Hoseline audio button automatically disables gracefully when `REF030C` is selected (since Hoseline is BrandMeister DMR only).
 
-### Visual Refinements
+### Free QRZ.com Logbook Integration
+Connect your own QRZ.com Logbook API key in Settings — completely free, with your key never stored or logged on the server — and unlock:
+- **Instant "Worked Before" badges**: See right away whether you've already worked a station (`✓`) or if it's a brand-new callsign (`NEW`) on live cards and last-heard lists.
+- **One-click QSO logging**: Log contacts directly from your pinned station card with editable UTC time, signal reports, band, mode, frequency, and power defaults.
+- **Built-in peace of mind**: Automatic duplicate alerts before saving, an offline retry queue if your connection drops, and instant badge updates after each logged contact.
+- **Free log exports**: Download your contacts anytime as **ADIF (`.adi`)** or **CSV (`.csv`)** files.
+
+### Visual & Usability Refinements
 - Increased maximum operator photo size on the map/globe marker overlay by **+20 px** (`140px` standard / `172px` 2K / `208px` 4K).
 - Removed the redundant top-middle callsign badge from the header bar for a cleaner workspace.
-- **QRZ-first lookup optimization (Phase 1)**: Expanded the QRZ XML proxy (`worker.js` and `server.js`) to extract `lat`, `lon` (with Maidenhead `grid` fallback), `addr2`, `state`, `country`, `land`, `ccode`, `dxcc`, `TimeZone`, `GMTOffset`, `cqzone`, `ituzone`, and `moddate` in the same cached call. TalkMap now uses QRZ as primary (with country-radius sanity check), falls back to HamDB only when QRZ misses or lacks coordinates, delays prefix weather briefly so Open-Meteo is called once at the exact location, and persists QRZ lookups in `localStorage` with TTL.
-- **BYOAK QRZ Logbook relay & Settings (Phase 2)**: Added stateless pass-through routes (`POST /logbook/status`, `/logbook/fetch`, `/logbook/insert` — `DELETE` intentionally disabled) on both `worker.js` and `server.js` using `X-QRZ-Logbook-Key` (never stored or logged server-side). Added an optional **QRZ Logbook** section in Settings with a **"Remember key on this device"** toggle and strict verification gating: logbook defaults and UI elements remain hidden until a live `STATUS=OK` check succeeds.
-- **QRZ Logbook Worked Before sync (Phase 3)**: After a live `STATUS=OK` verification, TalkMap incrementally syncs your QRZ Logbook via `AFTERLOGID` pagination into local browser `IndexedDB` (`talkmap_logbook_v1`) with `Sync` and `Full` refresh controls inside the verified Settings panel. Subtle `✓` (worked before) and `NEW` badges appear on the Hero card, Working card, and Primary/Secondary history rows — strictly hidden until verified and synced.
-- **Click/touch-to-copy DMR ID**: Clicking or tapping the numeric DMR ID on the Hero or Working card copies only the digits (with brief `"Copied <id>"` feedback and clipboard fallback) for all users.
-- **QRZ Quick Logger & ADIF Export (Phase 4)**: Adds a strictly gated `Log` button on the Working card opening an `ncs.html`-inspired confirmation modal with 5-bar VU-meter LED RST selectors (`51`–`59`), editable UTC date/time, configurable defaults (band, mode/auto DMR & D-STAR, freq, power, default RST Sent/Rcvd), non-blocking duplicate/worked-before alerts, instant local `IndexedDB` badge updates on success, an offline pending retry queue, and an ADIF (`.adi`) / CSV (`.csv`) export modal with checkbox-guarded local clear.
-- **NCS Mode QRZ Logbook integration (`ncs.html` v2.3)**: Adds a cog icon on the config button, local time beside UTC, and the session timer below weather. Includes a completely isolated BYOAK QRZ Logbook API key, defaults, and 24-hour same-comment net duplicate check (no lifetime worked-before clutter), configurable auto-log on confirm or manual batch upload (`Upload QRZ`), per-row status & retry, helper text explaining what the QRZ key unlocks (also added to main TalkMap Settings), upgraded ADIF 3.1.4 / formula-safe CSV export, and HTML escaping on dynamic rows.
-- **QRZ Logbook status parser fix**: Updated both `server.js` and `worker.js` to split any valid `KEY=` header field after separating `ADIF=`, preventing fields like `BOOK_NAME` from corrupting `RESULT=OK`. Also maps `OWNER` as a fallback callsign and shows the connected logbook name and available counts in Settings and NCS Mode.
-- Updated cache-busting query tokens across all entry points and layouts to `v37`.
+- Faster, more accurate station lookups and weather positioning using QRZ profile data directly with automatic fallback.
+- **Click/touch-to-copy DMR ID**: Clicking or tapping the numeric DMR ID on the Hero or Working card copies only the digits (with brief `"Copied <id>"` feedback) for all users.
+- Updated cache-busting query tokens across all entry points and layouts to `v38`.
 
 ---
 
@@ -46,7 +48,7 @@ Real-time amateur radio activity monitor for **BrandMeister DMR** and **D-STAR (
 - **Themes**: Dark, Blue, Slate, Amber, Green, Light, Bright, and Colorful.
 - **Inline & Pop-Out Hoseline Audio**: Listen directly inside the app drawer or pop out BrandMeister Hoseline in a separate window.
 - **Callsign Alerts**: Configure alerts from the header bell button (`callsign-alert.js`).
-- **Net Control Station Mode**: Dedicated `ncs.html` companion console for net check-ins and management.
+- **Free QRZ.com Logger**: Connect your QRZ Logbook API key to see worked-before badges, log contacts in one click, and export ADIF/CSV files.
 - **Embeddable Live SVG Card**: `/live-card.svg?tg=91&title=TalkMap%20Live` generates a live status banner suitable for QRZ bio pages (bypasses iframe sandbox restrictions).
 
 ---
@@ -91,9 +93,10 @@ For static hosting (such as GitHub Pages at `https://judhi.github.io`), deploy `
   - `GET /ref030?module=C` — Edge-cached (8s) `REF030` D-STAR JSON proxy
   - `GET /live-card.svg?tg=91&title=...` — Live SVG card for QRZ bios
   - `POST /admin/purge-qrz` — Owner-only QRZ photo cache purge (fail-closed unless `ADMIN_CACHE_KEY` secret is set)
+  - `POST /logbook/*` — Stateless QRZ Logbook relay (keys are never stored or logged)
   - Default route — QRZ XML lookup proxy (requires `QRZ_USER` and `QRZ_PASS` Worker secrets)
 
-> **Note:** After pulling v3 updates, redeploy `worker.js` to Cloudflare Workers so the `/ref030` and `/admin/purge-qrz` endpoints are live in production.
+> **Note:** After pulling v3 updates, redeploy `worker.js` to Cloudflare Workers (`npx wrangler deploy`) to enable the latest proxy and logbook relay routes.
 
 ### Owner-Only Photo Cache Purge
 
@@ -128,7 +131,7 @@ Default talkgroups, directory presets, layouts, themes, BrandMeister Socket.IO e
 ## Project Structure
 
 ```text
-├── index.html               # App entry point & asset loader (v37)
+├── index.html               # App entry point & asset loader (v38)
 ├── core-v2.js               # Thin boot & Shadow DOM layout loader
 ├── services.js              # BrandMeister Socket.IO, REF030C, QRZ, weather, state store & pinning
 ├── components.js            # UI shell, Hero & Working cards, lists, TG picker, settings, Hoseline drawer
@@ -139,7 +142,6 @@ Default talkgroups, directory presets, layouts, themes, BrandMeister Socket.IO e
 ├── layouts/
 │   ├── world-map-v2.htm     # Flat world map layout
 │   └── globe-map-v2.htm     # 3D globe layout
-├── ncs.html                 # Net Control Station mode
 ├── config.json              # Default channels, TG directory, layouts & themes
 ├── server.js                # Local Express server & proxy endpoints
 ├── worker.js                # Cloudflare Worker proxy (QRZ, /ref030, /live-card.svg)

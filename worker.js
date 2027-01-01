@@ -159,6 +159,254 @@ async function fetchQrzProfile(env, call, imgVer) {
   return { status: 200, payload };
 }
 
+// Strictly internal: reads <email> from QRZ XML solely for sending verification codes.
+// Never expose raw email addresses via any API response or log.
+async function lookupQrzEmailForCall(env, call) {
+  if (!env || !env.QRZ_USER || !env.QRZ_PASS) {
+    return {
+      ok: false,
+      status: 503,
+      error: "QRZ XML lookup credentials are not configured on this server (set QRZ_USER and QRZ_PASS).",
+    };
+  }
+  if (!cachedSessionKey) {
+    cachedSessionKey = await getQrzSessionKey(env);
+  }
+  if (!cachedSessionKey) {
+    return { ok: false, status: 502, error: "QRZ XML authentication failed." };
+  }
+
+  let lookupUrl = `https://xmldata.qrz.com/xml/current/?s=${encodeURIComponent(cachedSessionKey)}&callsign=${encodeURIComponent(call)}`;
+  let xml = await (await fetch(lookupUrl)).text();
+
+  if (xml.includes("<Error>Session Timeout") || xml.includes("<Error>Invalid session key")) {
+    cachedSessionKey = await getQrzSessionKey(env);
+    if (!cachedSessionKey) {
+      return { ok: false, status: 502, error: "QRZ XML re-authentication failed." };
+    }
+    lookupUrl = `https://xmldata.qrz.com/xml/current/?s=${encodeURIComponent(cachedSessionKey)}&callsign=${encodeURIComponent(call)}`;
+    xml = await (await fetch(lookupUrl)).text();
+  }
+
+  const err = extractTag(xml, "Error");
+  if (err) {
+    return { ok: false, status: 404, error: `QRZ lookup failed for ${call}. Check that the callsign exists on QRZ.com.` };
+  }
+  const email = String(extractTag(xml, "email") || "").trim();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return {
+      ok: false,
+      status: 404,
+      error: `No email address is publicly listed on QRZ.com for ${call}. Make sure your email is listed on QRZ or use an optional QRZ Logbook API key in Settings.`,
+    };
+  }
+  return { ok: true, email };
+}
+
+// --- Passwordless-First Callsign Verification (QRZ Email OTP + Persistent Passcode) ---
+const EQSL_PBKDF2_ITERATIONS = 100000;
+const EQSL_OTP_TTL_SEC = 600; // 10 minutes
+const EQSL_OTP_COOLDOWN_SEC = 60; // 60 seconds between sends
+const EQSL_OTP_DAILY_CAP = 5; // max 5 codes per 24h per callsign
+const EQSL_OTP_MAX_ATTEMPTS = 5;
+const EQSL_LOGIN_MAX_ATTEMPTS = 5;
+const EQSL_LOGIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
+const EQSL_SESSION_TTL_SEC = 86400; // 24 hours
+const EQSL_PASSCODE_MIN_LEN = 6;
+const EQSL_PASSCODE_MAX_LEN = 128;
+
+function eqslBytesToHex(bytes) {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+function eqslHexToBytes(hex) {
+  const clean = String(hex || "");
+  if (clean.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(clean)) return new Uint8Array(0);
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function eqslRandomHex(byteLen) {
+  const buf = new Uint8Array(byteLen);
+  crypto.getRandomValues(buf);
+  return eqslBytesToHex(buf);
+}
+
+function eqslConstantTimeEqualHex(a, b) {
+  const sa = String(a || "").toLowerCase();
+  const sb = String(b || "").toLowerCase();
+  if (!sa || sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function eqslDerivePbkdf2Hash(secret, saltHex, iterations = EQSL_PBKDF2_ITERATIONS) {
+  const enc = new TextEncoder();
+  const saltBytes = eqslHexToBytes(saltHex);
+  const keyMat = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(String(secret || "")),
+    { name: "PBKDF2" },
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: saltBytes, iterations, hash: "SHA-256" },
+    keyMat,
+    256
+  );
+  return eqslBytesToHex(new Uint8Array(bits));
+}
+
+function eqslGenerateSixDigitOtp() {
+  const arr = new Uint32Array(1);
+  const limit = 4294000000;
+  let num = 0;
+  do {
+    crypto.getRandomValues(arr);
+    num = arr[0];
+  } while (num >= limit);
+  return String(num % 1000000).padStart(6, "0");
+}
+
+function eqslMaskEmail(rawEmail) {
+  const raw = String(rawEmail || "").trim();
+  const at = raw.indexOf("@");
+  if (at <= 0 || at === raw.length - 1) return "***";
+  const local = raw.slice(0, at);
+  const domain = raw.slice(at + 1);
+  const maskedLocal = `${local[0]}***`;
+  const dot = domain.lastIndexOf(".");
+  if (dot <= 0) {
+    return `${maskedLocal}@${domain[0]}***`;
+  }
+  const host = domain.slice(0, dot);
+  const tld = domain.slice(dot);
+  return `${maskedLocal}@${host[0]}***${tld}`;
+}
+
+function readEqslBearerToken(request) {
+  const auth = String(request.headers.get("Authorization") || "").trim();
+  if (!/^Bearer\s+/i.test(auth)) return "";
+  const tok = auth.replace(/^Bearer\s+/i, "").trim();
+  return /^[0-9a-f]{64}$/i.test(tok) ? tok.toLowerCase() : "";
+}
+
+async function sendEqslVerificationEmail(env, { toEmail, callsign, code }) {
+  const apiKey = String((env && env.RESEND_API_KEY) || "").trim();
+  const fromEmail = String((env && env.EMAIL_FROM) || "").trim();
+  if (!apiKey || !fromEmail) {
+    return {
+      ok: false,
+      status: 503,
+      error: "Email delivery is not configured on this server (set RESEND_API_KEY and EMAIL_FROM).",
+    };
+  }
+  const subject = `TalkMap verification code for ${callsign}`;
+  const text = [
+    `Hello ${callsign},`,
+    "",
+    `Your TalkMap Event verification code is: ${code}`,
+    "",
+    "This code expires in 10 minutes. Enter it on TalkMap NCS Mode to verify your callsign and set your event passcode.",
+    "",
+    "If you did not request this code, you can safely ignore this email.",
+  ].join("\n");
+
+  let res;
+  try {
+    res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [toEmail],
+        subject,
+        text,
+      }),
+    });
+  } catch {
+    return { ok: false, status: 502, error: "Could not reach the email delivery service." };
+  }
+  if (!res.ok) {
+    let reason = `HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      const rawMsg = String((errJson && (errJson.message || errJson.error || errJson.name)) || "").trim();
+      if (rawMsg) {
+        reason = rawMsg
+          .replace(apiKey, "[redacted]")
+          .replace(toEmail, "[recipient]")
+          .replace(fromEmail, "[sender]")
+          .replace(new RegExp(code, "g"), "[code]")
+          .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[email]")
+          .slice(0, 180);
+      }
+    } catch {}
+    return {
+      ok: false,
+      status: 502,
+      error: `Email delivery failed (Resend ${res.status}): ${reason}`,
+    };
+  }
+  return { ok: true };
+}
+
+async function createEqslSession(kv, ownerCallsign, passVersion) {
+  const token = eqslRandomHex(32);
+  const now = Date.now();
+  const expiresAt = now + EQSL_SESSION_TTL_SEC * 1000;
+  await kv.put(
+    `eqsl:sess:${token}`,
+    JSON.stringify({ ownerCallsign, passVersion, createdAt: now, expiresAt }),
+    { expirationTtl: EQSL_SESSION_TTL_SEC }
+  );
+  return { token, expiresAt };
+}
+
+async function resolveEqslOwnerAuth(request, kv) {
+  const rawAuth = String(request.headers.get("Authorization") || "").trim();
+  if (rawAuth) {
+    const token = readEqslBearerToken(request);
+    if (!token) {
+      return { ok: false, status: 401, error: "Invalid session token. Please sign in again." };
+    }
+    const sess = await kv.get(`eqsl:sess:${token}`, "json");
+    if (!sess || !sess.ownerCallsign || (sess.expiresAt && Date.now() >= sess.expiresAt)) {
+      await kv.delete(`eqsl:sess:${token}`);
+      return { ok: false, status: 401, error: "Session expired. Please sign in again." };
+    }
+    const authRec = await kv.get(`eqsl:auth:${sess.ownerCallsign}`, "json");
+    if (!authRec || authRec.passVersion !== sess.passVersion) {
+      await kv.delete(`eqsl:sess:${token}`);
+      return { ok: false, status: 401, error: "Session is no longer valid because the passcode was reset. Please sign in again." };
+    }
+    return { ok: true, ownerCallsign: sess.ownerCallsign, method: "session", token };
+  }
+
+  const apiKey = readLogbookKey(request);
+  if (apiKey) {
+    const check = await verifyEqslOwnerKey(apiKey);
+    if (!check.ok) return check;
+    return { ok: true, ownerCallsign: check.ownerCallsign, method: "qrz" };
+  }
+
+  return { ok: false, status: 401, error: "Please sign in with your verified passcode or connect a QRZ Logbook key in Settings." };
+}
+
 function decodeHtmlEntities(str) {
   return String(str || "")
     .replace(/&nbsp;/gi, " ")
@@ -264,13 +512,309 @@ function formatQrzError(kv, httpStatus, fallback) {
   return `QRZ Logbook request failed (HTTP ${httpStatus}).`;
 }
 
+// --- Temporary 7-Day eQSL Card Issuer Helpers ---
+const EQSL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const EQSL_MAX_QSOS = 2000;
+const EQSL_MAX_IMAGE_BYTES = 450 * 1024;
+
+function stripEqslBaseCall(raw) {
+  const parts = String(raw || "")
+    .trim()
+    .toUpperCase()
+    .split("/")
+    .map((p) => p.split("-")[0].trim())
+    .filter(Boolean);
+  if (!parts.length) return "";
+  const best = parts.reduce((a, b) => (b.length > a.length ? b : a), "");
+  return /^[A-Z0-9]{2,15}$/.test(best) ? best : "";
+}
+
+function normEqslPrefix(s) {
+  return String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function parseSeqNum(comment) {
+  const m = String(comment || "").match(/#(\d{1,5})\b/);
+  return m ? Number(m[1]) : 0;
+}
+
+function verifyImageMagicBytes(bytes) {
+  if (!bytes || bytes.length < 12) return null;
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) return "image/png";
+  if (
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) return "image/webp";
+  return null;
+}
+
+function decodeEqslDataUrl(dataUrl) {
+  const raw = String(dataUrl || "").trim();
+  const m = raw.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/i);
+  if (!m) {
+    return { ok: false, status: 400, error: "Upload a valid PNG, JPG, or WebP image (SVG/HTML are blocked)." };
+  }
+  const declaredMime = m[1].toLowerCase();
+  const b64 = m[2];
+  if (b64.length > Math.ceil(EQSL_MAX_IMAGE_BYTES * 1.45)) {
+    return { ok: false, status: 413, error: "Image exceeds the 450 KB limit. Please resize or compress it." };
+  }
+  let bin;
+  try {
+    bin = atob(b64);
+  } catch {
+    return { ok: false, status: 400, error: "Corrupted image upload." };
+  }
+  if (bin.length > EQSL_MAX_IMAGE_BYTES) {
+    return { ok: false, status: 413, error: "Image exceeds the 450 KB limit." };
+  }
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const realMime = verifyImageMagicBytes(bytes);
+  if (!realMime || realMime !== declaredMime) {
+    return { ok: false, status: 400, error: "Uploaded file contents do not match a valid PNG, JPG, or WebP image." };
+  }
+  return { ok: true, mime: realMime, bytes };
+}
+
+function eqslDedupKey(baseCall, band, mode, qsoDate, timeOn) {
+  const b = String(band || "").trim().toLowerCase();
+  const m = String(mode || "").trim().toUpperCase().split(":")[0];
+  const hr = String(qsoDate || "").replace(/\D/g, "").slice(0, 8) + String(timeOn || "").replace(/\D/g, "").slice(0, 2);
+  return `${baseCall}|${b}|${m}|${hr}`;
+}
+
+function qsoRichness(q) {
+  return (
+    (q.seq > 0 ? 10 : 0) +
+    (q.name ? 3 : 0) +
+    (q.freq ? 2 : 0) +
+    (q.submode ? 2 : 0) +
+    (q.gridsquare ? 2 : 0) +
+    (q.comment ? Math.min(3, Math.floor(q.comment.length / 12)) : 0)
+  );
+}
+
+function validateEqslDates(rawStart, rawStop, nowMs) {
+  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const todayUtc = new Date(nowMs).toISOString().slice(0, 10);
+  const startStr = rawStart ? String(rawStart).trim() : todayUtc;
+  const defaultStop = new Date(Date.parse(`${startStr}T00:00:00Z`) + 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const stopStr = rawStop ? String(rawStop).trim() : defaultStop;
+  if (!dateRe.test(startStr) || !dateRe.test(stopStr)) {
+    return { ok: false, error: "Start and Stop dates must use YYYY-MM-DD format." };
+  }
+  const startMs = Date.parse(`${startStr}T00:00:00Z`);
+  const stopMs = Date.parse(`${stopStr}T00:00:00Z`);
+  if (!Number.isFinite(startMs) || !Number.isFinite(stopMs)) {
+    return { ok: false, error: "Invalid Start or Stop date." };
+  }
+  if (stopMs < startMs) {
+    return { ok: false, error: "Stop date must be on or after Start date." };
+  }
+  const inclusiveDays = Math.round((stopMs - startMs) / (24 * 60 * 60 * 1000)) + 1;
+  if (inclusiveDays > 7) {
+    return { ok: false, error: "Event duration cannot exceed 7 days." };
+  }
+  const stopEndMs = stopMs + (24 * 60 * 60 * 1000 - 1);
+  if (stopEndMs <= nowMs) {
+    return { ok: false, error: "Stop date has already passed." };
+  }
+  const expiresAt = Math.min(stopEndMs, nowMs + EQSL_TTL_MS);
+  return { ok: true, startDate: startStr, stopDate: stopStr, expiresAt };
+}
+
+function flattenEqslQsosByCall(byCall) {
+  const list = [];
+  const obj = byCall && typeof byCall === "object" ? byCall : {};
+  for (const base of Object.keys(obj)) {
+    const arr = Array.isArray(obj[base]) ? obj[base] : [];
+    for (const q of arr) {
+      if (q && typeof q === "object") list.push(q);
+    }
+  }
+  list.sort((a, b) => (String(a.qso_date || "") + String(a.time_on || "")).localeCompare(String(b.qso_date || "") + String(b.time_on || "")));
+  return list;
+}
+
+function sanitizeEqslQsos(rawList, prefixNorm) {
+  const map = new Map();
+  let duplicatesSkipped = 0;
+  const src = Array.isArray(rawList) ? rawList : [];
+  for (const r of src) {
+    if (!r || typeof r !== "object") continue;
+    const call = String(r.call || "").trim().toUpperCase().replace(/[^A-Z0-9/-]/g, "").slice(0, 18);
+    const baseCall = stripEqslBaseCall(call);
+    const comment = String(r.comment || "").replace(/[\r\n<>]+/g, " ").trim().slice(0, 200);
+    if (!baseCall || !comment || !normEqslPrefix(comment).startsWith(prefixNorm)) continue;
+    const qsoDate = String(r.qso_date || "").replace(/\D/g, "").slice(0, 8);
+    const timeOn = String(r.time_on || "").replace(/\D/g, "").slice(0, 6);
+    if (qsoDate.length !== 8 || timeOn.length < 4) continue;
+    const explicitSeq = Number(r.seq) > 0 ? Math.floor(Number(r.seq)) : parseSeqNum(comment);
+    const item = {
+      call,
+      baseCall,
+      seq: explicitSeq > 0 ? explicitSeq : 0,
+      name: String(r.name || "").replace(/[\r\n<>]+/g, " ").trim().slice(0, 60),
+      qso_date: qsoDate,
+      time_on: timeOn.slice(0, 4),
+      band: String(r.band || "").trim().slice(0, 12),
+      mode: String(r.mode || "").trim().toUpperCase().slice(0, 16),
+      submode: String(r.submode || "").trim().toUpperCase().slice(0, 16),
+      freq: String(r.freq || "").replace(/[^0-9.]/g, "").slice(0, 14),
+      rst_sent: String(r.rst_sent || "59").trim().slice(0, 8),
+      rst_rcvd: String(r.rst_rcvd || "59").trim().slice(0, 8),
+      gridsquare: String(r.gridsquare || "").trim().toUpperCase().slice(0, 8),
+      comment,
+    };
+    const key = eqslDedupKey(baseCall, item.band, item.mode, item.qso_date, item.time_on);
+    if (map.has(key)) {
+      duplicatesSkipped++;
+      if (qsoRichness(item) > qsoRichness(map.get(key))) {
+        map.set(key, item);
+      }
+      continue;
+    }
+    if (map.size >= EQSL_MAX_QSOS) break;
+    map.set(key, item);
+  }
+  const clean = Array.from(map.values());
+  clean.sort((a, b) => (a.qso_date + a.time_on).localeCompare(b.qso_date + b.time_on));
+  let fallbackCounter = 1;
+  const byCall = {};
+  for (const q of clean) {
+    const seqNum = q.seq > 0 ? q.seq : fallbackCounter;
+    fallbackCounter = Math.max(fallbackCounter + 1, seqNum + 1);
+    const entry = {
+      call: q.call,
+      seq: String(seqNum).padStart(3, "0"),
+      name: q.name,
+      qso_date: q.qso_date,
+      time_on: q.time_on,
+      band: q.band,
+      mode: q.mode,
+      submode: q.submode,
+      freq: q.freq,
+      rst_sent: q.rst_sent,
+      rst_rcvd: q.rst_rcvd,
+      gridsquare: q.gridsquare,
+      comment: q.comment,
+    };
+    if (!byCall[q.baseCall]) byCall[q.baseCall] = [];
+    byCall[q.baseCall].push(entry);
+  }
+  return {
+    byCall,
+    qsoCount: clean.length,
+    uniqueCallCount: Object.keys(byCall).length,
+    duplicatesSkipped,
+  };
+}
+
+function randomIntUnbiased(maxExclusive) {
+  if (maxExclusive <= 1) return 0;
+  const range = 0x100000000;
+  const limit = range - (range % maxExclusive);
+  const buf = new Uint32Array(1);
+  let val;
+  do {
+    crypto.getRandomValues(buf);
+    val = buf[0];
+  } while (val >= limit);
+  return val % maxExclusive;
+}
+
+function runEqslPrizeDraw(qsosByCall, requestedCount) {
+  const uniqueKeys = Object.keys(qsosByCall || {});
+  if (!uniqueKeys.length) {
+    return { ok: false, error: "No eligible stations in this event." };
+  }
+  const n = Math.floor(Number(requestedCount) || 0);
+  if (n < 1 || n > uniqueKeys.length) {
+    return {
+      ok: false,
+      error: `Choose between 1 and ${uniqueKeys.length} prize${uniqueKeys.length === 1 ? "" : "s"}.`,
+    };
+  }
+  const pool = uniqueKeys.slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = randomIntUnbiased(i + 1);
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  const picked = pool.slice(0, n);
+  const winners = [];
+  const byCall = {};
+  for (let i = 0; i < picked.length; i++) {
+    const base = picked[i];
+    const serial = String(i + 1).padStart(3, "0");
+    const firstQso = (qsosByCall[base] && qsosByCall[base][0]) || {};
+    winners.push({
+      serial,
+      call: firstQso.call || base,
+      baseCall: base,
+      seq: firstQso.seq || "",
+      qso_date: firstQso.qso_date || "",
+      time_on: firstQso.time_on || "",
+    });
+    byCall[base] = serial;
+  }
+  return {
+    ok: true,
+    prizes: { total: n, drawnAt: Date.now(), winners, byCall },
+  };
+}
+
+async function verifyEqslOwnerKey(apiKey) {
+  const upstream = await callQrzLogbookApi({ KEY: apiKey, ACTION: "STATUS" });
+  const st = getQrzResultStatus(upstream.kv);
+  const hasMeta = Boolean(
+    upstream.kv.COUNT !== undefined ||
+    upstream.kv.CONFIRM !== undefined ||
+    upstream.kv.CONFIRMED !== undefined ||
+    upstream.kv.DXCC_COUNT !== undefined ||
+    upstream.kv.CALLSIGN ||
+    upstream.kv.OWNER ||
+    upstream.kv.BOOKID ||
+    upstream.kv.BOOK_NAME
+  );
+  const isOk = st === "OK" || (!st && upstream.status === 200 && hasMeta && !upstream.kv.REASON && !upstream.kv.ERROR);
+  if (!isOk) {
+    return {
+      ok: false,
+      status: st === "AUTH" ? 401 : 400,
+      error: formatQrzError(upstream.kv, upstream.status, "QRZ Logbook key verification failed."),
+    };
+  }
+  const owner = stripEqslBaseCall(upstream.kv.CALLSIGN || upstream.kv.CALL || upstream.kv.OWNER || "");
+  if (!owner) {
+    return { ok: false, status: 400, error: "Could not determine owner callsign from QRZ Logbook status." };
+  }
+  return { ok: true, ownerCallsign: owner };
+}
+
 function parseAdifRecords(adifRaw) {
-  const unescaped = decodeHtmlEntities(adifRaw);
+  let raw = String(adifRaw || "");
+  if (!raw.trim()) return [];
+  if (!/<[a-z0-9_]+:\d+/i.test(raw) && /%3c/i.test(raw)) {
+    try {
+      raw = decodeURIComponent(raw.replace(/\+/g, " "));
+    } catch {
+      // Keep original string if malformed percent-encoding
+    }
+  }
+  const unescaped = decodeHtmlEntities(raw);
   const bodyStart = unescaped.search(/<eoh>/i);
   const body = bodyStart >= 0 ? unescaped.slice(bodyStart + 5) : unescaped;
   const chunks = body.split(/<eor>/i);
   const records = [];
   const fieldRe = /<([a-z0-9_]+):(\d+)(?::[a-z])?>/gi;
+  const nextTagRe = /<[a-z0-9_]+:\d+(?::[a-z])?>/i;
   for (const chunk of chunks) {
     if (!chunk || !chunk.trim()) continue;
     const rec = {};
@@ -281,8 +825,25 @@ function parseAdifRecords(adifRaw) {
       const len = Number(m[2]);
       if (!Number.isFinite(len) || len < 0 || len > 4096) continue;
       const start = m.index + m[0].length;
-      rec[name] = chunk.slice(start, start + len).trim();
-      fieldRe.lastIndex = start + len;
+      const expectedEnd = start + len;
+      const candidate = chunk.slice(start, expectedEnd);
+      const afterSlice = chunk.slice(expectedEnd);
+      const endsCleanly = expectedEnd >= chunk.length || /^\s*</.test(afterSlice);
+      const containsTag = nextTagRe.test(candidate);
+      if (endsCleanly && !containsTag) {
+        rec[name] = candidate.trim();
+        fieldRe.lastIndex = expectedEnd;
+      } else {
+        const rest = chunk.slice(start);
+        const nt = nextTagRe.exec(rest);
+        if (nt) {
+          rec[name] = rest.slice(0, nt.index).trim();
+          fieldRe.lastIndex = start + nt.index;
+        } else {
+          rec[name] = rest.trim();
+          fieldRe.lastIndex = chunk.length;
+        }
+      }
     }
     if (rec.call) {
       records.push({
@@ -293,7 +854,7 @@ function parseAdifRecords(adifRaw) {
         mode: rec.mode || "",
         submode: rec.submode || "",
         freq: rec.freq || "",
-        comment: rec.comment || "",
+        comment: rec.comment || rec.comments || rec.note || rec.notes || "",
         name: rec.name || "",
         gridsquare: rec.gridsquare || "",
         qth: rec.qth || "",
@@ -339,7 +900,7 @@ function buildAdifFromQso(qso) {
     adifField("COUNTRY", String(qso.country || "").trim().slice(0, 64)),
     adifField("MY_GRIDSQUARE", String(qso.my_gridsquare || "").trim().toUpperCase().slice(0, 10)),
     adifField("STATION_CALLSIGN", String(qso.station_callsign || "").trim().toUpperCase().slice(0, 16)),
-    adifField("COMMENT", String(qso.comment || "").trim().slice(0, 200)),
+    adifField("COMMENT", String(qso.comment || "").replace(/\s*(?:\u00C2\u00B7|\u00B7)\s*/g, " - ").trim().slice(0, 200)),
   ].filter(Boolean);
 
   return fields.join(" ") + " <EOR>";
@@ -579,8 +1140,8 @@ export default {
     const origin = request.headers.get("Origin");
     const corsHeaders = {
       "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-QRZ-Logbook-Key",
+      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, X-QRZ-Logbook-Key, Authorization",
     };
 
     if (request.method === "OPTIONS") {
@@ -588,6 +1149,546 @@ export default {
     }
     if (origin && origin !== ALLOWED_ORIGIN) {
       return new Response("Forbidden", { status: 403 });
+    }
+
+    // --- Short Redirect: /event/:call -> GitHub Pages /talkmap/qsl/?event=:call ---
+    const eventRedirectMatch = url.pathname.match(/^\/event\/([A-Za-z0-9]{2,15})\/?$/);
+    if (eventRedirectMatch && request.method === "GET") {
+      const targetCall = eventRedirectMatch[1].toUpperCase();
+      return Response.redirect(
+        `${ALLOWED_ORIGIN}/talkmap/qsl/?event=${encodeURIComponent(targetCall)}`,
+        302
+      );
+    }
+
+    // --- Temporary 7-Day eQSL Card Issuer (Cloudflare KV TTL, zero API keys stored) ---
+    if (url.pathname.startsWith("/eqsl/")) {
+      const jsonHdr = {
+        ...corsHeaders,
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      };
+      const kv = env.TALKMAP_EQSL;
+      if (!kv) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: "eQSL temporary storage is not configured yet (bind a Cloudflare KV namespace as TALKMAP_EQSL in wrangler.jsonc).",
+          }),
+          { status: 503, headers: jsonHdr }
+        );
+      }
+
+      const eqslJson = (obj, status = 200) =>
+        new Response(JSON.stringify(obj), { status, headers: jsonHdr });
+
+      try {
+        // GET /eqsl/event/:call (public event metadata)
+        const metaMatch = url.pathname.match(/^\/eqsl\/event\/([A-Za-z0-9]{2,15})\/?$/);
+        if (metaMatch && request.method === "GET") {
+          const owner = stripEqslBaseCall(metaMatch[1]);
+          const meta = await kv.get(`eqsl:meta:${owner}`, "json");
+          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+            return eqslJson(
+              { ok: false, active: false, error: `No active eQSL event for ${owner} right now.` },
+              404
+            );
+          }
+          return eqslJson({ ok: true, active: true, event: meta });
+        }
+
+        // GET /eqsl/image/:call (verified raster image bytes, nosniff)
+        const imgMatch = url.pathname.match(/^\/eqsl\/image\/([A-Za-z0-9]{2,15})\/?$/);
+        if (imgMatch && request.method === "GET") {
+          const owner = stripEqslBaseCall(imgMatch[1]);
+          const meta = await kv.get(`eqsl:meta:${owner}`, "json");
+          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+            return new Response("Event not found or expired", { status: 404, headers: corsHeaders });
+          }
+          const buf = await kv.get(`eqsl:img:${owner}`, "arrayBuffer");
+          if (!buf || !buf.byteLength) {
+            return new Response("Image not found", { status: 404, headers: corsHeaders });
+          }
+          const mime = verifyImageMagicBytes(new Uint8Array(buf));
+          if (!mime) {
+            return new Response("Invalid stored image", { status: 415, headers: corsHeaders });
+          }
+          return new Response(buf, {
+            status: 200,
+            headers: {
+              ...corsHeaders,
+              "Content-Type": mime,
+              "X-Content-Type-Options": "nosniff",
+              "Cache-Control": "public, max-age=300",
+            },
+          });
+        }
+
+        // GET /eqsl/lookup?owner=<owner>&call=<caller> (single-station lookup only)
+        if (url.pathname === "/eqsl/lookup" && request.method === "GET") {
+          const owner = stripEqslBaseCall(url.searchParams.get("owner") || "");
+          const caller = stripEqslBaseCall(url.searchParams.get("call") || "");
+          if (!owner || !caller) {
+            return eqslJson({ ok: false, error: "Valid owner and caller callsigns are required." }, 400);
+          }
+          const meta = await kv.get(`eqsl:meta:${owner}`, "json");
+          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+            return eqslJson(
+              { ok: false, active: false, error: `No active eQSL event for ${owner} right now.` },
+              404
+            );
+          }
+          const qsosByCall = (await kv.get(`eqsl:qsos:${owner}`, "json")) || {};
+          const matches = Array.isArray(qsosByCall[caller]) ? qsosByCall[caller] : [];
+          let prize = null;
+          if (meta.prizesDrawn && matches.length > 0) {
+            const prizes = await kv.get(`eqsl:prizes:${owner}`, "json");
+            if (prizes && prizes.byCall && prizes.byCall[caller]) {
+              prize = { serial: prizes.byCall[caller], total: prizes.total };
+            }
+          }
+          return eqslJson({ ok: true, active: true, event: meta, call: caller, matches, prize });
+        }
+
+        // --- Callsign Verification & Passcode Auth Endpoints ---
+        if (url.pathname === "/eqsl/auth/send-code" && request.method === "POST") {
+          let body = {};
+          try {
+            const parsed = await request.json();
+            if (parsed && typeof parsed === "object") body = parsed;
+          } catch {
+            return eqslJson({ ok: false, error: "Invalid JSON payload." }, 400);
+          }
+          const callsign = stripEqslBaseCall(body.callsign);
+          if (!callsign) {
+            return eqslJson({ ok: false, error: "Enter a valid amateur radio callsign." }, 400);
+          }
+          if (!env || !env.QRZ_USER || !env.QRZ_PASS) {
+            return eqslJson({
+              ok: false,
+              error: "QRZ XML lookup credentials are not configured on this server (set QRZ_USER and QRZ_PASS).",
+            }, 503);
+          }
+          if (!String(env.RESEND_API_KEY || "").trim() || !String(env.EMAIL_FROM || "").trim()) {
+            return eqslJson({
+              ok: false,
+              error: "Email delivery is not configured on this server (set RESEND_API_KEY and EMAIL_FROM).",
+            }, 503);
+          }
+          const now = Date.now();
+          const rlKey = `eqsl:rl:otp:${callsign}`;
+          const rl = (await kv.get(rlKey, "json")) || { count: 0, lastSentAt: 0, windowStart: now };
+          if (rl.lastSentAt && now - rl.lastSentAt < EQSL_OTP_COOLDOWN_SEC * 1000) {
+            const waitSec = Math.max(1, Math.ceil((EQSL_OTP_COOLDOWN_SEC * 1000 - (now - rl.lastSentAt)) / 1000));
+            return eqslJson({
+              ok: false,
+              retryAfterSec: waitSec,
+              error: `Please wait ${waitSec}s before requesting another code.`,
+            }, 429);
+          }
+          const activeCount = now - (rl.windowStart || 0) < 86400000 ? (rl.count || 0) : 0;
+          if (activeCount >= EQSL_OTP_DAILY_CAP) {
+            return eqslJson({
+              ok: false,
+              error: "Daily verification code limit reached (5 codes per 24 hours). Please try again later.",
+            }, 429);
+          }
+          const qrzEmail = await lookupQrzEmailForCall(env, callsign);
+          if (!qrzEmail.ok) {
+            return eqslJson({ ok: false, error: qrzEmail.error }, qrzEmail.status || 404);
+          }
+          const code = eqslGenerateSixDigitOtp();
+          const maskedEmail = eqslMaskEmail(qrzEmail.email);
+          const sendRes = await sendEqslVerificationEmail(env, { toEmail: qrzEmail.email, callsign, code });
+          if (!sendRes.ok) {
+            return eqslJson({ ok: false, error: sendRes.error }, sendRes.status || 502);
+          }
+          const salt = eqslRandomHex(16);
+          const hash = await eqslDerivePbkdf2Hash(code, salt, EQSL_PBKDF2_ITERATIONS);
+          await kv.put(
+            `eqsl:otp:${callsign}`,
+            JSON.stringify({ hash, salt, iterations: EQSL_PBKDF2_ITERATIONS, attempts: 0, sentAt: now, maskedEmail }),
+            { expirationTtl: EQSL_OTP_TTL_SEC }
+          );
+          const windowStart = activeCount > 0 ? rl.windowStart : now;
+          await kv.put(
+            rlKey,
+            JSON.stringify({ count: activeCount + 1, lastSentAt: now, windowStart }),
+            { expirationTtl: 86400 }
+          );
+          return eqslJson({
+            ok: true,
+            callsign,
+            maskedEmail,
+            cooldownSec: EQSL_OTP_COOLDOWN_SEC,
+            expiresInSec: EQSL_OTP_TTL_SEC,
+          });
+        }
+
+        if (url.pathname === "/eqsl/auth/verify-setup" && request.method === "POST") {
+          let body = {};
+          try {
+            const parsed = await request.json();
+            if (parsed && typeof parsed === "object") body = parsed;
+          } catch {
+            return eqslJson({ ok: false, error: "Invalid JSON payload." }, 400);
+          }
+          const callsign = stripEqslBaseCall(body.callsign);
+          const code = String(body.code || "").replace(/\s+/g, "");
+          const passcode = String(body.passcode || "");
+          if (!callsign) {
+            return eqslJson({ ok: false, error: "Enter a valid amateur radio callsign." }, 400);
+          }
+          if (!/^\d{6}$/.test(code)) {
+            return eqslJson({ ok: false, error: "Enter the 6-digit verification code from your email." }, 400);
+          }
+          if (passcode.length < EQSL_PASSCODE_MIN_LEN || passcode.length > EQSL_PASSCODE_MAX_LEN) {
+            return eqslJson({
+              ok: false,
+              error: `Choose a passcode between ${EQSL_PASSCODE_MIN_LEN} and ${EQSL_PASSCODE_MAX_LEN} characters.`,
+            }, 400);
+          }
+          const otpKey = `eqsl:otp:${callsign}`;
+          const otpRec = await kv.get(otpKey, "json");
+          if (!otpRec || !otpRec.hash || !otpRec.salt) {
+            return eqslJson({ ok: false, error: "Verification code expired or not found. Request a new code." }, 400);
+          }
+          if ((otpRec.attempts || 0) >= EQSL_OTP_MAX_ATTEMPTS) {
+            await kv.delete(otpKey);
+            return eqslJson({ ok: false, error: "Too many invalid attempts. Request a new verification code." }, 429);
+          }
+          const candidateHash = await eqslDerivePbkdf2Hash(code, otpRec.salt, otpRec.iterations || EQSL_PBKDF2_ITERATIONS);
+          if (!eqslConstantTimeEqualHex(candidateHash, otpRec.hash)) {
+            const nextAttempts = (otpRec.attempts || 0) + 1;
+            if (nextAttempts >= EQSL_OTP_MAX_ATTEMPTS) {
+              await kv.delete(otpKey);
+              return eqslJson({ ok: false, error: "Too many invalid attempts. Request a new verification code." }, 429);
+            }
+            const remSec = Math.max(60, Math.floor(((otpRec.sentAt || Date.now()) + EQSL_OTP_TTL_SEC * 1000 - Date.now()) / 1000));
+            await kv.put(otpKey, JSON.stringify({ ...otpRec, attempts: nextAttempts }), { expirationTtl: remSec });
+            const left = EQSL_OTP_MAX_ATTEMPTS - nextAttempts;
+            return eqslJson({
+              ok: false,
+              error: `Invalid verification code (${left} attempt${left === 1 ? "" : "s"} remaining).`,
+            }, 401);
+          }
+          const authKey = `eqsl:auth:${callsign}`;
+          const existingAuth = await kv.get(authKey, "json");
+          const passVersion = ((existingAuth && Number(existingAuth.passVersion)) || 0) + 1;
+          const passSalt = eqslRandomHex(16);
+          const passHash = await eqslDerivePbkdf2Hash(passcode, passSalt, EQSL_PBKDF2_ITERATIONS);
+          const now = Date.now();
+          await kv.put(
+            authKey,
+            JSON.stringify({
+              callsign,
+              salt: passSalt,
+              hash: passHash,
+              iterations: EQSL_PBKDF2_ITERATIONS,
+              passVersion,
+              verifiedAt: (existingAuth && existingAuth.verifiedAt) || now,
+              updatedAt: now,
+            })
+          );
+          await Promise.all([
+            kv.delete(otpKey),
+            kv.delete(`eqsl:rl:login:${callsign}`),
+          ]);
+          const session = await createEqslSession(kv, callsign, passVersion);
+          return eqslJson({
+            ok: true,
+            callsign,
+            token: session.token,
+            expiresAt: session.expiresAt,
+            isReset: Boolean(existingAuth),
+          });
+        }
+
+        if (url.pathname === "/eqsl/auth/login" && request.method === "POST") {
+          let body = {};
+          try {
+            const parsed = await request.json();
+            if (parsed && typeof parsed === "object") body = parsed;
+          } catch {
+            return eqslJson({ ok: false, error: "Invalid JSON payload." }, 400);
+          }
+          const callsign = stripEqslBaseCall(body.callsign);
+          const passcode = String(body.passcode || "");
+          if (!callsign || !passcode || passcode.length > EQSL_PASSCODE_MAX_LEN) {
+            return eqslJson({ ok: false, error: "Enter your callsign and passcode." }, 400);
+          }
+          const now = Date.now();
+          const rlKey = `eqsl:rl:login:${callsign}`;
+          const rl = (await kv.get(rlKey, "json")) || { failed: 0, lockedUntil: 0 };
+          if (rl.lockedUntil && now < rl.lockedUntil) {
+            const mins = Math.max(1, Math.ceil((rl.lockedUntil - now) / 60000));
+            return eqslJson({
+              ok: false,
+              error: `Too many failed attempts. Try again in ${mins} min or reset your passcode via email code.`,
+            }, 429);
+          }
+          const authRec = await kv.get(`eqsl:auth:${callsign}`, "json");
+          if (!authRec || !authRec.hash || !authRec.salt) {
+            return eqslJson({
+              ok: false,
+              error: `${callsign} has not been verified yet. Switch to "Verify Callsign" to receive a code at your QRZ email.`,
+            }, 404);
+          }
+          const candidateHash = await eqslDerivePbkdf2Hash(passcode, authRec.salt, authRec.iterations || EQSL_PBKDF2_ITERATIONS);
+          if (!eqslConstantTimeEqualHex(candidateHash, authRec.hash)) {
+            const nextFailed = (now < (rl.lockedUntil || 0) ? 0 : (rl.failed || 0)) + 1;
+            if (nextFailed >= EQSL_LOGIN_MAX_ATTEMPTS) {
+              await kv.put(
+                rlKey,
+                JSON.stringify({ failed: nextFailed, lockedUntil: now + EQSL_LOGIN_LOCKOUT_MS }),
+                { expirationTtl: Math.ceil(EQSL_LOGIN_LOCKOUT_MS / 1000) }
+              );
+              return eqslJson({
+                ok: false,
+                error: "Too many failed attempts. Account locked for 15 minutes — or reset your passcode via email code.",
+              }, 429);
+            }
+            await kv.put(
+              rlKey,
+              JSON.stringify({ failed: nextFailed, lockedUntil: 0 }),
+              { expirationTtl: Math.ceil(EQSL_LOGIN_LOCKOUT_MS / 1000) }
+            );
+            const left = EQSL_LOGIN_MAX_ATTEMPTS - nextFailed;
+            return eqslJson({
+              ok: false,
+              error: `Incorrect passcode (${left} attempt${left === 1 ? "" : "s"} remaining before temporary lockout).`,
+            }, 401);
+          }
+          await kv.delete(rlKey);
+          const session = await createEqslSession(kv, callsign, authRec.passVersion || 1);
+          return eqslJson({
+            ok: true,
+            callsign,
+            token: session.token,
+            expiresAt: session.expiresAt,
+          });
+        }
+
+        if (url.pathname === "/eqsl/auth/logout" && request.method === "POST") {
+          const token = readEqslBearerToken(request);
+          if (token) await kv.delete(`eqsl:sess:${token}`);
+          return eqslJson({ ok: true });
+        }
+
+        // Authenticated owner routes: GET /eqsl/logs/:call, POST /eqsl/publish, POST /eqsl/draw, GET /eqsl/winners/:call, DELETE /eqsl/event/:call
+        const ownerCheck = await resolveEqslOwnerAuth(request, kv);
+        if (!ownerCheck.ok) {
+          return eqslJson({ ok: false, error: ownerCheck.error }, ownerCheck.status || 401);
+        }
+        const verifiedOwner = ownerCheck.ownerCallsign;
+
+        // GET /eqsl/logs/:call (owner only — download all uploaded QSOs)
+        const logsMatch = url.pathname.match(/^\/eqsl\/logs\/([A-Za-z0-9]{2,15})\/?$/);
+        if (logsMatch && request.method === "GET") {
+          const reqOwner = stripEqslBaseCall(logsMatch[1]);
+          if (reqOwner !== verifiedOwner) {
+            return eqslJson({ ok: false, error: "Your credentials do not match this event owner." }, 403);
+          }
+          const meta = await kv.get(`eqsl:meta:${verifiedOwner}`, "json");
+          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+            return eqslJson({ ok: false, error: "No active event found." }, 404);
+          }
+          const qsosByCall = (await kv.get(`eqsl:qsos:${verifiedOwner}`, "json")) || {};
+          return eqslJson({ ok: true, event: meta, qsos: flattenEqslQsosByCall(qsosByCall) });
+        }
+
+        // GET /eqsl/winners/:call (owner only)
+        const winMatch = url.pathname.match(/^\/eqsl\/winners\/([A-Za-z0-9]{2,15})\/?$/);
+        if (winMatch && request.method === "GET") {
+          const reqOwner = stripEqslBaseCall(winMatch[1]);
+          if (reqOwner !== verifiedOwner) {
+            return eqslJson({ ok: false, error: "Your credentials do not match this event owner." }, 403);
+          }
+          const meta = await kv.get(`eqsl:meta:${verifiedOwner}`, "json");
+          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+            return eqslJson({ ok: false, error: "No active event found." }, 404);
+          }
+          const prizes = (await kv.get(`eqsl:prizes:${verifiedOwner}`, "json")) || null;
+          return eqslJson({
+            ok: true,
+            eventCode: meta.eventCode,
+            eventName: meta.eventName,
+            prizes,
+          });
+        }
+
+        // DELETE /eqsl/event/:call (owner only, clears immediately)
+        if (metaMatch && request.method === "DELETE") {
+          const reqOwner = stripEqslBaseCall(metaMatch[1]);
+          if (reqOwner !== verifiedOwner) {
+            return eqslJson({ ok: false, error: "Your credentials do not match this event owner." }, 403);
+          }
+          await Promise.all([
+            kv.delete(`eqsl:meta:${verifiedOwner}`),
+            kv.delete(`eqsl:qsos:${verifiedOwner}`),
+            kv.delete(`eqsl:img:${verifiedOwner}`),
+            kv.delete(`eqsl:prizes:${verifiedOwner}`),
+          ]);
+          return eqslJson({ ok: true, cleared: true, ownerCallsign: verifiedOwner });
+        }
+
+        // POST /eqsl/publish (create event with 0 QSOs allowed OR merge new QSOs into active event)
+        if (url.pathname === "/eqsl/publish" && request.method === "POST") {
+          let body = {};
+          try {
+            const parsed = await request.json();
+            if (parsed && typeof parsed === "object") body = parsed;
+          } catch {
+            return eqslJson({ ok: false, error: "Invalid JSON payload." }, 400);
+          }
+
+          const rawExisting = await kv.get(`eqsl:meta:${verifiedOwner}`, "json");
+          const existing = rawExisting && (!rawExisting.expiresAt || Date.now() < rawExisting.expiresAt) ? rawExisting : null;
+          const now = Date.now();
+
+          if (!existing) {
+            const eventName = String(body.eventName || "").replace(/[\r\n<>]+/g, " ").trim().slice(0, 80);
+            const commentPrefix = String(body.commentPrefix || eventName).replace(/[\r\n<>]+/g, " ").trim().slice(0, 80);
+            const description = String(body.description || "").replace(/[\r\n<>]+/g, " ").trim().slice(0, 240);
+            const pNorm = normEqslPrefix(commentPrefix);
+            if (!eventName || !pNorm) {
+              return eqslJson({ ok: false, error: "Event name is required." }, 400);
+            }
+            const dateCheck = validateEqslDates(body.startDate, body.stopDate, now);
+            if (!dateCheck.ok) {
+              return eqslJson({ ok: false, error: dateCheck.error }, 400);
+            }
+            const parsedImg = decodeEqslDataUrl(body.imageDataUrl);
+            if (!parsedImg.ok) {
+              return eqslJson({ ok: false, error: parsedImg.error }, parsedImg.status || 400);
+            }
+            const sanitized = sanitizeEqslQsos(body.qsos || [], pNorm);
+            const ttlSec = Math.max(60, Math.floor((dateCheck.expiresAt - now) / 1000));
+            const utcDateStr = new Date(now).toISOString().slice(0, 10).replace(/-/g, "");
+            const meta = {
+              ownerCallsign: verifiedOwner,
+              eventCode: `${verifiedOwner}-${utcDateStr}`,
+              eventName,
+              description,
+              startDate: dateCheck.startDate,
+              stopDate: dateCheck.stopDate,
+              commentPrefix,
+              createdAt: now,
+              expiresAt: dateCheck.expiresAt,
+              qsoCount: sanitized.qsoCount,
+              uniqueCallCount: sanitized.uniqueCallCount,
+              imageMime: parsedImg.mime,
+              prizeTotal: 0,
+              prizesDrawn: false,
+              prizesDrawnAt: 0,
+            };
+            await Promise.all([
+              kv.put(`eqsl:meta:${verifiedOwner}`, JSON.stringify(meta), { expirationTtl: ttlSec }),
+              kv.put(`eqsl:qsos:${verifiedOwner}`, JSON.stringify(sanitized.byCall), { expirationTtl: ttlSec }),
+              kv.put(`eqsl:img:${verifiedOwner}`, parsedImg.bytes.buffer, { expirationTtl: ttlSec }),
+            ]);
+            return eqslJson({
+              ok: true,
+              refreshed: false,
+              addedCount: sanitized.qsoCount,
+              duplicateCount: sanitized.duplicatesSkipped,
+              event: meta,
+            });
+          }
+
+          if (existing.prizesDrawn) {
+            return eqslJson(
+              {
+                ok: false,
+                error: "Door Prize draw is already locked for this event. Clear the event manually to start a fresh one.",
+              },
+              409
+            );
+          }
+          const activePrefixNorm = normEqslPrefix(existing.commentPrefix);
+          const reqPrefixNorm = body.eventName ? normEqslPrefix(body.commentPrefix || body.eventName) : activePrefixNorm;
+          if (reqPrefixNorm !== activePrefixNorm) {
+            return eqslJson(
+              {
+                ok: false,
+                error: `You already have an active event ("${existing.eventName}"). Clear it manually or wait for its expiry before starting a new event.`,
+              },
+              409
+            );
+          }
+
+          const existingByCall = (await kv.get(`eqsl:qsos:${verifiedOwner}`, "json")) || {};
+          const existingFlat = flattenEqslQsosByCall(existingByCall);
+          const incomingList = Array.isArray(body.qsos) ? body.qsos : [];
+          const mergedRaw = body.replaceAll ? incomingList : existingFlat.concat(incomingList);
+          const sanitized = sanitizeEqslQsos(mergedRaw, activePrefixNorm);
+          const addedCount = Math.max(0, sanitized.qsoCount - existingFlat.length);
+          const ttlSec = Math.max(60, Math.floor((existing.expiresAt - now) / 1000));
+          const meta = {
+            ...existing,
+            qsoCount: sanitized.qsoCount,
+            uniqueCallCount: sanitized.uniqueCallCount,
+          };
+          await Promise.all([
+            kv.put(`eqsl:meta:${verifiedOwner}`, JSON.stringify(meta), { expirationTtl: ttlSec }),
+            kv.put(`eqsl:qsos:${verifiedOwner}`, JSON.stringify(sanitized.byCall), { expirationTtl: ttlSec }),
+          ]);
+          return eqslJson({
+            ok: true,
+            refreshed: true,
+            addedCount,
+            duplicateCount: sanitized.duplicatesSkipped,
+            event: meta,
+          });
+        }
+
+        // POST /eqsl/draw (one-time locked CSPRNG Door Prize draw: 001 to n)
+        if (url.pathname === "/eqsl/draw" && request.method === "POST") {
+          let body = {};
+          try {
+            const parsed = await request.json();
+            if (parsed && typeof parsed === "object") body = parsed;
+          } catch {
+            body = {};
+          }
+          const rawExisting = await kv.get(`eqsl:meta:${verifiedOwner}`, "json");
+          if (!rawExisting || (rawExisting.expiresAt && Date.now() >= rawExisting.expiresAt)) {
+            return eqslJson({ ok: false, error: "Publish your event first before running the Door Prize draw." }, 404);
+          }
+          if (rawExisting.prizesDrawn) {
+            return eqslJson(
+              { ok: false, error: "Door Prize draw has already been completed and locked for this event." },
+              409
+            );
+          }
+          const qsosByCall = (await kv.get(`eqsl:qsos:${verifiedOwner}`, "json")) || {};
+          const countReq = Math.floor(Number(body.prizeCount) || 0);
+          const drawRes = runEqslPrizeDraw(qsosByCall, countReq);
+          if (!drawRes.ok) {
+            return eqslJson({ ok: false, error: drawRes.error }, 400);
+          }
+          const now = Date.now();
+          const ttlSec = Math.max(60, Math.floor((rawExisting.expiresAt - now) / 1000));
+          const updatedMeta = {
+            ...rawExisting,
+            prizeTotal: drawRes.prizes.total,
+            prizesDrawn: true,
+            prizesDrawnAt: drawRes.prizes.drawnAt,
+          };
+          await Promise.all([
+            kv.put(`eqsl:prizes:${verifiedOwner}`, JSON.stringify(drawRes.prizes), { expirationTtl: ttlSec }),
+            kv.put(`eqsl:meta:${verifiedOwner}`, JSON.stringify(updatedMeta), { expirationTtl: ttlSec }),
+          ]);
+          return eqslJson({ ok: true, event: updatedMeta, prizes: drawRes.prizes });
+        }
+
+        return eqslJson({ ok: false, error: "Not found" }, 404);
+      } catch (err) {
+        return eqslJson(
+          { ok: false, error: err instanceof Error ? err.message : "eQSL relay error" },
+          500
+        );
+      }
     }
 
     // --- Stateless BYOAK QRZ Logbook Relay (never stores/logs keys; no DELETE) ---
@@ -672,50 +1773,190 @@ export default {
         }
 
         if (url.pathname === "/logbook/fetch") {
-          const maxNum = Math.min(500, Math.max(1, Number(body.max) || 250));
+          const shiftIsoYmd = (ymd, deltaDays) => {
+            const m = String(ymd || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (!m) return "";
+            const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) + deltaDays * 86400000;
+            return new Date(ms).toISOString().slice(0, 10);
+          };
+          const maxNum = Math.min(2000, Math.max(1, Number(body.max) || 250));
           const afterId = Math.max(0, Number(body.afterLogId) || 0);
-          const opts = [`MAX:${maxNum}`];
-          if (afterId > 0) opts.push(`AFTERLOGID:${afterId}`);
+          const wantNewest = body.newest === true && afterId === 0;
           const callFilter = String(body.call || "").trim().toUpperCase();
-          if (callFilter && CALLSIGN_RE.test(callFilter)) {
-            opts.push(`CALL:${callFilter}`);
-          }
-          const upstream = await callQrzLogbookApi({
-            KEY: apiKey,
-            ACTION: "FETCH",
-            OPTION: opts.join(","),
-          });
-          const st = getQrzResultStatus(upstream.kv);
-          const reasonText = formatQrzError(upstream.kv, upstream.status, "");
-          const isEmptyAfterWatermark =
-            st !== "AUTH" &&
-            (/no\s+(?:log\s+|matching\s+)?(?:records?|qs|entries|match)|not found|0\s+records|empty/i.test(reasonText) ||
-              (st === "OK" && !upstream.kv.ADIF));
-          if (st !== "OK" && !isEmptyAfterWatermark) {
-            const fallback = st === "AUTH"
-              ? "Invalid QRZ Logbook API key."
-              : `QRZ Logbook fetch failed (HTTP ${upstream.status}).`;
-            return new Response(
-              JSON.stringify({
+          const validCall = callFilter && CALLSIGN_RE.test(callFilter) ? callFilter : "";
+          const startYmd = /^\d{4}-\d{2}-\d{2}$/.test(String(body.startDate || "").trim())
+            ? String(body.startDate).trim()
+            : "";
+          const stopYmd = /^\d{4}-\d{2}-\d{2}$/.test(String(body.stopDate || "").trim())
+            ? String(body.stopDate).trim()
+            : startYmd;
+
+          const fetchPage = async (pageMax, cursorId, extraOpt) => {
+            const opts = [`MAX:${pageMax}`];
+            if (cursorId > 0) opts.push(`AFTERLOGID:${cursorId}`);
+            if (validCall) opts.push(`CALL:${validCall}`);
+            if (extraOpt) opts.push(extraOpt);
+            const upstream = await callQrzLogbookApi({
+              KEY: apiKey,
+              ACTION: "FETCH",
+              OPTION: opts.join(","),
+            });
+            const st = getQrzResultStatus(upstream.kv);
+            const reasonText = formatQrzError(upstream.kv, upstream.status, "");
+            const isEmptyAfterWatermark =
+              st !== "AUTH" &&
+              (/no\s+(?:log\s+|matching\s+)?(?:records?|qs|entries|match)|not found|0\s+records|empty/i.test(reasonText) ||
+                (st === "OK" && !upstream.kv.ADIF));
+            if (st !== "OK" && !isEmptyAfterWatermark) {
+              const fallback = st === "AUTH"
+                ? "Invalid QRZ Logbook API key."
+                : `QRZ Logbook fetch failed (HTTP ${upstream.status}).`;
+              return {
                 ok: false,
+                httpStatus: st === "AUTH" ? 401 : 400,
                 status: st || "FAIL",
                 error: reasonText || fallback,
+              };
+            }
+            const pageRecords = upstream.kv.ADIF ? parseAdifRecords(upstream.kv.ADIF) : [];
+            let pageMaxId = 0;
+            for (const r of pageRecords) {
+              const n = Number(String(r.logid || "").replace(/\D/g, ""));
+              if (Number.isFinite(n) && n > pageMaxId) pageMaxId = n;
+            }
+            return { ok: true, records: pageRecords, maxLogId: pageMaxId };
+          };
+
+          const paginateQuery = async (extraOpt, pageLimit, timeBudgetMs) => {
+            const pageSize = 250;
+            const startedAt = Date.now();
+            let cursorId = 0;
+            let maxLogId = 0;
+            let truncated = false;
+            const all = [];
+            const seenIds = new Set();
+
+            for (let p = 0; p < pageLimit; p++) {
+              if (p > 0 && Date.now() - startedAt > timeBudgetMs) {
+                truncated = true;
+                break;
+              }
+              const page = await fetchPage(pageSize, cursorId, extraOpt);
+              if (!page.ok) {
+                if (p === 0) return { ok: false, errorPage: page };
+                break;
+              }
+              if (!page.records.length) break;
+              let added = 0;
+              for (const r of page.records) {
+                const lid = String(r.logid || "").replace(/\D/g, "");
+                if (lid && seenIds.has(lid)) continue;
+                if (lid) seenIds.add(lid);
+                all.push(r);
+                added++;
+              }
+              if (page.maxLogId > maxLogId) maxLogId = page.maxLogId;
+              if (page.records.length < pageSize || added === 0 || page.maxLogId === 0 || page.maxLogId < cursorId) {
+                break;
+              }
+              // QRZ AFTERLOGID is inclusive, so advance by +1 to avoid re-fetching the last record
+              cursorId = page.maxLogId + 1;
+              if (p === pageLimit - 1) truncated = true;
+            }
+
+            all.sort((a, b) => {
+              const ka = String(a.qso_date || "").replace(/\D/g, "") + String(a.time_on || "").replace(/\D/g, "").padStart(4, "0").slice(0, 6);
+              const kb = String(b.qso_date || "").replace(/\D/g, "") + String(b.time_on || "").replace(/\D/g, "").padStart(4, "0").slice(0, 6);
+              return ka.localeCompare(kb);
+            });
+            return { ok: true, all, maxLogId, truncated };
+          };
+
+          // Fast path: when event start/stop dates are supplied, query QRZ directly by date window (±1 day UTC padding)
+          if (startYmd && stopYmd && afterId === 0) {
+            const fromDate = shiftIsoYmd(startYmd, -1) || startYmd;
+            const toDate = shiftIsoYmd(stopYmd, 1) || stopYmd;
+            const dateCandidates = [
+              `BETWEEN:${fromDate}+${toDate}`,
+              `BETWEEN:${fromDate} ${toDate}`,
+              `MODSINCE:${fromDate}`,
+            ];
+            let chosen = null;
+            let lastAuthErr = null;
+            for (const opt of dateCandidates) {
+              const r = await paginateQuery(opt, 8, 6000);
+              if (!r.ok) {
+                if (r.errorPage.status === "AUTH") {
+                  lastAuthErr = r.errorPage;
+                  break;
+                }
+                continue;
+              }
+              chosen = { ...r, opt };
+              if (r.all.length > 0) break;
+            }
+            if (lastAuthErr) {
+              return new Response(
+                JSON.stringify({ ok: false, status: lastAuthErr.status, error: lastAuthErr.error }),
+                { status: lastAuthErr.httpStatus, headers: lbHeaders }
+              );
+            }
+            if (chosen) {
+              const records = chosen.all.length > maxNum ? chosen.all.slice(chosen.all.length - maxNum) : chosen.all;
+              return new Response(
+                JSON.stringify({
+                  ok: true,
+                  status: "OK",
+                  count: records.length,
+                  totalFetched: chosen.all.length,
+                  maxLogId: chosen.maxLogId,
+                  dateFilter: `${fromDate} to ${toDate}`,
+                  truncated: chosen.truncated,
+                  records,
+                }),
+                { status: 200, headers: lbHeaders }
+              );
+            }
+          }
+
+          if (!wantNewest) {
+            const page = await fetchPage(Math.min(500, maxNum), afterId, "");
+            if (!page.ok) {
+              return new Response(
+                JSON.stringify({ ok: false, status: page.status, error: page.error }),
+                { status: page.httpStatus, headers: lbHeaders }
+              );
+            }
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                status: "OK",
+                count: page.records.length,
+                totalFetched: page.records.length,
+                maxLogId: Math.max(afterId, page.maxLogId),
+                truncated: false,
+                records: page.records,
               }),
-              { status: st === "AUTH" ? 401 : 400, headers: lbHeaders }
+              { status: 200, headers: lbHeaders }
             );
           }
-          const records = upstream.kv.ADIF ? parseAdifRecords(upstream.kv.ADIF) : [];
-          let maxLogId = afterId;
-          for (const r of records) {
-            const n = Number(String(r.logid || "").replace(/\D/g, ""));
-            if (Number.isFinite(n) && n > maxLogId) maxLogId = n;
+
+          const r = await paginateQuery("", 10, 6000);
+          if (!r.ok) {
+            return new Response(
+              JSON.stringify({ ok: false, status: r.errorPage.status, error: r.errorPage.error }),
+              { status: r.errorPage.httpStatus, headers: lbHeaders }
+            );
           }
+          const records = r.all.length > maxNum ? r.all.slice(r.all.length - maxNum) : r.all;
           return new Response(
             JSON.stringify({
               ok: true,
               status: "OK",
               count: records.length,
-              maxLogId,
+              totalFetched: r.all.length,
+              maxLogId: r.maxLogId,
+              truncated: r.truncated,
               records,
             }),
             { status: 200, headers: lbHeaders }
