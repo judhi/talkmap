@@ -525,7 +525,9 @@ function stripEqslBaseCall(raw) {
     .map((p) => p.split("-")[0].trim())
     .filter(Boolean);
   if (!parts.length) return "";
-  const best = parts.reduce((a, b) => (b.length > a.length ? b : a), "");
+  const nonGrid = parts.length > 1 ? parts.filter((p) => !/^[A-R]{2}[0-9]{2}([A-X]{2})?$/.test(p)) : parts;
+  const pool = nonGrid.length ? nonGrid : parts;
+  const best = pool.reduce((a, b) => (b.length > a.length ? b : a), "");
   return /^[A-Z0-9]{2,15}$/.test(best) ? best : "";
 }
 
