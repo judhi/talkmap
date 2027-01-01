@@ -263,6 +263,72 @@
       text-align: center;
     }
 
+    .customize-bar {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #f8fafc;
+    }
+
+    .cust-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      font-size: 13px;
+      color: var(--ink-body);
+    }
+
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .seg-group button {
+      border: 0;
+      border-radius: 0;
+      padding: 5px 11px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-body);
+      background: #ffffff;
+      cursor: pointer;
+    }
+
+    .seg-group button + button {
+      border-left: 1px solid var(--border-strong);
+    }
+
+    .seg-group button.active {
+      background: var(--ink);
+      color: #ffffff;
+    }
+
+    .cust-swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+      border: 1px solid rgba(15, 23, 42, 0.25);
+      display: inline-block;
+      vertical-align: -1px;
+      margin-right: 5px;
+    }
+
+    .cust-note {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
     .canvas-frame {
       width: 100%;
       max-width: 640px;
@@ -371,6 +437,14 @@
         imgObjUrl: '',
         ncsImgEl: null,
         ncsImgObjUrl: '',
+        callerImgEl: null,
+        callerImgObjUrl: '',
+        callerImgLoadedFor: '',
+        showCallerPhoto: false,
+        callerPhotoShape: 'circle',
+        callerPhotoNote: '',
+        customStyle: '',
+        customTheme: '',
         rings: [],
         matches: [],
         activeIdx: 0,
@@ -472,6 +546,31 @@
         }
       }
 
+      async function loadCallerPhoto(owner, call) {
+        try {
+          const res = await fetch(`${API_BASE}/eqsl/caller-qrz-photo?owner=${encodeURIComponent(owner)}&call=${encodeURIComponent(call)}&t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            return { ok: false, error: errJson.error || `No QRZ photo found for ${call}.` };
+          }
+          const blob = await res.blob();
+          const objUrl = URL.createObjectURL(blob);
+          const img = new Image();
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = objUrl;
+          });
+          if (activeState.callerImgObjUrl) URL.revokeObjectURL(activeState.callerImgObjUrl);
+          activeState.callerImgObjUrl = objUrl;
+          activeState.callerImgEl = img;
+          activeState.callerImgLoadedFor = call;
+          return { ok: true, img };
+        } catch {
+          return { ok: false, error: 'Could not load your QRZ photo right now.' };
+        }
+      }
+
       function clearLoadedImages() {
         if (activeState.imgObjUrl) {
           URL.revokeObjectURL(activeState.imgObjUrl);
@@ -483,15 +582,28 @@
           activeState.ncsImgObjUrl = '';
         }
         activeState.ncsImgEl = null;
+        if (activeState.callerImgObjUrl) {
+          URL.revokeObjectURL(activeState.callerImgObjUrl);
+          activeState.callerImgObjUrl = '';
+        }
+        activeState.callerImgEl = null;
+        activeState.callerImgLoadedFor = '';
       }
 
       function drawCard(canvas, ev, q, img, prize) {
         if (!window.__tmEqslCard || !window.__tmEqslCard.drawCard) return;
+        const effectiveEvent = {
+          ...ev,
+          cardStyle: activeState.customStyle || ev.cardStyle || 'photo',
+          cardTheme: activeState.customTheme || ev.cardTheme || 'midnight'
+        };
         window.__tmEqslCard.drawCard(canvas, {
-          event: ev,
+          event: effectiveEvent,
           qso: q,
           bgImg: img,
           ncsImg: activeState.ncsImgEl,
+          callerImg: activeState.showCallerPhoto ? activeState.callerImgEl : null,
+          callerPhotoShape: activeState.showCallerPhoto ? activeState.callerPhotoShape : 'none',
           rings: activeState.rings,
           prize
         });
@@ -542,6 +654,52 @@
           ? `<p style="margin:-4px 0 0;font-size:13px;color:var(--ink-body);text-align:center;max-width:640px;">${escHtml(ev.description)}</p>`
           : '';
 
+        const curStyle = activeState.customStyle || ev.cardStyle || 'photo';
+        const curTheme = activeState.customTheme || ev.cardTheme || 'midnight';
+        const canDesign = Boolean(ev.allowCallerDesign);
+        const canPhoto = Boolean(ev.allowCallerPhoto);
+        const hasEventImg = Boolean(ev.hasImage || ev.cardStyle === 'photo');
+
+        const designRowHtml = canDesign ? `
+          <div class="cust-row">
+            <strong>Card Design</strong>
+            <div class="seg-group" id="custStyleGroup">
+              ${hasEventImg ? `<button type="button" data-style="photo" class="${curStyle === 'photo' ? 'active' : ''}">Photo</button>` : ''}
+              <button type="button" data-style="globe" class="${curStyle === 'globe' ? 'active' : ''}">Globe</button>
+              <button type="button" data-style="world" class="${curStyle === 'world' ? 'active' : ''}">World Map</button>
+            </div>
+          </div>
+          ${(curStyle === 'globe' || curStyle === 'world') ? `
+          <div class="cust-row">
+            <strong>Color Theme</strong>
+            <div class="seg-group" id="custThemeGroup">
+              <button type="button" data-theme="midnight" class="${curTheme === 'midnight' ? 'active' : ''}"><span class="cust-swatch" style="background:#0a1628;"></span>Midnight</button>
+              <button type="button" data-theme="ocean" class="${curTheme === 'ocean' ? 'active' : ''}"><span class="cust-swatch" style="background:#073147;"></span>Ocean</button>
+              <button type="button" data-theme="emerald" class="${curTheme === 'emerald' ? 'active' : ''}"><span class="cust-swatch" style="background:#0a2e24;"></span>Emerald</button>
+              <button type="button" data-theme="light" class="${curTheme === 'light' ? 'active' : ''}"><span class="cust-swatch" style="background:#e2e8f0;"></span>Light</button>
+            </div>
+          </div>` : ''}
+        ` : '';
+
+        const photoRowHtml = canPhoto ? `
+          <div class="cust-row">
+            <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-weight:600;color:var(--ink);">
+              <input type="checkbox" id="custCallerPhotoChk" ${activeState.showCallerPhoto ? 'checked' : ''} />
+              Show my QRZ.com photo
+            </label>
+            ${activeState.showCallerPhoto ? `
+            <div class="seg-group" id="custCallerShapeGroup">
+              <button type="button" data-shape="rounded" class="${activeState.callerPhotoShape === 'rounded' ? 'active' : ''}">Rounded Square</button>
+              <button type="button" data-shape="circle" class="${activeState.callerPhotoShape === 'circle' ? 'active' : ''}">Circle</button>
+            </div>` : ''}
+          </div>
+          ${activeState.callerPhotoNote ? `<div class="cust-note">${escHtml(activeState.callerPhotoNote)}</div>` : ''}
+        ` : '';
+
+        const customizeHtml = (canDesign || canPhoto)
+          ? `<div class="customize-bar">${designRowHtml}${photoRowHtml}</div>`
+          : '';
+
         resultSlot.style.display = 'block';
         resultSlot.innerHTML = `
           <div class="result-panel">
@@ -557,6 +715,7 @@
             </div>
             ${descHtml}
             ${pickerHtml}
+            ${customizeHtml}
             ${prizeHtml}
             <div class="canvas-frame">
               <canvas id="eqslCanvas" width="1280" height="800"></canvas>
@@ -573,6 +732,70 @@
 
         document.getElementById('dlPngBtn').addEventListener('click', () => downloadCanvas(canvas, 'png'));
         document.getElementById('dlJpgBtn').addEventListener('click', () => downloadCanvas(canvas, 'jpg'));
+
+        const styleGrp = document.getElementById('custStyleGroup');
+        if (styleGrp) {
+          styleGrp.querySelectorAll('button[data-style]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const nextStyle = btn.dataset.style || 'photo';
+              activeState.customStyle = nextStyle;
+              if (nextStyle === 'photo' && !activeState.imgEl) {
+                await loadEventImage(ev.ownerCallsign);
+              } else if ((nextStyle === 'globe' || nextStyle === 'world') && !activeState.rings.length && window.__tmEqslCard && window.__tmEqslCard.loadWorldRings) {
+                activeState.rings = await window.__tmEqslCard.loadWorldRings().catch(() => []);
+              }
+              renderResultCard();
+            });
+          });
+        }
+        const themeGrp = document.getElementById('custThemeGroup');
+        if (themeGrp) {
+          themeGrp.querySelectorAll('button[data-theme]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              activeState.customTheme = btn.dataset.theme || 'midnight';
+              renderResultCard();
+            });
+          });
+        }
+        const callerChk = document.getElementById('custCallerPhotoChk');
+        if (callerChk) {
+          callerChk.addEventListener('change', async () => {
+            if (!callerChk.checked) {
+              activeState.showCallerPhoto = false;
+              activeState.callerPhotoNote = '';
+              renderResultCard();
+              return;
+            }
+            const call = String(q.call || '').toUpperCase();
+            if (activeState.callerImgEl && activeState.callerImgLoadedFor === call) {
+              activeState.showCallerPhoto = true;
+              activeState.callerPhotoNote = '';
+              renderResultCard();
+              return;
+            }
+            activeState.showCallerPhoto = false;
+            activeState.callerPhotoNote = 'Loading your QRZ.com photo…';
+            renderResultCard();
+            const res = await loadCallerPhoto(ev.ownerCallsign, call);
+            if (!res.ok) {
+              activeState.showCallerPhoto = false;
+              activeState.callerPhotoNote = res.error;
+            } else {
+              activeState.showCallerPhoto = true;
+              activeState.callerPhotoNote = '';
+            }
+            renderResultCard();
+          });
+        }
+        const shapeGrp = document.getElementById('custCallerShapeGroup');
+        if (shapeGrp) {
+          shapeGrp.querySelectorAll('button[data-shape]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              activeState.callerPhotoShape = btn.dataset.shape === 'rounded' ? 'rounded' : 'circle';
+              renderResultCard();
+            });
+          });
+        }
 
         const bar = document.getElementById('matchBar');
         if (bar) {
@@ -639,14 +862,22 @@
           activeState.matches = matches;
           activeState.activeIdx = 0;
           activeState.prize = data.prize || null;
+          activeState.customStyle = data.event.cardStyle || 'photo';
+          activeState.customTheme = data.event.cardTheme || 'midnight';
+          activeState.showCallerPhoto = false;
+          activeState.callerPhotoNote = '';
+          activeState.callerPhotoShape = (data.event.ncsPhotoShape === 'rounded' || data.event.ncsPhotoShape === 'circle')
+            ? data.event.ncsPhotoShape
+            : 'circle';
 
           const cardStyle = String(data.event.cardStyle || 'photo').toLowerCase();
           const tasks = [];
-          if (cardStyle === 'globe' || cardStyle === 'world') {
+          if (cardStyle === 'globe' || cardStyle === 'world' || data.event.allowCallerDesign) {
             if (window.__tmEqslCard && window.__tmEqslCard.loadWorldRings) {
               tasks.push(window.__tmEqslCard.loadWorldRings().then(r => { activeState.rings = Array.isArray(r) ? r : []; }));
             }
-          } else {
+          }
+          if (cardStyle === 'photo' || data.event.hasImage) {
             tasks.push(loadEventImage(owner));
           }
           if (data.event.hasNcsPhoto && data.event.ncsPhotoShape && data.event.ncsPhotoShape !== 'none') {

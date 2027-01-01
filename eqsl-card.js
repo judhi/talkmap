@@ -355,7 +355,7 @@
     return { x, y, visible: cosc >= 0, z: cosc };
   }
 
-  function drawGlobeBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto) {
+  function drawGlobeBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto, hasCallerPhoto) {
     const bg = ctx.createLinearGradient(0, 0, W, topH);
     bg.addColorStop(0, theme.bgTop);
     bg.addColorStop(1, theme.bgBot);
@@ -375,10 +375,11 @@
       }
     }
 
-    const cx = hasNcsPhoto ? W * 0.43 : W * 0.50;
+    const bothBadges = hasNcsPhoto && hasCallerPhoto;
+    const cx = bothBadges ? W * 0.50 : (hasNcsPhoto ? W * 0.43 : (hasCallerPhoto ? W * 0.57 : W * 0.50));
     const cy = topH * 0.55;
     const distKm = (hostCoord && callerCoord) ? haversineKm(hostCoord, callerCoord) : 0;
-    const radius = Math.min(topH * 0.41, hasNcsPhoto ? W * 0.28 : W * 0.34);
+    const radius = Math.min(topH * 0.41, bothBadges ? W * 0.25 : ((hasNcsPhoto || hasCallerPhoto) ? W * 0.28 : W * 0.34));
 
     const mid = midpointCoord(hostCoord, callerCoord);
     const cLat = Math.max(-68, Math.min(68, mid.lat));
@@ -523,7 +524,7 @@
     return distKm;
   }
 
-  function drawWorldBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto) {
+  function drawWorldBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto, hasCallerPhoto) {
     const bg = ctx.createLinearGradient(0, 0, 0, topH);
     bg.addColorStop(0, theme.bgTop);
     bg.addColorStop(1, theme.bgBot);
@@ -532,7 +533,7 @@
 
     const padTop = 64;
     const padBot = 24;
-    const padLeft = 24;
+    const padLeft = hasCallerPhoto ? 220 : 24;
     const padRight = hasNcsPhoto ? 220 : 24;
     const mapW = W - padLeft - padRight;
     const mapH = topH - padTop - padBot;
@@ -660,10 +661,9 @@
     return distKm;
   }
 
-  function drawNcsPhotoBadge(ctx, img, shape, x, y, size, theme, isWinner, hostCall) {
+  function drawPhotoBadge(ctx, img, shape, x, y, size, theme, borderColor, caption) {
     if (!img || !img.width || !img.height || shape === 'none') return;
     ctx.save();
-    // Subtle backing shadow
     ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
     ctx.shadowBlur = 16;
     ctx.shadowOffsetY = 4;
@@ -693,19 +693,18 @@
       sx = (img.width - sw) / 2;
     } else if (imgRatio < 1) {
       sh = img.width;
-      sy = (img.height - sh) * 0.25; // keep faces centered nicely
+      sy = (img.height - sh) * 0.25;
     }
     ctx.drawImage(img, sx, sy, sw, sh, x, y, size, size);
     ctx.restore();
 
     clipShape();
     ctx.lineWidth = 4;
-    ctx.strokeStyle = isWinner ? theme.gold : theme.accent;
+    ctx.strokeStyle = borderColor;
     ctx.stroke();
 
-    // Clean small NCS caption beneath badge
-    if (hostCall) {
-      const cap = `NCS: ${String(hostCall).toUpperCase()}`;
+    if (caption) {
+      const cap = String(caption).toUpperCase();
       ctx.font = '700 13px "IBM Plex Mono", ui-monospace, monospace';
       ctx.textAlign = 'center';
       const cw = ctx.measureText(cap).width + 14;
@@ -749,6 +748,10 @@
     const isWinner = Boolean(prize && prize.serial);
     const ncsShape = (ev.ncsPhotoShape === 'circle' || ev.ncsPhotoShape === 'rounded') ? ev.ncsPhotoShape : 'none';
     const hasNcsPhoto = Boolean(ncsShape !== 'none' && opts.ncsImg && opts.ncsImg.width > 0);
+    const callerShape = (opts.callerPhotoShape === 'circle' || opts.callerPhotoShape === 'rounded')
+      ? opts.callerPhotoShape
+      : (ncsShape !== 'none' ? ncsShape : 'circle');
+    const hasCallerPhoto = Boolean(opts.callerImg && opts.callerImg.width > 0 && opts.callerPhotoShape !== 'none');
 
     const hostCall = String(ev.ownerCallsign || 'HOST').toUpperCase();
     const callerCall = String(q.call || 'CALL').toUpperCase();
@@ -761,9 +764,9 @@
     let distKm = 0;
 
     if (style === 'globe') {
-      distKm = drawGlobeBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto);
+      distKm = drawGlobeBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
     } else if (style === 'world') {
-      distKm = drawWorldBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto);
+      distKm = drawWorldBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
     } else {
       ctx.fillStyle = '#0a121c';
       ctx.fillRect(0, 0, W, H);
@@ -810,10 +813,14 @@
     ctx.fillText(`${evCode}  ·  de ${hostCall}`, W - 40, 44);
     ctx.textAlign = 'left';
 
-    // Optional NCS QRZ photo (rounded square or circle)
+    // Optional NCS QRZ photo (right) and caller QRZ photo (left)
+    const badgeSize = 152;
+    const badgeY = Math.round((topH - badgeSize - 20) / 2) + 28;
+    if (hasCallerPhoto) {
+      drawPhotoBadge(ctx, opts.callerImg, callerShape, 40, badgeY, badgeSize, theme, isWinner ? theme.gold : theme.callerPin, callerCall);
+    }
     if (hasNcsPhoto) {
-      const size = 152;
-      drawNcsPhotoBadge(ctx, opts.ncsImg, ncsShape, W - 40 - size, Math.round((topH - size - 20) / 2) + 28, size, theme, isWinner, hostCall);
+      drawPhotoBadge(ctx, opts.ncsImg, ncsShape, W - 40 - badgeSize, badgeY, badgeSize, theme, isWinner ? theme.gold : theme.accent, `NCS: ${hostCall}`);
     }
 
     // Lower QSO Details Band

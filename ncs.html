@@ -77,15 +77,30 @@
       margin: 0 auto;
     }
 
-    /* Top Bar (3-column grid centering NCS callsign + net info) */
+    /* Header (2 clean lines: Brand + telemetry + cog on top, NCS/Op + Event + TG + Feed on second) */
     .ncs-topbar {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      align-items: center;
-      gap: 12px;
-      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
       background: var(--panel, var(--ncs-panel));
       border-bottom: 1px solid var(--border, var(--ncs-border));
+    }
+    .ncs-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 14px;
+      flex-wrap: wrap;
+    }
+    .ncs-sub-row {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 7px 14px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(8, 14, 22, 0.35);
+      flex-wrap: wrap;
     }
     .ncs-brand {
       display: flex;
@@ -122,15 +137,16 @@
       align-items: center;
       gap: 4px;
       padding: 3px 10px;
-      border-radius: 999px;
+      border-radius: 6px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       border: 1px solid var(--ncs-accent);
-      background: rgba(56, 189, 248, 0.13);
+      background: rgba(56, 189, 248, 0.16);
       color: var(--ncs-accent);
       cursor: pointer;
       white-space: nowrap;
-      line-height: 1.25;
+      line-height: 1.3;
     }
     .ncs-tg-wrap .ncs-tg-btn:hover {
       filter: brightness(1.12);
@@ -288,17 +304,15 @@
     .ncs-center-call {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
       gap: 7px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 15px;
+      font-size: 13px;
       font-weight: 700;
       color: var(--ncs-accent);
       background: #0d1c2b;
       border: 1px solid #1e4b6e;
-      padding: 5px 14px;
+      padding: 4px 11px;
       border-radius: 6px;
-      text-align: center;
       white-space: nowrap;
       cursor: default;
     }
@@ -306,19 +320,18 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 30px;
-      height: 30px;
+      width: 28px;
+      height: 28px;
       padding: 0;
       border-radius: 6px;
-      background: #142230;
-      border: 1px solid #2b4259;
+      background: transparent;
+      border: none;
       color: var(--ncs-accent);
       cursor: pointer;
       flex-shrink: 0;
     }
     .ncs-cog-btn:hover {
-      background: #1b3146;
-      border-color: var(--ncs-accent);
+      background: rgba(56, 189, 248, 0.12);
       color: #ffffff;
     }
     .ncs-cfg-cog {
@@ -516,44 +529,33 @@
     .btn-cyan { background: #0c3147; border-color: #38bdf8; color: #bae6fd; }
     .btn-sm { padding: 3px 8px; font-size: 11px; }
 
-    /* Summary + Manual Entry Bar */
+    /* Manual Entry Bar (full width) */
     .ncs-toolbar {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
       padding: 8px 14px;
       background: #0e1620;
       border-bottom: 1px solid var(--ncs-border);
     }
-    .ncs-counters {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .ncs-stat {
-      font-size: 12px;
-      color: var(--ncs-muted);
-    }
-    .ncs-stat b {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      color: var(--ncs-text);
-      margin-right: 3px;
-    }
-    .ncs-stat.prio b { color: var(--ncs-amber); }
-    .ncs-stat.nocopy b { color: var(--ncs-red); }
-    .ncs-stat.conf b { color: var(--ncs-green); }
 
     .ncs-manual {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       flex-wrap: wrap;
+      width: 100%;
     }
-    .ncs-manual input[type="text"] { width: 120px; }
-    .ncs-manual input.note-in { width: 190px; }
+    .ncs-manual input[type="text"] { width: 155px; }
+    .ncs-manual input.note-in { flex: 1 1 220px; width: auto; min-width: 160px; }
+    .ncs-man-info {
+      width: 100%;
+      font-size: 11px;
+      color: var(--ncs-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      min-height: 0;
+    }
+    .ncs-man-info:empty { display: none; }
+    .ncs-man-info strong { color: var(--ncs-text); font-weight: 600; }
     .ncs-check-lbl {
       display: inline-flex;
       align-items: center;
@@ -858,8 +860,8 @@
 
     /* Mobile responsive tabs */
     @media (max-width: 900px) {
-      .ncs-topbar {
-        grid-template-columns: 1fr;
+      .ncs-top-row, .ncs-sub-row {
+        justify-content: center;
         text-align: center;
       }
       .ncs-brand { align-items: center; }
@@ -1321,61 +1323,58 @@
   <div class="ncs-maint-banner" id="maintBanner">TalkMap NCS is upgrading</div>
 
   <div class="ncs-app">
-    <!-- Top Header -->
+    <!-- Top Header (2 clean lines) -->
     <header class="ncs-topbar">
-      <div class="ncs-brand">
-        <div class="ncs-brand-top">
-          <strong>TalkMap</strong>
-          <span class="ncs-badge">NCS Mode</span>
-          <div class="ncs-tg-wrap" id="tgWrap">
-            <button type="button" class="ncs-tg-btn" id="tgBtn" title="Click to pick primary TG">TG —</button>
-            <div class="ncs-tg-pop" id="tgPop"></div>
+      <div class="ncs-top-row">
+        <div class="ncs-brand">
+          <div class="ncs-brand-top">
+            <strong>TalkMap</strong>
+            <span class="ncs-badge">NCS Mode</span>
           </div>
+        </div>
+
+        <div class="ncs-right-bar">
+          <div class="ncs-wx-stack">
+            <div class="ncs-wx" id="localWx">🌡️ --°C</div>
+            <div class="ncs-elapsed">Session: <span id="sessionTimer">00:00:00</span></div>
+          </div>
+          <div class="ncs-clock-box">
+            <div class="ncs-clocks">
+              <span class="ncs-utc"><span class="ncs-dot warn" id="connDot"></span><span id="utcClock">--:--:-- UTC</span></span>
+              <span class="ncs-clock-sep">|</span>
+              <span class="ncs-loc" id="locClock">--:--:-- LOC</span>
+            </div>
+          </div>
+          <button type="button" class="ncs-cog-btn" id="btnNcsCfg" title="Net Control Settings" aria-label="Net Control Settings">
+            <svg class="ncs-cfg-cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
         </div>
       </div>
 
-      <div class="ncs-center-call" id="ncsCallBadge">
-        <span id="ncsCallBadgeText">NCS: A65IV Op: A65IV</span>
-      </div>
-
-      <div class="ncs-right-bar">
-        <div class="ncs-wx-stack">
-          <div class="ncs-wx" id="localWx">🌡️ --°C</div>
-          <div class="ncs-elapsed">Session: <span id="sessionTimer">00:00:00</span></div>
+      <div class="ncs-sub-row">
+        <div class="ncs-center-call" id="ncsCallBadge">
+          <span id="ncsCallBadgeText">NCS: A65IV Op: A65IV</span>
         </div>
-        <div class="ncs-clock-box">
-          <div class="ncs-clocks">
-            <span class="ncs-utc"><span class="ncs-dot warn" id="connDot"></span><span id="utcClock">--:--:-- UTC</span></span>
-            <span class="ncs-clock-sep">|</span>
-            <span class="ncs-loc" id="locClock">--:--:-- LOC</span>
-          </div>
+        <button type="button" class="btn-sm btn-event-cta" id="btnOpenEqsl" title="Create or manage your active event and eQSL logs">Manage Event</button>
+        <div class="ncs-tg-wrap" id="tgWrap">
+          <button type="button" class="ncs-tg-btn" id="tgBtn" title="Click to pick primary TG">TG —</button>
+          <div class="ncs-tg-pop" id="tgPop"></div>
         </div>
-        <button type="button" class="btn-sm btn-event-cta" id="btnOpenEqsl" title="Create or manage your active event and eQSL logs">Create/View Event</button>
         <button class="btn-green btn-sm" id="btnToggleSession">Start Feed</button>
-        <button type="button" class="ncs-cog-btn" id="btnNcsCfg" title="Net Control Settings" aria-label="Net Control Settings">
-          <svg class="ncs-cfg-cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-          </svg>
-        </button>
       </div>
     </header>
 
-    <!-- Summary & Manual Entry Bar -->
+    <!-- Full-width Manual Entry Bar -->
     <div class="ncs-toolbar">
-      <div class="ncs-counters">
-        <span class="ncs-stat"><b id="cntQueue">0</b>In Queue</span>
-        <span class="ncs-stat prio"><b id="cntPrio">0</b>Priority</span>
-        <span class="ncs-stat nocopy"><b id="cntNoCopy">0</b>No Copy</span>
-        <span class="ncs-stat conf"><b id="cntConf">0</b>Confirmed</span>
-      </div>
-
       <form class="ncs-manual" id="manualForm">
         <input type="text" id="manCall" placeholder="+ Callsign / Relay" required />
-        <input type="text" id="manName" placeholder="Name" />
         <input type="text" id="manNote" class="note-in" placeholder="Notes / Traffic" />
         <label class="ncs-check-lbl"><input type="checkbox" id="manPrio" /> Priority</label>
         <button type="submit" class="btn-green btn-sm">+ Check In</button>
+        <div class="ncs-man-info" id="manLookupInfo"></div>
         <div class="ncs-man-warn" id="manDupWarn"></div>
       </form>
     </div>
@@ -1771,7 +1770,8 @@
             </label>
           </div>
 
-          <div class="eqsl-section">
+          <div id="eqslCreateDesignSlot">
+          <div class="eqsl-section" id="eqslDesignEditor">
             <div class="eqsl-row" style="justify-content:space-between;">
               <div class="ev-sec-title">Card Design</div>
               <div class="ev-filter-group" role="group" aria-label="eQSL card design">
@@ -1843,6 +1843,19 @@
               <div class="ncs-hint" id="eqslNcsPhotoNote">Optionally show your profile photo from QRZ.com on the card.</div>
             </div>
 
+            <!-- Caller customization options -->
+            <div style="border-top:1px solid #e2e8f0;padding-top:10px;display:flex;flex-direction:column;gap:6px;">
+              <div class="ev-field-lbl" style="margin:0;">Caller Options</div>
+              <label class="ncs-check-lbl" style="font-size:12.5px;">
+                <input type="checkbox" id="evAllowCallerDesign" />
+                Allow callers to choose their own card design &amp; color theme
+              </label>
+              <label class="ncs-check-lbl" style="font-size:12.5px;">
+                <input type="checkbox" id="evAllowCallerPhoto" />
+                Allow callers to show their own QRZ.com photo on the card
+              </label>
+            </div>
+
             <!-- Explicit Preview Card action -->
             <div class="eqsl-row" style="justify-content:flex-start;padding-top:4px;">
               <button type="button" class="btn-sm" id="eqslPreviewCardBtn">Preview Card</button>
@@ -1864,6 +1877,7 @@
               </div>
             </div>
           </div>
+          </div>
         </div>
 
         <!-- STATE B: Active event running — Populate Event Log, Share Links, Door Prize, Close -->
@@ -1872,6 +1886,24 @@
           <div id="eqslActiveHeaderWrap" style="display:flex;flex-direction:column;gap:4px;">
             <div class="ev-meta-line" id="eqslActiveMeta"></div>
             <div class="ncs-hint" id="eqslActiveDesc" style="display:none;"></div>
+          </div>
+
+          <!-- Live Card Design Editor -->
+          <div class="eqsl-section" id="eqslLiveDesignSection">
+            <div class="eqsl-row" style="justify-content:space-between;">
+              <div>
+                <h3 class="ev-sec-title">Card Design</h3>
+                <div class="ncs-hint" id="eqslActiveDesignSummary">—</div>
+              </div>
+              <button type="button" class="btn-sm" id="eqslEditDesignBtn">Edit Card Design</button>
+            </div>
+            <div id="eqslLiveDesignEditorWrap" style="display:none;flex-direction:column;gap:10px;">
+              <div id="eqslLiveDesignSlot"></div>
+              <div class="eqsl-row" style="justify-content:flex-end;gap:8px;">
+                <button type="button" class="btn-sm" id="eqslCancelDesignBtn">Close Editor</button>
+                <button type="button" class="ev-btn-primary btn-sm" id="eqslSaveDesignBtn">Save Design</button>
+              </div>
+            </div>
           </div>
 
           <!-- Populate Event Log -->
@@ -2772,49 +2804,118 @@
         render();
       });
 
-      // Automatic callsign name lookup (strips /P, /M, /MM etc.)
+      // Automatic callsign profile lookup (name, Maidenhead grid locator, and address info)
       const manCallEl = document.getElementById('manCall');
-      const manNameEl = document.getElementById('manName');
+      const manLookupInfoEl = document.getElementById('manLookupInfo');
+      const QRZ_PROFILE_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+        ? 'https://talkmap.judhi.workers.dev/?call='
+        : '/api/qrz?call=';
       let lookupTimer = null;
+      let lookupSeq = 0;
+      let manResolved = { call: '', name: '', city: '', grid: '', iso: '', source: '' };
 
-      function lookupNameForCall(rawCall, targetInput) {
-        const clean = String(rawCall || '').trim().toUpperCase().split('/')[0];
-        if (clean.length < 3) return;
-        if (targetInput.value.trim()) return;
+      function formatAddrParts(obj) {
+        return [obj.addr2, obj.state, obj.country || obj.land].map(x => String(x || '').trim()).filter(Boolean).join(', ');
+      }
 
-        // 1. Check local queue/confirmed cache first
-        const cached = ncs.queue.find(x => x.call.split('/')[0] === clean && x.name)
-          || ncs.confirmed.find(x => x.call.split('/')[0] === clean && x.name);
-        if (cached && !targetInput.value.trim()) {
-          targetInput.value = cached.name;
+      function renderManLookupInfo(prof) {
+        if (!manLookupInfoEl) return;
+        if (!prof || (!prof.name && !prof.grid && !prof.city)) {
+          manLookupInfoEl.textContent = '';
           return;
         }
+        const parts = [];
+        if (prof.name) parts.push(`<strong>${escHtml(prof.name)}</strong>`);
+        if (prof.grid) parts.push(`Grid: <strong>${escHtml(prof.grid)}</strong>`);
+        if (prof.city) parts.push(escHtml(prof.city));
+        if (prof.source) parts.push(`[${escHtml(prof.source)}]`);
+        manLookupInfoEl.innerHTML = parts.join(' &middot; ');
+      }
 
-        // 2. HamDB lookup
-        fetch(`https://api.hamdb.org/${encodeURIComponent(clean)}/json/talkmap`)
-          .then(r => r.ok ? r.json() : null)
-          .then(data => {
-            const c = data && data.hamdb && data.hamdb.callsign;
-            if (!c || c.call === 'NOT_FOUND') return;
-            const fname = (c.fname || '').trim();
-            if (fname && !targetInput.value.trim()) {
-              targetInput.value = fname;
+      async function fetchCallsignProfile(rawCall) {
+        const clean = String(rawCall || '').trim().toUpperCase().split('/')[0];
+        if (clean.length < 3) return null;
+        // 1. Check local queue/confirmed cache first
+        const cached = ncs.queue.find(x => x.call.split('/')[0] === clean && (x.name || x.grid || x.city))
+          || ncs.confirmed.find(x => x.call.split('/')[0] === clean && (x.name || x.grid || x.city));
+        if (cached && cached.grid && cached.city) {
+          return {
+            call: clean,
+            name: cached.name || '',
+            city: cached.city || '',
+            grid: cached.grid || '',
+            iso: cached.iso || '',
+            source: 'Local'
+          };
+        }
+        // 2. Try QRZ XML proxy first (covers international stations + best grid/address)
+        try {
+          const qr = await fetch(`${QRZ_PROFILE_BASE}${encodeURIComponent(clean)}`, { cache: 'no-store' });
+          if (qr.ok) {
+            const qd = await qr.json();
+            if (qd && !qd.error && (qd.fname || qd.name || qd.grid || qd.addr2 || qd.country)) {
+              const name = [qd.fname, qd.name].map(x => String(x || '').trim()).filter(Boolean).join(' ')
+                || String(qd.nickname || '').trim();
+              const city = formatAddrParts(qd);
+              const grid = String(qd.grid || '').trim().toUpperCase().slice(0, 6);
+              const geo = svc.lookupGeo(clean);
+              return { call: clean, name, city, grid, iso: geo.iso || '', source: 'QRZ' };
             }
-          })
-          .catch(() => {});
+          }
+        } catch {}
+        // 3. Fallback to HamDB
+        try {
+          const hr = await fetch(`https://api.hamdb.org/v1/${encodeURIComponent(clean)}/json/talkmap`);
+          if (hr.ok) {
+            const data = await hr.json();
+            const c = data && data.hamdb && data.hamdb.callsign;
+            if (c && c.call !== 'NOT_FOUND') {
+              const name = [c.fname, c.name].map(x => String(x || '').trim()).filter(Boolean).join(' ');
+              const city = formatAddrParts(c);
+              const grid = String(c.grid || '').trim().toUpperCase().slice(0, 6);
+              const geo = svc.lookupGeo(clean);
+              return { call: clean, name, city, grid, iso: geo.iso || '', source: 'HamDB' };
+            }
+          }
+        } catch {}
+        return null;
+      }
+
+      function lookupProfileForManual(rawCall) {
+        const clean = String(rawCall || '').trim().toUpperCase().split('/')[0];
+        if (clean.length < 3) {
+          manResolved = { call: '', name: '', city: '', grid: '', iso: '', source: '' };
+          renderManLookupInfo(null);
+          return;
+        }
+        const mySeq = ++lookupSeq;
+        fetchCallsignProfile(clean).then((prof) => {
+          if (mySeq !== lookupSeq) return;
+          if (!prof) return;
+          manResolved = prof;
+          renderManLookupInfo(prof);
+        });
       }
 
       manCallEl.addEventListener('input', () => {
-        clearTimeout(lookupTimer);
+        const clean = manCallEl.value.trim().toUpperCase().split('/')[0];
+        if (manResolved.call && manResolved.call !== clean) {
+          manResolved = { call: '', name: '', city: '', grid: '', iso: '', source: '' };
+          renderManLookupInfo(null);
+        }
         updateManualDupWarn();
-        lookupTimer = setTimeout(() => {
-          lookupNameForCall(manCallEl.value, manNameEl);
+      });
+      manCallEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          clearTimeout(lookupTimer);
+          lookupProfileForManual(manCallEl.value);
           enqueue24hCheck(manCallEl.value, false);
-        }, 380);
+          updateManualDupWarn();
+        }
       });
       manCallEl.addEventListener('blur', () => {
         clearTimeout(lookupTimer);
-        lookupNameForCall(manCallEl.value, manNameEl);
+        lookupProfileForManual(manCallEl.value);
         enqueue24hCheck(manCallEl.value, false);
         updateManualDupWarn();
       });
@@ -2944,11 +3045,16 @@
         e.preventDefault();
         const call = manCallEl.value.trim().toUpperCase();
         if (!call) return;
-        const name = manNameEl.value.trim();
+        const baseCall = call.split('/')[0];
+        const matched = manResolved.call === baseCall ? manResolved : null;
+        const name = matched ? matched.name : '';
         const note = document.getElementById('manNote').value.trim();
         const isPrio = document.getElementById('manPrio').checked;
         const now = Date.now();
         const geo = svc.lookupGeo(call);
+
+        const resolvedCity = matched ? matched.city : '';
+        const resolvedGrid = matched ? matched.grid : '';
 
         const existing = ncs.queue.find(x => x.call === call);
         if (existing) {
@@ -2957,6 +3063,8 @@
           existing.lastHeard = now;
           if (!isTop) existing.queueAt = now;
           if (name) existing.name = name;
+          if (resolvedCity && !existing.city) existing.city = resolvedCity;
+          if (resolvedGrid && !existing.grid) existing.grid = resolvedGrid;
           if (note) existing.note = note;
           if (isPrio && !existing.isPriority) {
             existing.isPriority = true;
@@ -2966,8 +3074,9 @@
           const newEntry = {
             call,
             name,
-            city: '',
-            iso: geo.iso || '',
+            city: resolvedCity,
+            grid: resolvedGrid,
+            iso: (matched && matched.iso) || geo.iso || '',
             dmrId: '',
             txCount: 1,
             lastHeard: now,
@@ -2981,23 +3090,25 @@
           };
           ncs.queue.push(newEntry);
 
-          // If submitted without a name, still resolve it asynchronously
-          if (!name) {
-            const clean = call.split('/')[0];
-            fetch(`https://api.hamdb.org/${encodeURIComponent(clean)}/json/talkmap`)
-              .then(r => r.ok ? r.json() : null)
-              .then(data => {
-                const c = data && data.hamdb && data.hamdb.callsign;
-                if (c && c.fname && !newEntry.name) {
-                  newEntry.name = c.fname.trim();
-                  saveNcs();
-                  render();
-                }
-              })
-              .catch(() => {});
+          // If submitted before auto-lookup completed, resolve name + grid + address asynchronously
+          if (!newEntry.name || !newEntry.city || !newEntry.grid) {
+            fetchCallsignProfile(call).then((prof) => {
+              if (!prof) return;
+              let changed = false;
+              if (prof.name && !newEntry.name) { newEntry.name = prof.name; changed = true; }
+              if (prof.city && !newEntry.city) { newEntry.city = prof.city; changed = true; }
+              if (prof.grid && !newEntry.grid) { newEntry.grid = prof.grid; changed = true; }
+              if (prof.iso && !newEntry.iso) { newEntry.iso = prof.iso; changed = true; }
+              if (changed) {
+                saveNcs();
+                render();
+              }
+            });
           }
         }
         e.target.reset();
+        manResolved = { call: '', name: '', city: '', grid: '', iso: '', source: '' };
+        renderManLookupInfo(null);
         saveNcs();
         enqueue24hCheck(call, false);
         render();
@@ -3013,12 +3124,6 @@
       function render() {
         ncs.queue = sortQueue(ncs.queue);
 
-        const prioCount = ncs.queue.filter(x => x.isPriority).length;
-        const ncCount = ncs.queue.filter(x => x.noCopy).length;
-        document.getElementById('cntQueue').textContent = ncs.queue.length;
-        document.getElementById('cntPrio').textContent = prioCount;
-        document.getElementById('cntNoCopy').textContent = ncCount;
-        document.getElementById('cntConf').textContent = ncs.confirmed.length;
         document.getElementById('pillQueue').textContent = ncs.queue.length;
         document.getElementById('pillConf').textContent = ncs.confirmed.length;
         document.getElementById('tabQueueCnt').textContent = ncs.queue.length;
@@ -3076,6 +3181,8 @@
               </div>
             ` : `<span class="row-note">${escHtml(item.note || '')}</span>`;
 
+            const locText = [item.grid, item.city].filter(Boolean).join(' · ');
+            const locSpan = locText ? `<span class="row-meta" title="${escHtml(locText)}">${escHtml(item.grid || item.city)}</span>` : '';
             return `
               <div class="${cls}">
                 <span class="pos-num">${idx + 1}</span>
@@ -3083,6 +3190,7 @@
                 ${flagHtml(item.iso)}
                 <a class="call-link" href="https://www.qrz.com/db/${encodeURIComponent(item.call)}" target="_blank" rel="noopener">${safeCall}</a>
                 <span class="row-name">${escHtml(item.name || '')}</span>
+                ${locSpan}
                 ${livePill}
                 ${dupPill}
                 ${badge}
@@ -3121,12 +3229,15 @@
                 qrzPill = `<span class="ncs-pill amber qrz-only" title="Ready for batch upload to QRZ">PENDING</span>`;
               }
             }
+            const cLocText = [item.grid, item.city].filter(Boolean).join(' · ');
+            const cLocSpan = cLocText ? `<span class="row-meta" title="${escHtml(cLocText)}">${escHtml(item.grid || item.city)}</span>` : '';
             return `
               <div class="q-row ${isTalking ? 'is-talking' : ''}">
                 <span class="pos-num" title="Check-in Sequence">#${fmtSeq(item.seq || (idx + 1))}</span>
                 ${flagHtml(item.iso)}
                 <a class="call-link" href="https://www.qrz.com/db/${encodeURIComponent(item.call)}" target="_blank" rel="noopener">${safeCall}</a>
                 <span class="row-name">${escHtml(item.name || '')}</span>
+                ${cLocSpan}
                 ${livePill}
                 ${qrzPill}
                 <span class="row-meta">${fmtUtcTime(item.confirmedAt)}</span>
@@ -3251,6 +3362,7 @@
           call: item.call,
           name: item.name,
           city: item.city || '',
+          grid: item.grid || '',
           iso: item.iso,
           dmrId: item.dmrId || '',
           txCount: item.txCount || 1,
@@ -3272,7 +3384,7 @@
         if (!ncsQrz.verified) return;
         const pNorm = normPrefix(getNetCommentPrefix());
         if (!pNorm) {
-          setFooterNote('Create an active event via Create/View Event for 24h QRZ matching.');
+          setFooterNote('Create an active event via Manage Event for 24h QRZ matching.');
           return;
         }
         ncs.queue.forEach(item => enqueue24hCheck(item.call, true));
@@ -3335,7 +3447,7 @@
           b.textContent = `Already logged in the last 24h for this net (${fmtUtcTime(hit.lastUtcMs)} UTC, ${src}). Confirm only if you intend to log again.`;
           b.className = 'ncs-banner show is-warn';
         } else if (ncsQrz.verified && !normPrefix(getNetCommentPrefix())) {
-          b.textContent = 'Tip: Create an active event using Create/View Event to enable 24h same-comment duplicate checks against QRZ.';
+          b.textContent = 'Tip: Create an active event using Manage Event to enable 24h same-comment duplicate checks against QRZ.';
           b.className = 'ncs-banner show is-info';
         } else {
           b.className = 'ncs-banner';
@@ -3350,7 +3462,7 @@
         document.getElementById('logFlag').innerHTML = flagHtml(item.iso || geo.iso);
         document.getElementById('logCall').textContent = item.call;
         document.getElementById('logName').textContent = item.name || '--';
-        document.getElementById('logAddr').textContent = item.city || geo.country || '--';
+        document.getElementById('logAddr').textContent = [item.city || geo.country, item.grid].filter(Boolean).join(' · ') || '--';
         document.getElementById('logTime').textContent = `${fmtUtcDate(item.lastHeard)} ${fmtUtcTime(item.lastHeard)} UTC`;
         document.getElementById('logDur').textContent = `${item.lastDur || 0}s`;
         const logBandEl = document.getElementById('logBand');
@@ -3388,11 +3500,14 @@
         modalLog.classList.add('open');
         enqueue24hCheck(item.call, false);
 
-        svc.resolveCallsignGeo(item.call, (exact) => {
-          if (activeLogCall === call && exact && exact.city) {
-            item.city = exact.city;
-            document.getElementById('logAddr').textContent = exact.city;
-          }
+        fetchCallsignProfile(item.call).then((prof) => {
+          if (activeLogCall !== call || !prof) return;
+          let changed = false;
+          if (prof.name && !item.name) { item.name = prof.name; document.getElementById('logName').textContent = prof.name; changed = true; }
+          if (prof.city && !item.city) { item.city = prof.city; changed = true; }
+          if (prof.grid && !item.grid) { item.grid = prof.grid; changed = true; }
+          if (changed) saveNcs();
+          document.getElementById('logAddr').textContent = [item.city || geo.country, item.grid].filter(Boolean).join(' · ') || '--';
         });
       }
       function closeLog() {
@@ -3422,6 +3537,7 @@
           seq: seqNum,
           name: item.name,
           city: item.city || '',
+          grid: item.grid || '',
           iso: item.iso,
           dmrId: item.dmrId || '',
           txCount: item.txCount || 1,
@@ -3774,6 +3890,17 @@
       const eqslNcsRoundedBtn = document.getElementById('eqslNcsRoundedBtn');
       const eqslNcsCircleBtn = document.getElementById('eqslNcsCircleBtn');
       const eqslNcsPhotoNote = document.getElementById('eqslNcsPhotoNote');
+      const eqslCreateDesignSlot = document.getElementById('eqslCreateDesignSlot');
+      const eqslDesignEditor = document.getElementById('eqslDesignEditor');
+      const eqslLiveDesignSection = document.getElementById('eqslLiveDesignSection');
+      const eqslActiveDesignSummary = document.getElementById('eqslActiveDesignSummary');
+      const eqslEditDesignBtn = document.getElementById('eqslEditDesignBtn');
+      const eqslLiveDesignEditorWrap = document.getElementById('eqslLiveDesignEditorWrap');
+      const eqslLiveDesignSlot = document.getElementById('eqslLiveDesignSlot');
+      const eqslCancelDesignBtn = document.getElementById('eqslCancelDesignBtn');
+      const eqslSaveDesignBtn = document.getElementById('eqslSaveDesignBtn');
+      const evAllowCallerDesign = document.getElementById('evAllowCallerDesign');
+      const evAllowCallerPhoto = document.getElementById('evAllowCallerPhoto');
       const eqslPreviewCardBtn = document.getElementById('eqslPreviewCardBtn');
       const eqslFullPreviewWrap = document.getElementById('eqslFullPreviewWrap');
       const eqslFullPreviewCanvas = document.getElementById('eqslFullPreviewCanvas');
@@ -4889,6 +5016,10 @@
           return;
         }
         if (mode === 'create') {
+          eqslLiveDesignEditorWrap.style.display = 'none';
+          if (eqslDesignEditor.parentElement !== eqslCreateDesignSlot) {
+            eqslCreateDesignSlot.appendChild(eqslDesignEditor);
+          }
           initCreateDateBounds(false);
           syncCardDesignUI();
           return;
@@ -4925,6 +5056,16 @@
           eqslActiveDesc.style.display = 'none';
         }
         eqslMatchPrefixReadout.textContent = `"${ev.commentPrefix || ev.eventName}"`;
+        const styleLbl = ev.cardStyle === 'globe' ? 'Globe' : (ev.cardStyle === 'world' ? 'World Map' : 'Photo');
+        const themeLbl = ev.cardStyle === 'photo' ? '' : (String(ev.cardTheme || 'midnight').replace(/^\w/, c => c.toUpperCase()));
+        const callerOpts = [ev.allowCallerDesign ? 'Design' : '', ev.allowCallerPhoto ? 'QRZ Photo' : ''].filter(Boolean);
+        eqslActiveDesignSummary.textContent = [
+          styleLbl,
+          themeLbl,
+          ev.hostGrid ? `Grid ${ev.hostGrid}` : '',
+          ev.ncsPhotoShape && ev.ncsPhotoShape !== 'none' ? `NCS photo (${ev.ncsPhotoShape})` : '',
+          callerOpts.length ? `Caller choice: ${callerOpts.join(', ')}` : 'Host design fixed'
+        ].filter(Boolean).join(' · ');
 
         const directUrl = eqslBuildDirectLink(ev.ownerCallsign);
         eqslDirectLink.value = directUrl;
@@ -5166,6 +5307,8 @@
         const cardStyle = eqslState.cardStyle || 'photo';
         const cardTheme = eqslState.cardTheme || 'midnight';
         const hostGrid = evCreateHostGrid.value.trim().toUpperCase();
+        const allowCallerDesign = Boolean(evAllowCallerDesign.checked);
+        const allowCallerPhoto = Boolean(evAllowCallerPhoto.checked);
         const ncsPhotoShape = (eqslState.ncsPhotoDataUrl && eqslState.ncsPhotoShape !== 'none')
           ? eqslState.ncsPhotoShape
           : 'none';
@@ -5195,12 +5338,13 @@
           }
           imageDataUrl = cropRes.dataUrl;
           pubNote = `Publishing event (${cropRes.kb} KB card photo)…`;
-        } else {
-          if (!window.__tmEqslCard || !window.__tmEqslCard.isValidGrid(hostGrid)) {
-            eqslSetStatus(eqslHostStatus, 'Enter a valid 4- or 6-character Host Grid Locator (e.g. LL75 or LL75NB).', 'is-err');
-            evCreateHostGrid.focus();
-            return;
-          }
+        }
+        if ((cardStyle === 'globe' || cardStyle === 'world' || allowCallerDesign) && (!window.__tmEqslCard || !window.__tmEqslCard.isValidGrid(hostGrid))) {
+          eqslSetStatus(eqslHostStatus, 'Enter a valid 4- or 6-character Host Grid Locator (e.g. LL75 or LL75NB).', 'is-err');
+          evCreateHostGrid.focus();
+          return;
+        }
+        if (cardStyle !== 'photo') {
           pubNote = `Publishing ${cardStyle === 'globe' ? 'Globe' : 'World Map'} event…`;
         }
 
@@ -5215,6 +5359,8 @@
           cardStyle,
           cardTheme,
           hostGrid,
+          allowCallerDesign,
+          allowCallerPhoto,
           ncsPhotoShape,
           qsos: []
         };
@@ -5248,6 +5394,94 @@
         eqslImgSizeNote.textContent = '';
         eqslFullPreviewWrap.style.display = 'none';
         eqslSetStatus(eqslHostStatus, 'Event published! Now populate your event log below whenever you are ready.', 'is-ok');
+        syncEventModalView('running');
+      });
+
+      // Live Card Design editor (change style, theme, grid, photo, NCS badge & caller options while event is live)
+      eqslEditDesignBtn.addEventListener('click', () => {
+        const ev = eqslState.hostActiveEvent;
+        if (!ev) return;
+        eqslState.cardStyle = ev.cardStyle || 'photo';
+        eqslState.cardTheme = ev.cardTheme || 'midnight';
+        eqslState.ncsPhotoShape = ev.ncsPhotoShape || 'none';
+        evCreateHostGrid.value = ev.hostGrid || String(store.getSnapshot().homeGrid || '').trim().toUpperCase();
+        evAllowCallerDesign.checked = Boolean(ev.allowCallerDesign);
+        evAllowCallerPhoto.checked = Boolean(ev.allowCallerPhoto);
+        eqslFullPreviewWrap.style.display = 'none';
+        if (eqslDesignEditor.parentElement !== eqslLiveDesignSlot) {
+          eqslLiveDesignSlot.appendChild(eqslDesignEditor);
+        }
+        eqslLiveDesignEditorWrap.style.display = 'flex';
+        eqslEditDesignBtn.style.display = 'none';
+        eqslImgSizeNote.textContent = ev.hasImage ? 'Current event photo is kept unless you upload/load a new one.' : '';
+        syncCardDesignUI();
+      });
+
+      eqslCancelDesignBtn.addEventListener('click', () => {
+        eqslLiveDesignEditorWrap.style.display = 'none';
+        eqslEditDesignBtn.style.display = 'inline-flex';
+        eqslFullPreviewWrap.style.display = 'none';
+      });
+
+      eqslSaveDesignBtn.addEventListener('click', async () => {
+        const ev = eqslState.hostActiveEvent;
+        if (!ev) return;
+        const cardStyle = eqslState.cardStyle || 'photo';
+        const cardTheme = eqslState.cardTheme || 'midnight';
+        const hostGrid = evCreateHostGrid.value.trim().toUpperCase();
+        const allowCallerDesign = Boolean(evAllowCallerDesign.checked);
+        const allowCallerPhoto = Boolean(evAllowCallerPhoto.checked);
+        const ncsPhotoShape = eqslState.ncsPhotoShape || 'none';
+
+        if ((cardStyle === 'globe' || cardStyle === 'world' || allowCallerDesign) && (!window.__tmEqslCard || !window.__tmEqslCard.isValidGrid(hostGrid))) {
+          eqslSetStatus(eqslHostStatus, 'Enter a valid 4- or 6-character Host Grid Locator (e.g. LL75 or LL75NB).', 'is-err');
+          evCreateHostGrid.focus();
+          return;
+        }
+        const payload = {
+          cardStyle,
+          cardTheme,
+          hostGrid,
+          allowCallerDesign,
+          allowCallerPhoto,
+          ncsPhotoShape
+        };
+        if (eqslState.cropImg) {
+          const cropRes = exportCroppedDataUrl();
+          if (!cropRes.ok) {
+            eqslSetStatus(eqslHostStatus, cropRes.error, 'is-err');
+            return;
+          }
+          payload.imageDataUrl = cropRes.dataUrl;
+        } else if (cardStyle === 'photo' && !ev.hasImage) {
+          eqslSetStatus(eqslHostStatus, 'Upload or load a background photo before switching to Photo design.', 'is-err');
+          return;
+        }
+        if (ncsPhotoShape !== 'none' && eqslState.ncsPhotoDataUrl) {
+          payload.ncsPhotoDataUrl = eqslState.ncsPhotoDataUrl;
+        }
+        eqslSaveDesignBtn.disabled = true;
+        eqslSetStatus(eqslHostStatus, 'Saving card design…', '');
+        const res = await eqslFetchJson('/eqsl/update-design', {
+          method: 'POST',
+          useKey: true,
+          body: payload
+        });
+        eqslSaveDesignBtn.disabled = false;
+        if (!res.ok) {
+          if (handleEqslSessionInvalid(res)) return;
+          eqslSetStatus(eqslHostStatus, res.error || 'Could not save card design.', 'is-err');
+          return;
+        }
+        eqslState.hostActiveEvent = res.event;
+        eqslBgFile.value = '';
+        eqslBgUrl.value = '';
+        eqslState.cropImg = null;
+        eqslCropToolbar.style.display = 'none';
+        eqslLiveDesignEditorWrap.style.display = 'none';
+        eqslEditDesignBtn.style.display = 'inline-flex';
+        eqslFullPreviewWrap.style.display = 'none';
+        eqslSetStatus(eqslHostStatus, 'Card design updated live! Callers will see the new design immediately.', 'is-ok');
         syncEventModalView('running');
       });
 
@@ -5359,7 +5593,7 @@
                 freq: r.freq || ncs.freq || '',
                 rst_sent: r.rstSent || ncsQrzCfg.rstSent || '59',
                 rst_rcvd: r.rst || '59',
-                gridsquare: '',
+                gridsquare: r.grid || '',
                 comment: r.comments || ''
               }, 'NCS Log');
             });

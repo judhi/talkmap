@@ -1978,6 +1978,45 @@ app.get('/eqsl/ncs-photo/:call', (req, res) => {
   return res.send(rec.ncsImgBuf);
 });
 
+// Public (scoped strictly to logged callers of active events with allowCallerPhoto enabled)
+app.get('/eqsl/caller-qrz-photo', async (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  try {
+    const owner = stripEqslBaseCall(req.query.owner || '');
+    const caller = stripEqslBaseCall(req.query.call || '');
+    if (!owner || !caller) return res.status(400).json({ ok: false, error: 'Valid owner and caller callsigns are required.' });
+    const rec = pruneEqslOwner(owner);
+    if (!rec) return res.status(404).json({ ok: false, error: 'Event not found or expired.' });
+    if (!rec.meta.allowCallerPhoto) {
+      return res.status(403).json({ ok: false, error: 'Caller QRZ photos are not enabled for this event.' });
+    }
+    const matches = Array.isArray(rec.qsosByCall[caller]) ? rec.qsosByCall[caller] : [];
+    if (!matches.length) {
+      return res.status(404).json({ ok: false, error: 'Callsign not found in this event log.' });
+    }
+    if (!checkEqslImgFetchLimit(`caller:${req.ip || 'ip'}`)) {
+      return res.status(429).json({ ok: false, error: 'Too many requests. Please wait a moment and try again.' });
+    }
+    if (!process.env.QRZ_USER || !process.env.QRZ_PASS) {
+      return res.status(503).json({ ok: false, error: 'QRZ photo lookup is not configured on this server.' });
+    }
+    const profile = await fetchQrzProfile(caller);
+    if (profile.status !== 200 || !profile.payload || !profile.payload.image) {
+      return res.status(404).json({ ok: false, error: `No profile photo found on QRZ.com for ${caller}.` });
+    }
+    const imgUrl = String(profile.payload.image).replace(/^http:\/\//i, 'https://');
+    const fetched = await safeFetchRasterImage(imgUrl);
+    if (!fetched.ok) {
+      return res.status(fetched.status || 502).json({ ok: false, error: fetched.error || 'Could not download QRZ photo.' });
+    }
+    res.setHeader('Content-Type', fetched.mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.send(fetched.buf);
+  } catch {
+    return res.status(502).json({ ok: false, error: 'Could not load caller QRZ photo.' });
+  }
+});
+
 // Owner-authenticated: safely fetch a remote HTTPS image URL into a verified data URL for the 16:10 cropper
 app.post('/eqsl/fetch-image', express.json({ limit: '4kb' }), async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -2129,8 +2168,10 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
         ? String(body.cardTheme).toLowerCase()
         : 'midnight';
       const hostGrid = normalizeEqslGrid(body.hostGrid);
-      if ((cardStyle === 'globe' || cardStyle === 'world') && !hostGrid) {
-        return res.status(400).json({ ok: false, error: 'Enter a valid 4- or 6-character Maidenhead grid locator (e.g. LL75NB) for Globe or World Map cards.' });
+      const allowCallerDesign = Boolean(body.allowCallerDesign);
+      const allowCallerPhoto = Boolean(body.allowCallerPhoto);
+      if ((cardStyle === 'globe' || cardStyle === 'world' || allowCallerDesign) && !hostGrid) {
+        return res.status(400).json({ ok: false, error: 'Enter a valid 4- or 6-character Maidenhead grid locator (e.g. LL75NB) for Globe/World Map or caller design selection.' });
       }
       const ncsPhotoShape = EQSL_NCS_PHOTO_SHAPES.has(String(body.ncsPhotoShape || '').toLowerCase())
         ? String(body.ncsPhotoShape).toLowerCase()
@@ -2172,6 +2213,9 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
         cardStyle,
         cardTheme,
         hostGrid,
+        hasImage: Boolean(parsedImg.buf),
+        allowCallerDesign,
+        allowCallerPhoto,
         ncsPhotoShape: ncsImgBuf ? ncsPhotoShape : 'none',
         hasNcsPhoto: Boolean(ncsImgBuf),
         ncsPhotoMime,
@@ -2237,6 +2281,91 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
     });
   } catch (err) {
     return res.status(502).json({ ok: false, error: err instanceof Error ? err.message : 'eQSL relay error' });
+  }
+});
+
+// Owner-authenticated: update card design, theme, grid, photo, NCS badge & caller options while event is live
+app.post('/eqsl/update-design', express.json({ limit: '1500kb' }), async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const check = await resolveEqslOwnerAuth(req);
+    if (!check.ok) return res.status(check.status || 401).json({ ok: false, error: check.error });
+    const owner = check.ownerCallsign;
+    const existing = pruneEqslOwner(owner);
+    if (!existing) {
+      return res.status(404).json({ ok: false, error: 'No active event found to update.' });
+    }
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const cardStyle = EQSL_CARD_STYLES.has(String(body.cardStyle || '').toLowerCase())
+      ? String(body.cardStyle).toLowerCase()
+      : (existing.meta.cardStyle || 'photo');
+    const cardTheme = EQSL_CARD_THEMES.has(String(body.cardTheme || '').toLowerCase())
+      ? String(body.cardTheme).toLowerCase()
+      : (existing.meta.cardTheme || 'midnight');
+    const hostGrid = body.hostGrid !== undefined
+      ? normalizeEqslGrid(body.hostGrid)
+      : normalizeEqslGrid(existing.meta.hostGrid);
+    const allowCallerDesign = body.allowCallerDesign !== undefined
+      ? Boolean(body.allowCallerDesign)
+      : Boolean(existing.meta.allowCallerDesign);
+    const allowCallerPhoto = body.allowCallerPhoto !== undefined
+      ? Boolean(body.allowCallerPhoto)
+      : Boolean(existing.meta.allowCallerPhoto);
+    if ((cardStyle === 'globe' || cardStyle === 'world' || allowCallerDesign) && !hostGrid) {
+      return res.status(400).json({ ok: false, error: 'Enter a valid 4- or 6-character Maidenhead grid locator (e.g. LL75NB) for Globe/World Map or caller design selection.' });
+    }
+
+    let nextImgBuf = existing.imgBuf || null;
+    let nextImgMime = existing.meta.imageMime || '';
+    if (body.imageDataUrl) {
+      const parsedImg = decodeEqslDataUrl(body.imageDataUrl);
+      if (!parsedImg.ok) {
+        return res.status(parsedImg.status || 400).json({ ok: false, error: parsedImg.error });
+      }
+      nextImgBuf = parsedImg.buf;
+      nextImgMime = parsedImg.mime;
+    }
+    if (cardStyle === 'photo' && !nextImgBuf) {
+      return res.status(400).json({ ok: false, error: 'Upload or load a background photo before switching to Photo card design.' });
+    }
+
+    const reqShape = EQSL_NCS_PHOTO_SHAPES.has(String(body.ncsPhotoShape || '').toLowerCase())
+      ? String(body.ncsPhotoShape).toLowerCase()
+      : (existing.meta.ncsPhotoShape || 'none');
+    let nextNcsBuf = existing.ncsImgBuf || null;
+    let nextNcsMime = existing.meta.ncsPhotoMime || '';
+    if (reqShape !== 'none' && body.ncsPhotoDataUrl) {
+      const parsedNcs = decodeEqslDataUrl(body.ncsPhotoDataUrl);
+      if (!parsedNcs.ok) {
+        return res.status(parsedNcs.status || 400).json({ ok: false, error: parsedNcs.error });
+      }
+      nextNcsBuf = parsedNcs.buf;
+      nextNcsMime = parsedNcs.mime;
+    }
+    const finalNcsShape = (reqShape !== 'none' && nextNcsBuf) ? reqShape : 'none';
+
+    const meta = {
+      ...existing.meta,
+      cardStyle,
+      cardTheme,
+      hostGrid,
+      hasImage: Boolean(nextImgBuf),
+      imageMime: nextImgMime,
+      allowCallerDesign,
+      allowCallerPhoto,
+      ncsPhotoShape: finalNcsShape,
+      hasNcsPhoto: Boolean(finalNcsShape !== 'none' && nextNcsBuf),
+      ncsPhotoMime: nextNcsBuf ? nextNcsMime : '',
+    };
+    eqslStore.set(owner, {
+      ...existing,
+      meta,
+      imgBuf: nextImgBuf,
+      ncsImgBuf: nextNcsBuf,
+    });
+    return res.json({ ok: true, event: meta });
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err instanceof Error ? err.message : 'Could not update event design.' });
   }
 });
 
