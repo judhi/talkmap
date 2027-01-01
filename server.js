@@ -1,5 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -1077,6 +1079,190 @@ function decodeEqslDataUrl(dataUrl) {
   return { ok: true, mime: realMime, buf };
 }
 
+const EQSL_URL_MAX_BYTES = 3 * 1024 * 1024; // 3 MB remote image cap
+const EQSL_CARD_STYLES = new Set(['photo', 'globe', 'world']);
+const EQSL_CARD_THEMES = new Set(['midnight', 'ocean', 'emerald', 'light']);
+const EQSL_NCS_PHOTO_SHAPES = new Set(['none', 'rounded', 'circle']);
+const eqslImgFetchRl = new Map(); // owner -> { count, windowStart }
+
+function checkEqslImgFetchLimit(owner) {
+  const now = Date.now();
+  const cur = eqslImgFetchRl.get(owner);
+  if (!cur || now - cur.windowStart >= 60000) {
+    eqslImgFetchRl.set(owner, { count: 1, windowStart: now });
+    return true;
+  }
+  if (cur.count >= 10) return false;
+  cur.count++;
+  return true;
+}
+
+function isBlockedIpAddress(ip) {
+  const raw = String(ip || '').trim().toLowerCase();
+  if (!raw) return true;
+  const kind = net.isIP(raw);
+  if (kind === 4) {
+    const parts = raw.split('.').map(Number);
+    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true; // unspecified, RFC1918, loopback
+    if (a === 169 && b === 254) return true; // link-local / cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+    if (a === 192 && b === 168) return true; // RFC1918
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    if (a >= 224) return true; // multicast / reserved
+    return false;
+  }
+  if (kind === 6) {
+    if (raw === '::' || raw === '::1') return true;
+    if (raw.startsWith('::ffff:')) {
+      return isBlockedIpAddress(raw.slice(7));
+    }
+    if (raw.startsWith('fc') || raw.startsWith('fd')) return true; // ULA
+    if (raw.startsWith('fe8') || raw.startsWith('fe9') || raw.startsWith('fea') || raw.startsWith('feb')) return true; // link-local
+    if (raw.startsWith('ff')) return true; // multicast
+    return false;
+  }
+  return true;
+}
+
+async function validateSafeImageUrl(rawUrl) {
+  let u;
+  try {
+    u = new URL(String(rawUrl || '').trim());
+  } catch {
+    return { ok: false, status: 400, error: 'Enter a valid HTTPS image URL.' };
+  }
+  if (u.protocol !== 'https:') {
+    return { ok: false, status: 400, error: 'Only HTTPS image URLs are allowed.' };
+  }
+  if (u.username || u.password) {
+    return { ok: false, status: 400, error: 'Image URLs must not contain embedded credentials.' };
+  }
+  if (u.port && u.port !== '443') {
+    return { ok: false, status: 400, error: 'Only standard HTTPS port (443) URLs are allowed.' };
+  }
+  const host = String(u.hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
+  if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+    return { ok: false, status: 400, error: 'That hostname is not allowed.' };
+  }
+  if (net.isIP(host)) {
+    if (isBlockedIpAddress(host)) {
+      return { ok: false, status: 400, error: 'Private or local network IP addresses are blocked.' };
+    }
+    return { ok: true, url: u.toString() };
+  }
+  let addrs = [];
+  try {
+    addrs = await dns.lookup(host, { all: true });
+  } catch {
+    return { ok: false, status: 400, error: 'Could not resolve the image hostname.' };
+  }
+  if (!addrs.length || addrs.some((a) => isBlockedIpAddress(a.address))) {
+    return { ok: false, status: 400, error: 'That hostname resolves to a blocked private or local address.' };
+  }
+  return { ok: true, url: u.toString() };
+}
+
+async function safeFetchRasterImage(rawUrl) {
+  let currentUrl = String(rawUrl || '').trim();
+  for (let hop = 0; hop <= 3; hop++) {
+    const check = await validateSafeImageUrl(currentUrl);
+    if (!check.ok) return check;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    let res;
+    try {
+      res = await fetch(check.url, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: ctrl.signal,
+        headers: {
+          Accept: 'image/webp,image/png,image/jpeg;q=0.9,*/*;q=0.1',
+          'User-Agent': 'TalkMap-eQSL/1.0',
+        },
+      });
+    } catch {
+      clearTimeout(timer);
+      return { ok: false, status: 502, error: 'Could not fetch image URL (timed out or unreachable).' };
+    }
+    clearTimeout(timer);
+
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      if (!loc || hop === 3) {
+        return { ok: false, status: 400, error: 'Image URL redirected too many times or had an invalid redirect.' };
+      }
+      try {
+        currentUrl = new URL(loc, check.url).toString();
+      } catch {
+        return { ok: false, status: 400, error: 'Invalid redirect URL.' };
+      }
+      continue;
+    }
+
+    if (!res.ok) {
+      return { ok: false, status: 502, error: `Remote server returned HTTP ${res.status} for that image.` };
+    }
+
+    const ct = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!new Set(['image/jpeg', 'image/png', 'image/webp']).has(ct)) {
+      return { ok: false, status: 415, error: 'URL must point directly to a PNG, JPG, or WebP image (SVG/HTML blocked).' };
+    }
+    const lenHdr = Number(res.headers.get('content-length') || 0);
+    if (lenHdr > EQSL_URL_MAX_BYTES) {
+      return { ok: false, status: 413, error: 'Remote image exceeds the 3 MB download limit.' };
+    }
+
+    const chunks = [];
+    let total = 0;
+    const reader = res.body && res.body.getReader ? res.body.getReader() : null;
+    if (reader) {
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > EQSL_URL_MAX_BYTES) {
+            reader.cancel().catch(() => {});
+            return { ok: false, status: 413, error: 'Remote image exceeds the 3 MB download limit.' };
+          }
+          chunks.push(Buffer.from(value));
+        }
+      } catch {
+        return { ok: false, status: 502, error: 'Failed while downloading remote image.' };
+      }
+    } else {
+      const ab = await res.arrayBuffer();
+      if (ab.byteLength > EQSL_URL_MAX_BYTES) {
+        return { ok: false, status: 413, error: 'Remote image exceeds the 3 MB download limit.' };
+      }
+      chunks.push(Buffer.from(ab));
+    }
+
+    const buf = Buffer.concat(chunks);
+    const realMime = verifyImageMagicBytes(buf);
+    if (!realMime) {
+      return { ok: false, status: 415, error: 'Downloaded file is not a valid PNG, JPG, or WebP image.' };
+    }
+    return {
+      ok: true,
+      mime: realMime,
+      buf,
+      dataUrl: `data:${realMime};base64,${buf.toString('base64')}`,
+    };
+  }
+  return { ok: false, status: 400, error: 'Could not load image URL.' };
+}
+
+function normalizeEqslGrid(raw) {
+  const g = String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!g) return '';
+  if (/^[A-R]{2}[0-9]{2}([A-X]{2})?$/.test(g)) return g;
+  if (g.length >= 6 && /^[A-R]{2}[0-9]{2}[A-X]{2}/.test(g)) return g.slice(0, 6);
+  return '';
+}
+
 function eqslDedupKey(baseCall, band, mode, qsoDate, timeOn) {
   const b = String(band || '').trim().toLowerCase();
   const m = String(mode || '').trim().toUpperCase().split(':')[0];
@@ -1779,6 +1965,66 @@ app.get('/eqsl/image/:call', (req, res) => {
   return res.send(rec.imgBuf);
 });
 
+// Public verified NCS portrait image (rounded square or circle badge)
+app.get('/eqsl/ncs-photo/:call', (req, res) => {
+  const owner = stripEqslBaseCall(req.params.call);
+  const rec = owner ? pruneEqslOwner(owner) : null;
+  if (!rec || !rec.ncsImgBuf) return res.status(404).send('NCS photo not found');
+  const mime = verifyImageMagicBytes(rec.ncsImgBuf);
+  if (!mime) return res.status(415).send('Invalid stored image');
+  res.setHeader('Content-Type', mime);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  return res.send(rec.ncsImgBuf);
+});
+
+// Owner-authenticated: safely fetch a remote HTTPS image URL into a verified data URL for the 16:10 cropper
+app.post('/eqsl/fetch-image', express.json({ limit: '4kb' }), async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const check = await resolveEqslOwnerAuth(req);
+    if (!check.ok) return res.status(check.status || 401).json({ ok: false, error: check.error });
+    if (!checkEqslImgFetchLimit(check.ownerCallsign)) {
+      return res.status(429).json({ ok: false, error: 'Too many image fetches. Please wait a minute and try again.' });
+    }
+    const rawUrl = String((req.body && req.body.url) || '').trim();
+    const fetched = await safeFetchRasterImage(rawUrl);
+    if (!fetched.ok) return res.status(fetched.status || 400).json({ ok: false, error: fetched.error });
+    return res.json({ ok: true, mime: fetched.mime, dataUrl: fetched.dataUrl });
+  } catch {
+    return res.status(502).json({ ok: false, error: 'Could not load remote image.' });
+  }
+});
+
+// Owner-authenticated: load authenticated host's own QRZ.com portrait safely as a verified data URL
+app.get('/eqsl/host-qrz-photo', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const check = await resolveEqslOwnerAuth(req);
+    if (!check.ok) return res.status(check.status || 401).json({ ok: false, error: check.error });
+    if (!process.env.QRZ_USER || !process.env.QRZ_PASS) {
+      return res.status(503).json({ ok: false, error: 'QRZ XML lookup credentials are not configured on this server.' });
+    }
+    const profile = await fetchQrzProfile(check.ownerCallsign);
+    if (profile.status !== 200 || !profile.payload || !profile.payload.image) {
+      return res.status(404).json({ ok: false, error: `No profile photo found on QRZ.com for ${check.ownerCallsign}.` });
+    }
+    const imgUrl = String(profile.payload.image).replace(/^http:\/\//i, 'https://');
+    const fetched = await safeFetchRasterImage(imgUrl);
+    if (!fetched.ok) {
+      return res.status(fetched.status || 502).json({ ok: false, error: fetched.error || 'Could not download QRZ photo.' });
+    }
+    return res.json({
+      ok: true,
+      mime: fetched.mime,
+      dataUrl: fetched.dataUrl,
+      grid: profile.payload.grid || '',
+    });
+  } catch {
+    return res.status(502).json({ ok: false, error: 'Could not load QRZ profile photo.' });
+  }
+});
+
 // Public single-station lookup (never dumps full log)
 app.get('/eqsl/lookup', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -1876,10 +2122,39 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
       if (!dateCheck.ok) {
         return res.status(400).json({ ok: false, error: dateCheck.error });
       }
-      const parsedImg = decodeEqslDataUrl(body.imageDataUrl);
-      if (!parsedImg.ok) {
-        return res.status(parsedImg.status || 400).json({ ok: false, error: parsedImg.error });
+      const cardStyle = EQSL_CARD_STYLES.has(String(body.cardStyle || '').toLowerCase())
+        ? String(body.cardStyle).toLowerCase()
+        : 'photo';
+      const cardTheme = EQSL_CARD_THEMES.has(String(body.cardTheme || '').toLowerCase())
+        ? String(body.cardTheme).toLowerCase()
+        : 'midnight';
+      const hostGrid = normalizeEqslGrid(body.hostGrid);
+      if ((cardStyle === 'globe' || cardStyle === 'world') && !hostGrid) {
+        return res.status(400).json({ ok: false, error: 'Enter a valid 4- or 6-character Maidenhead grid locator (e.g. LL75NB) for Globe or World Map cards.' });
       }
+      const ncsPhotoShape = EQSL_NCS_PHOTO_SHAPES.has(String(body.ncsPhotoShape || '').toLowerCase())
+        ? String(body.ncsPhotoShape).toLowerCase()
+        : 'none';
+
+      let parsedImg = { ok: true, mime: '', buf: null };
+      if (cardStyle === 'photo') {
+        parsedImg = decodeEqslDataUrl(body.imageDataUrl);
+        if (!parsedImg.ok) {
+          return res.status(parsedImg.status || 400).json({ ok: false, error: parsedImg.error });
+        }
+      }
+
+      let ncsImgBuf = null;
+      let ncsPhotoMime = '';
+      if (ncsPhotoShape !== 'none' && body.ncsPhotoDataUrl) {
+        const parsedNcs = decodeEqslDataUrl(body.ncsPhotoDataUrl);
+        if (!parsedNcs.ok) {
+          return res.status(parsedNcs.status || 400).json({ ok: false, error: parsedNcs.error });
+        }
+        ncsImgBuf = parsedNcs.buf;
+        ncsPhotoMime = parsedNcs.mime;
+      }
+
       const sanitized = sanitizeEqslQsos(body.qsos || [], pNorm);
       const utcDateStr = new Date(now).toISOString().slice(0, 10).replace(/-/g, '');
       const meta = {
@@ -1894,6 +2169,12 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
         expiresAt: dateCheck.expiresAt,
         qsoCount: sanitized.qsoCount,
         uniqueCallCount: sanitized.uniqueCallCount,
+        cardStyle,
+        cardTheme,
+        hostGrid,
+        ncsPhotoShape: ncsImgBuf ? ncsPhotoShape : 'none',
+        hasNcsPhoto: Boolean(ncsImgBuf),
+        ncsPhotoMime,
         imageMime: parsedImg.mime,
         prizeTotal: 0,
         prizesDrawn: false,
@@ -1903,6 +2184,7 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
         meta,
         qsosByCall: sanitized.byCall,
         imgBuf: parsedImg.buf,
+        ncsImgBuf,
         prizes: null,
       });
       return res.json({
@@ -1943,6 +2225,7 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
       meta,
       qsosByCall: sanitized.byCall,
       imgBuf: existing.imgBuf,
+      ncsImgBuf: existing.ncsImgBuf || null,
       prizes: existing.prizes,
     });
     return res.json({

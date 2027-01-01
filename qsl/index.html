@@ -350,6 +350,7 @@
     </footer>
   </main>
 
+  <script src="../eqsl-card.js?v=v1"></script>
   <script>
     (function () {
       'use strict';
@@ -368,6 +369,9 @@
         event: null,
         imgEl: null,
         imgObjUrl: '',
+        ncsImgEl: null,
+        ncsImgObjUrl: '',
+        rings: [],
         matches: [],
         activeIdx: 0,
         prize: null
@@ -447,128 +451,50 @@
         }
       }
 
+      async function loadNcsPhoto(owner) {
+        try {
+          const res = await fetch(`${API_BASE}/eqsl/ncs-photo/${encodeURIComponent(owner)}?t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) return null;
+          const blob = await res.blob();
+          const objUrl = URL.createObjectURL(blob);
+          const img = new Image();
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = objUrl;
+          });
+          if (activeState.ncsImgObjUrl) URL.revokeObjectURL(activeState.ncsImgObjUrl);
+          activeState.ncsImgObjUrl = objUrl;
+          activeState.ncsImgEl = img;
+          return img;
+        } catch {
+          return null;
+        }
+      }
+
+      function clearLoadedImages() {
+        if (activeState.imgObjUrl) {
+          URL.revokeObjectURL(activeState.imgObjUrl);
+          activeState.imgObjUrl = '';
+        }
+        activeState.imgEl = null;
+        if (activeState.ncsImgObjUrl) {
+          URL.revokeObjectURL(activeState.ncsImgObjUrl);
+          activeState.ncsImgObjUrl = '';
+        }
+        activeState.ncsImgEl = null;
+      }
+
       function drawCard(canvas, ev, q, img, prize) {
-        const ctx = canvas.getContext('2d');
-        const W = canvas.width;
-        const H = canvas.height;
-        const bandH = Math.round(H * 0.33);
-        const topH = H - bandH;
-        const isWinner = Boolean(prize && prize.serial);
-
-        ctx.clearRect(0, 0, W, H);
-        ctx.fillStyle = '#0a121c';
-        ctx.fillRect(0, 0, W, H);
-
-        if (img && img.width > 0 && img.height > 0) {
-          const imgRatio = img.width / img.height;
-          const targetRatio = W / H;
-          let sx = 0, sy = 0, sw = img.width, sh = img.height;
-          if (imgRatio > targetRatio) {
-            sw = img.height * targetRatio;
-            sx = (img.width - sw) / 2;
-          } else {
-            sh = img.width / targetRatio;
-            sy = (img.height - sh) / 2;
-          }
-          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
-        } else {
-          const g = ctx.createLinearGradient(0, 0, W, H);
-          g.addColorStop(0, '#0f2033');
-          g.addColorStop(1, '#09111a');
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, W, H);
-        }
-
-        const topGrad = ctx.createLinearGradient(0, 0, 0, 110);
-        topGrad.addColorStop(0, 'rgba(7, 12, 18, 0.82)');
-        topGrad.addColorStop(1, 'rgba(7, 12, 18, 0)');
-        ctx.fillStyle = topGrad;
-        ctx.fillRect(0, 0, W, 110);
-
-        const evTitle = String(ev.eventName || 'SES / Net Event');
-        const evCode = String(ev.eventCode || '');
-        const hostCall = String(ev.ownerCallsign || '').toUpperCase();
-
-        ctx.fillStyle = '#f1f5f9';
-        ctx.font = '700 28px "Plus Jakarta Sans", -apple-system, sans-serif';
-        ctx.fillText(evTitle, 40, 48, W - 360);
-
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
-        ctx.font = '500 17px "IBM Plex Mono", ui-monospace, monospace';
-        ctx.textAlign = 'right';
-        ctx.fillText(`${evCode}  ·  de ${hostCall}`, W - 40, 46);
-        ctx.textAlign = 'left';
-
-        ctx.fillStyle = 'rgba(11, 17, 23, 0.90)';
-        ctx.fillRect(0, topH, W, bandH);
-
-        ctx.fillStyle = isWinner ? '#f59e0b' : '#2f455c';
-        ctx.fillRect(0, topH, W, isWinner ? 4 : 2);
-
-        if (isWinner) {
-          ctx.strokeStyle = 'rgba(245, 158, 11, 0.72)';
-          ctx.lineWidth = 6;
-          ctx.strokeRect(3, 3, W - 6, H - 6);
-        }
-
-        const callText = String(q.call || '').toUpperCase();
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '700 58px "IBM Plex Mono", ui-monospace, monospace';
-        ctx.fillText(callText, 40, topH + 74);
-
-        const opName = String(q.name || '').trim();
-        if (opName) {
-          ctx.fillStyle = '#9fb2c7';
-          ctx.font = '500 21px "Plus Jakarta Sans", -apple-system, sans-serif';
-          ctx.fillText(opName.slice(0, 34), 40, topH + 106);
-        }
-
-        ctx.textAlign = 'right';
-        const seqLabel = q.seq ? `Seq #${String(q.seq).padStart(3, '0')}` : '';
-        ctx.fillStyle = '#34d399';
-        ctx.font = '700 24px "Plus Jakarta Sans", -apple-system, sans-serif';
-        ctx.fillText(seqLabel ? `QSO Confirmed  ·  ${seqLabel}` : 'QSO Confirmed', W - 40, topH + 56);
-
-        if (isWinner) {
-          const totalPad = String(prize.total || 0).padStart(3, '0');
-          ctx.fillStyle = '#fbbf24';
-          ctx.font = '700 22px "IBM Plex Mono", ui-monospace, monospace';
-          ctx.fillText(`Door Prize Winner  ·  Prize No. ${prize.serial} / ${totalPad}`, W - 40, topH + 92);
-        } else {
-          ctx.fillStyle = '#94a3b8';
-          ctx.font = '500 17px "Plus Jakarta Sans", -apple-system, sans-serif';
-          ctx.fillText('Issued via TalkMap NCS  ·  Verified QRZ.com Log', W - 40, topH + 92);
-        }
-        ctx.textAlign = 'left';
-
-        const specY = topH + 132;
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-        ctx.fillRect(40, specY, W - 80, 1);
-
-        const modeLabel = q.submode ? `${q.mode || 'DV'}/${q.submode}` : (q.mode || '—');
-        const cols = [
-          { label: 'UTC DATE', val: fmtDate(q.qso_date) },
-          { label: 'TIME', val: fmtTime(q.time_on) },
-          { label: 'BAND', val: q.band || '—' },
-          { label: 'MODE', val: modeLabel },
-          { label: 'FREQ (MHz)', val: q.freq || '—' },
-          { label: 'RST S/R', val: `${q.rst_sent || '59'} / ${q.rst_rcvd || '59'}` },
-          { label: 'GRID', val: q.gridsquare || '—' }
-        ];
-        const colW = (W - 80) / cols.length;
-        for (let i = 0; i < cols.length; i++) {
-          const x = 40 + i * colW;
-          ctx.fillStyle = '#94a3b8';
-          ctx.font = '600 13px "Plus Jakarta Sans", -apple-system, sans-serif';
-          ctx.fillText(cols[i].label, x, specY + 30);
-          ctx.fillStyle = '#f1f5f9';
-          ctx.font = '700 22px "IBM Plex Mono", ui-monospace, monospace';
-          ctx.fillText(String(cols[i].val), x, specY + 62, colW - 10);
-        }
-
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
-        ctx.font = '500 13px "Plus Jakarta Sans", -apple-system, sans-serif';
-        ctx.fillText(`To: ${callText}  ·  ${evTitle}  ·  7-day temporary eQSL certificate`, 40, H - 18);
+        if (!window.__tmEqslCard || !window.__tmEqslCard.drawCard) return;
+        window.__tmEqslCard.drawCard(canvas, {
+          event: ev,
+          qso: q,
+          bgImg: img,
+          ncsImg: activeState.ncsImgEl,
+          rings: activeState.rings,
+          prize
+        });
       }
 
       function downloadCanvas(canvas, format) {
@@ -708,11 +634,25 @@
             );
             return;
           }
+          clearLoadedImages();
           activeState.event = data.event;
           activeState.matches = matches;
           activeState.activeIdx = 0;
           activeState.prize = data.prize || null;
-          await loadEventImage(owner);
+
+          const cardStyle = String(data.event.cardStyle || 'photo').toLowerCase();
+          const tasks = [];
+          if (cardStyle === 'globe' || cardStyle === 'world') {
+            if (window.__tmEqslCard && window.__tmEqslCard.loadWorldRings) {
+              tasks.push(window.__tmEqslCard.loadWorldRings().then(r => { activeState.rings = Array.isArray(r) ? r : []; }));
+            }
+          } else {
+            tasks.push(loadEventImage(owner));
+          }
+          if (data.event.hasNcsPhoto && data.event.ncsPhotoShape && data.event.ncsPhotoShape !== 'none') {
+            tasks.push(loadNcsPhoto(owner));
+          }
+          await Promise.all(tasks);
           renderResultCard();
         } catch {
           showMessage(

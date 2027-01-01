@@ -905,6 +905,68 @@
       background: #f8fafc;
       border-top: 1px solid #e2e8f0;
       color: #475569;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .ncs-modal.eqsl-wide .ev-ftr-hint {
+      color: #475569;
+      font-size: 12px;
+      line-height: 1.4;
+      margin: 0;
+    }
+    .ncs-modal.eqsl-wide .ev-ftr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+    }
+    .ncs-modal.eqsl-wide .ev-theme-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .ncs-modal.eqsl-wide .ev-theme-btn {
+      padding: 5px 10px;
+      font-size: 12px;
+      gap: 7px;
+      border-radius: 6px;
+      background: #ffffff;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+    }
+    .ncs-modal.eqsl-wide .ev-theme-btn.is-active {
+      border-color: #0369a1;
+      background: #f0f9ff;
+      color: #0f172a;
+      box-shadow: 0 0 0 1px #0369a1;
+    }
+    .ncs-modal.eqsl-wide .ev-theme-swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid rgba(15, 23, 42, 0.25);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .ncs-modal.eqsl-wide .ev-preview-panel {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #f8fafc;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ncs-modal.eqsl-wide .ev-preview-frame {
+      width: 100%;
+      max-width: 720px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      overflow: hidden;
+      background: #0f172a;
+      margin: 0 auto;
     }
     .ncs-modal.eqsl-wide input[type="text"],
     .ncs-modal.eqsl-wide input[type="date"],
@@ -1710,23 +1772,96 @@
           </div>
 
           <div class="eqsl-section">
-            <div class="ev-sec-title">Card Photo (16:10)</div>
-            <div class="ncs-hint">Upload a PNG, JPG, or WebP photo. Drag inside the frame to reposition and use the zoom slider to crop.</div>
-            <div class="eqsl-row">
-              <input type="file" id="eqslBgFile" accept="image/jpeg,image/png,image/webp" />
-              <span class="ncs-hint" id="eqslImgSizeNote"></span>
+            <div class="eqsl-row" style="justify-content:space-between;">
+              <div class="ev-sec-title">Card Design</div>
+              <div class="ev-filter-group" role="group" aria-label="eQSL card design">
+                <button type="button" class="is-active" data-card-style="photo" id="eqslStylePhotoBtn">Photo</button>
+                <button type="button" data-card-style="globe" id="eqslStyleGlobeBtn">Globe</button>
+                <button type="button" data-card-style="world" id="eqslStyleWorldBtn">World Map</button>
+              </div>
             </div>
-            <div class="eqsl-crop-frame" id="eqslCropFrame" title="Drag to reposition photo">
-              <canvas class="eqsl-canvas" id="eqslHostPreviewCanvas" width="1280" height="800"></canvas>
+
+            <!-- Photo design controls -->
+            <div id="evPhotoControls" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="ncs-hint">Upload a PNG, JPG, or WebP photo or load one from an HTTPS image URL. Drag inside the frame to reposition and zoom to crop (16:10).</div>
+              <div class="eqsl-row">
+                <input type="file" id="eqslBgFile" accept="image/jpeg,image/png,image/webp" />
+                <span class="ncs-hint" id="eqslImgSizeNote"></span>
+              </div>
+              <div class="eqsl-row" style="flex-wrap:nowrap;">
+                <input type="text" id="eqslBgUrl" inputmode="url" placeholder="https://example.com/qsl-background.jpg" style="flex:1;min-width:180px;" autocomplete="off" />
+                <button type="button" class="btn-sm" id="eqslLoadUrlBtn">Load URL</button>
+              </div>
+              <div class="eqsl-crop-frame" id="eqslCropFrame" title="Drag to reposition photo">
+                <canvas class="eqsl-canvas" id="eqslHostPreviewCanvas" width="1280" height="800"></canvas>
+              </div>
+              <div class="ev-crop-toolbar" id="eqslCropToolbar" style="display:none;">
+                <label class="eqsl-row" style="gap:6px;font-size:12px;color:#334155;">
+                  <span>Zoom</span>
+                  <input type="range" id="eqslCropZoom" min="1" max="3" step="0.02" value="1" />
+                  <span class="eqsl-mono" id="eqslCropZoomVal">1.0×</span>
+                </label>
+                <button type="button" class="btn-sm" id="eqslCropResetBtn">Reset Frame</button>
+                <span class="ncs-hint">Drag photo to reposition</span>
+              </div>
             </div>
-            <div class="ev-crop-toolbar" id="eqslCropToolbar" style="display:none;">
-              <label class="eqsl-row" style="gap:6px;font-size:12px;color:#334155;">
-                <span>Zoom</span>
-                <input type="range" id="eqslCropZoom" min="1" max="3" step="0.02" value="1" />
-                <span class="eqsl-mono" id="eqslCropZoomVal">1.0×</span>
-              </label>
-              <button type="button" class="btn-sm" id="eqslCropResetBtn">Reset Frame</button>
-              <span class="ncs-hint">Drag photo to reposition</span>
+
+            <!-- Globe / World Map design controls -->
+            <div id="evMapControls" style="display:none;flex-direction:column;gap:10px;">
+              <div class="ncs-hint">Plots your station and each caller connected with a dashed great-circle path and distance. No photo upload required.</div>
+              <div class="ev-grid-2" style="align-items:end;">
+                <label>
+                  <span class="ev-field-lbl">Host Grid Locator (Maidenhead) <span style="color:#b91c1c;">*</span></span>
+                  <input type="text" id="evCreateHostGrid" maxlength="6" style="width:100%;text-transform:uppercase;" class="eqsl-mono" placeholder="e.g. LL75NB" autocomplete="off" />
+                </label>
+                <div class="ncs-hint" id="evHostGridNote" style="padding-bottom:6px;">4- or 6-character locator (prefilled from Settings).</div>
+              </div>
+              <div>
+                <span class="ev-field-lbl">Color Theme</span>
+                <div class="ev-theme-row" id="eqslThemeRow">
+                  <button type="button" class="ev-theme-btn is-active" data-card-theme="midnight"><span class="ev-theme-swatch" style="background:#0a1628;"></span>Midnight</button>
+                  <button type="button" class="ev-theme-btn" data-card-theme="ocean"><span class="ev-theme-swatch" style="background:#073147;"></span>Ocean</button>
+                  <button type="button" class="ev-theme-btn" data-card-theme="emerald"><span class="ev-theme-swatch" style="background:#0a2e24;"></span>Emerald</button>
+                  <button type="button" class="ev-theme-btn" data-card-theme="light"><span class="ev-theme-swatch" style="background:#e2e8f0;"></span>Light</button>
+                </div>
+              </div>
+              <div class="ev-preview-frame" style="max-width:640px;margin:0;">
+                <canvas class="eqsl-canvas" id="eqslMapPreviewCanvas" width="1280" height="800"></canvas>
+              </div>
+            </div>
+
+            <!-- Optional NCS QRZ Photo badge (applies to Photo, Globe, and World Map) -->
+            <div style="border-top:1px solid #e2e8f0;padding-top:10px;display:flex;flex-direction:column;gap:6px;">
+              <div class="eqsl-row" style="justify-content:space-between;">
+                <span class="ev-field-lbl" style="margin:0;">NCS QRZ Photo Badge (Optional)</span>
+                <div class="ev-filter-group" role="group" aria-label="NCS QRZ photo shape">
+                  <button type="button" class="is-active" data-ncs-shape="none" id="eqslNcsNoneBtn">None</button>
+                  <button type="button" data-ncs-shape="rounded" id="eqslNcsRoundedBtn">Rounded Square</button>
+                  <button type="button" data-ncs-shape="circle" id="eqslNcsCircleBtn">Circle</button>
+                </div>
+              </div>
+              <div class="ncs-hint" id="eqslNcsPhotoNote">Optionally show your profile photo from QRZ.com on the card.</div>
+            </div>
+
+            <!-- Explicit Preview Card action -->
+            <div class="eqsl-row" style="justify-content:flex-start;padding-top:4px;">
+              <button type="button" class="btn-sm" id="eqslPreviewCardBtn">Preview Card</button>
+            </div>
+
+            <!-- Inline full card preview panel -->
+            <div class="ev-preview-panel" id="eqslFullPreviewWrap" style="display:none;">
+              <div class="eqsl-row" style="justify-content:space-between;">
+                <span class="ev-sec-title" style="font-size:13px;">Finished Card Preview (sample QSO)</span>
+                <div class="eqsl-row" style="gap:10px;">
+                  <label class="ncs-check-lbl" style="font-size:12px;">
+                    <input type="checkbox" id="eqslPreviewPrizeChk" /> Show Prize Frame
+                  </label>
+                  <button type="button" class="btn-sm" id="eqslClosePreviewBtn">Close Preview</button>
+                </div>
+              </div>
+              <div class="ev-preview-frame">
+                <canvas class="eqsl-canvas" id="eqslFullPreviewCanvas" width="1280" height="800"></canvas>
+              </div>
             </div>
           </div>
         </div>
@@ -1884,16 +2019,19 @@
       </div>
 
       <div class="ncs-modal-ftr">
-        <span class="ncs-hint" style="margin-right:auto;" id="eqslFooterHint">Events auto-expire after their stop date (max 7 days). No QRZ keys or raw emails are stored.</span>
-        <button type="button" id="eqslSignOutBtn" style="display:none;">Sign Out</button>
-        <button type="button" id="eqslCancelBtn">Cancel</button>
-        <button type="button" class="ev-btn-primary" id="eqslCreatePublishBtn" style="display:none;">Publish Event</button>
+        <div class="ev-ftr-hint" id="eqslFooterHint">Events auto-expire after their stop date (max 7 days). No QRZ keys or raw emails are stored.</div>
+        <div class="ev-ftr-actions">
+          <button type="button" id="eqslSignOutBtn" style="display:none;">Sign Out</button>
+          <button type="button" id="eqslCancelBtn">Cancel</button>
+          <button type="button" class="ev-btn-primary" id="eqslCreatePublishBtn" style="display:none;">Publish Event</button>
+        </div>
       </div>
     </div>
   </div>
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <script src="services.js?v=v38"></script>
+  <script src="eqsl-card.js?v=v1"></script>
   <script>
     (function () {
       'use strict';
@@ -3614,6 +3752,8 @@
       const evCreateStart = document.getElementById('evCreateStart');
       const evCreateStop = document.getElementById('evCreateStop');
       const eqslBgFile = document.getElementById('eqslBgFile');
+      const eqslBgUrl = document.getElementById('eqslBgUrl');
+      const eqslLoadUrlBtn = document.getElementById('eqslLoadUrlBtn');
       const eqslImgSizeNote = document.getElementById('eqslImgSizeNote');
       const eqslCropFrame = document.getElementById('eqslCropFrame');
       const eqslHostPreviewCanvas = document.getElementById('eqslHostPreviewCanvas');
@@ -3621,6 +3761,24 @@
       const eqslCropZoom = document.getElementById('eqslCropZoom');
       const eqslCropZoomVal = document.getElementById('eqslCropZoomVal');
       const eqslCropResetBtn = document.getElementById('eqslCropResetBtn');
+      const evPhotoControls = document.getElementById('evPhotoControls');
+      const evMapControls = document.getElementById('evMapControls');
+      const eqslStylePhotoBtn = document.getElementById('eqslStylePhotoBtn');
+      const eqslStyleGlobeBtn = document.getElementById('eqslStyleGlobeBtn');
+      const eqslStyleWorldBtn = document.getElementById('eqslStyleWorldBtn');
+      const evCreateHostGrid = document.getElementById('evCreateHostGrid');
+      const evHostGridNote = document.getElementById('evHostGridNote');
+      const eqslThemeRow = document.getElementById('eqslThemeRow');
+      const eqslMapPreviewCanvas = document.getElementById('eqslMapPreviewCanvas');
+      const eqslNcsNoneBtn = document.getElementById('eqslNcsNoneBtn');
+      const eqslNcsRoundedBtn = document.getElementById('eqslNcsRoundedBtn');
+      const eqslNcsCircleBtn = document.getElementById('eqslNcsCircleBtn');
+      const eqslNcsPhotoNote = document.getElementById('eqslNcsPhotoNote');
+      const eqslPreviewCardBtn = document.getElementById('eqslPreviewCardBtn');
+      const eqslFullPreviewWrap = document.getElementById('eqslFullPreviewWrap');
+      const eqslFullPreviewCanvas = document.getElementById('eqslFullPreviewCanvas');
+      const eqslPreviewPrizeChk = document.getElementById('eqslPreviewPrizeChk');
+      const eqslClosePreviewBtn = document.getElementById('eqslClosePreviewBtn');
       const eqslCreatePublishBtn = document.getElementById('eqslCreatePublishBtn');
       const eqslCancelBtn = document.getElementById('eqslCancelBtn');
 
@@ -3694,6 +3852,14 @@
         lastStats: null,
         winnersViewFilter: 'all',
         // Cropper state (16:10 canvas = 1280x800)
+        cardStyle: 'photo',
+        cardTheme: 'midnight',
+        worldRings: [],
+        worldRingsLoading: false,
+        ncsPhotoShape: 'none',
+        ncsPhotoDataUrl: '',
+        ncsPhotoImg: null,
+        ncsPhotoLoading: false,
         cropImg: null,
         cropObjUrl: '',
         cropZoom: 1,
@@ -4010,6 +4176,301 @@
       };
       eqslCropFrame.addEventListener('pointerup', endCropDrag);
       eqslCropFrame.addEventListener('pointercancel', endCropDrag);
+
+      // ---- Card Design, Color Theme, Safe URL Load, NCS QRZ Photo & Full Preview ----
+      function loadLoadedImageFromSrc(src) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = src;
+        });
+      }
+
+      function getSamplePreviewEvent() {
+        const owner = getEqslActiveOwner() || eqslStripBase(store.getSnapshot().myCallsign || myCall) || 'A65IV';
+        const evName = evCreateName.value.trim() || 'Sample Net Event';
+        return {
+          ownerCallsign: owner,
+          eventName: evName,
+          eventCode: `${owner}-PREVIEW`,
+          cardStyle: eqslState.cardStyle,
+          cardTheme: eqslState.cardTheme,
+          hostGrid: evCreateHostGrid.value.trim().toUpperCase(),
+          ncsPhotoShape: eqslState.ncsPhotoImg ? eqslState.ncsPhotoShape : 'none'
+        };
+      }
+
+      function getSamplePreviewQso() {
+        const hostGrid = evCreateHostGrid.value.trim().toUpperCase();
+        // Pick a DX sample station opposite side of the globe so the dashed arc reads clearly
+        const hostField = hostGrid ? hostGrid.charCodeAt(0) : 76;
+        const sampleCaller = (hostField >= 71 && hostField <= 77) ? 'K1ABC' : 'G4XYZ';
+        const sampleGrid = (hostField >= 71 && hostField <= 77) ? 'FN42' : 'IO91';
+        const todayCompact = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        return {
+          call: sampleCaller,
+          name: 'Sample Operator',
+          seq: 1,
+          qso_date: todayCompact,
+          time_on: '1425',
+          band: '20m',
+          mode: 'DV',
+          submode: 'DMR',
+          freq: '14.200',
+          rst_sent: '59',
+          rst_rcvd: '59',
+          gridsquare: sampleGrid
+        };
+      }
+
+      function buildPhotoPreviewCanvas() {
+        const img = eqslState.cropImg;
+        if (!img || !img.width || !img.height) return null;
+        const W = 1280;
+        const H = 800;
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, W, H);
+        const coverScale = Math.max(W / img.width, H / img.height);
+        const scale = coverScale * eqslState.cropZoom;
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        const maxOffX = Math.max(0, (drawW - W) / 2);
+        const maxOffY = Math.max(0, (drawH - H) / 2);
+        const ox = Math.max(-maxOffX, Math.min(maxOffX, eqslState.cropOffX));
+        const oy = Math.max(-maxOffY, Math.min(maxOffY, eqslState.cropOffY));
+        ctx.drawImage(img, (W - drawW) / 2 + ox, (H - drawH) / 2 + oy, drawW, drawH);
+        return c;
+      }
+
+      function renderMapPreviewCanvas() {
+        const cardLib = window.__tmEqslCard;
+        if (!cardLib || !cardLib.drawCard) return;
+        const g = evCreateHostGrid.value.trim().toUpperCase();
+        if (!g) {
+          evHostGridNote.textContent = 'Enter a 4- or 6-character Maidenhead grid locator.';
+          evHostGridNote.style.color = '#92400e';
+        } else if (cardLib.isValidGrid(g)) {
+          evHostGridNote.textContent = `Valid grid (${g}) — dashed path shown with sample DX station.`;
+          evHostGridNote.style.color = '#15803d';
+        } else {
+          evHostGridNote.textContent = 'Invalid grid format (use e.g. LL75 or LL75NB).';
+          evHostGridNote.style.color = '#b91c1c';
+        }
+        cardLib.drawCard(eqslMapPreviewCanvas, {
+          event: getSamplePreviewEvent(),
+          qso: getSamplePreviewQso(),
+          ncsImg: eqslState.ncsPhotoImg,
+          rings: eqslState.worldRings,
+          prize: null
+        });
+      }
+
+      function renderFullPreviewCard() {
+        const cardLib = window.__tmEqslCard;
+        if (!cardLib || !cardLib.drawCard) return;
+        const bgCanvas = eqslState.cardStyle === 'photo' ? buildPhotoPreviewCanvas() : null;
+        const prize = eqslPreviewPrizeChk.checked ? { serial: '001', total: 5 } : null;
+        cardLib.drawCard(eqslFullPreviewCanvas, {
+          event: getSamplePreviewEvent(),
+          qso: getSamplePreviewQso(),
+          bgImg: bgCanvas,
+          ncsImg: eqslState.ncsPhotoImg,
+          rings: eqslState.worldRings,
+          prize
+        });
+      }
+
+      async function ensureWorldRingsLoaded() {
+        const cardLib = window.__tmEqslCard;
+        if (!cardLib || !cardLib.loadWorldRings) return;
+        if (eqslState.worldRings.length || eqslState.worldRingsLoading) return;
+        eqslState.worldRingsLoading = true;
+        const rings = await cardLib.loadWorldRings().catch(() => []);
+        eqslState.worldRingsLoading = false;
+        eqslState.worldRings = Array.isArray(rings) ? rings : [];
+        if (eqslState.cardStyle === 'globe' || eqslState.cardStyle === 'world') renderMapPreviewCanvas();
+        if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
+      }
+
+      function syncCardDesignUI() {
+        const style = eqslState.cardStyle;
+        eqslStylePhotoBtn.classList.toggle('is-active', style === 'photo');
+        eqslStyleGlobeBtn.classList.toggle('is-active', style === 'globe');
+        eqslStyleWorldBtn.classList.toggle('is-active', style === 'world');
+        evPhotoControls.style.display = style === 'photo' ? 'flex' : 'none';
+        evMapControls.style.display = (style === 'globe' || style === 'world') ? 'flex' : 'none';
+
+        eqslThemeRow.querySelectorAll('button[data-card-theme]').forEach(btn => {
+          btn.classList.toggle('is-active', btn.dataset.cardTheme === eqslState.cardTheme);
+        });
+
+        eqslNcsNoneBtn.classList.toggle('is-active', eqslState.ncsPhotoShape === 'none');
+        eqslNcsRoundedBtn.classList.toggle('is-active', eqslState.ncsPhotoShape === 'rounded');
+        eqslNcsCircleBtn.classList.toggle('is-active', eqslState.ncsPhotoShape === 'circle');
+
+        if (style === 'photo') {
+          drawCropperCanvas();
+        } else {
+          if (!evCreateHostGrid.value.trim()) {
+            const liveGrid = String(store.getSnapshot().homeGrid || '').trim().toUpperCase();
+            if (liveGrid && window.__tmEqslCard && window.__tmEqslCard.isValidGrid(liveGrid)) {
+              evCreateHostGrid.value = liveGrid;
+            }
+          }
+          renderMapPreviewCanvas();
+          ensureWorldRingsLoaded();
+        }
+        if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
+      }
+
+      [eqslStylePhotoBtn, eqslStyleGlobeBtn, eqslStyleWorldBtn].forEach(btn => {
+        btn.addEventListener('click', () => {
+          eqslState.cardStyle = btn.dataset.cardStyle || 'photo';
+          syncCardDesignUI();
+        });
+      });
+
+      eqslThemeRow.querySelectorAll('button[data-card-theme]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          eqslState.cardTheme = btn.dataset.cardTheme || 'midnight';
+          syncCardDesignUI();
+        });
+      });
+
+      evCreateHostGrid.addEventListener('input', () => {
+        const clean = evCreateHostGrid.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        if (evCreateHostGrid.value !== clean) evCreateHostGrid.value = clean;
+        if (eqslState.cardStyle === 'globe' || eqslState.cardStyle === 'world') renderMapPreviewCanvas();
+        if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
+      });
+
+      eqslLoadUrlBtn.addEventListener('click', async () => {
+        const rawUrl = eqslBgUrl.value.trim();
+        if (!rawUrl) {
+          eqslSetStatus(eqslHostStatus, 'Enter an HTTPS image URL first.', 'is-err');
+          eqslBgUrl.focus();
+          return;
+        }
+        if (!/^https:\/\//i.test(rawUrl)) {
+          eqslSetStatus(eqslHostStatus, 'Only HTTPS image URLs are allowed.', 'is-err');
+          return;
+        }
+        eqslLoadUrlBtn.disabled = true;
+        eqslLoadUrlBtn.textContent = 'Loading…';
+        eqslSetStatus(eqslHostStatus, 'Validating and loading image URL…', '');
+        const res = await eqslFetchJson('/eqsl/fetch-image', {
+          method: 'POST',
+          useKey: true,
+          body: { url: rawUrl }
+        });
+        eqslLoadUrlBtn.disabled = false;
+        eqslLoadUrlBtn.textContent = 'Load URL';
+        if (!res.ok) {
+          if (handleEqslSessionInvalid(res)) return;
+          eqslSetStatus(eqslHostStatus, res.error || 'Could not load image URL.', 'is-err');
+          return;
+        }
+        try {
+          const img = await loadLoadedImageFromSrc(res.dataUrl);
+          if (eqslState.cropObjUrl) {
+            URL.revokeObjectURL(eqslState.cropObjUrl);
+            eqslState.cropObjUrl = '';
+          }
+          eqslBgFile.value = '';
+          eqslState.cropImg = img;
+          eqslState.cropZoom = 1;
+          eqslState.cropOffX = 0;
+          eqslState.cropOffY = 0;
+          eqslCropZoom.value = '1';
+          eqslCropZoomVal.textContent = '1.0×';
+          eqslCropToolbar.style.display = 'flex';
+          eqslImgSizeNote.textContent = `${img.width}×${img.height} loaded from URL — drag to frame`;
+          eqslSetStatus(eqslHostStatus, 'Image loaded safely from URL.', 'is-ok');
+          drawCropperCanvas();
+          if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
+        } catch {
+          eqslSetStatus(eqslHostStatus, 'Could not decode image returned by URL.', 'is-err');
+        }
+      });
+
+      function resizeNcsBadgeDataUrl(img) {
+        const maxSide = 320;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        return c.toDataURL('image/jpeg', 0.86);
+      }
+
+      async function selectNcsPhotoShape(shape) {
+        eqslState.ncsPhotoShape = shape;
+        syncCardDesignUI();
+        if (shape === 'none') {
+          eqslNcsPhotoNote.textContent = 'NCS photo badge disabled.';
+          return;
+        }
+        if (eqslState.ncsPhotoImg && eqslState.ncsPhotoDataUrl) {
+          eqslNcsPhotoNote.textContent = `Showing your QRZ photo (${shape === 'circle' ? 'circle' : 'rounded square'}).`;
+          if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
+          return;
+        }
+        if (eqslState.ncsPhotoLoading) return;
+        eqslState.ncsPhotoLoading = true;
+        eqslNcsPhotoNote.textContent = 'Loading your profile photo from QRZ.com…';
+        const res = await eqslFetchJson('/eqsl/host-qrz-photo', { useKey: true });
+        eqslState.ncsPhotoLoading = false;
+        if (!res.ok) {
+          if (handleEqslSessionInvalid(res)) return;
+          eqslState.ncsPhotoShape = 'none';
+          eqslNcsPhotoNote.textContent = res.error || 'Could not load your QRZ.com profile photo.';
+          syncCardDesignUI();
+          return;
+        }
+        try {
+          const img = await loadLoadedImageFromSrc(res.dataUrl);
+          eqslState.ncsPhotoDataUrl = resizeNcsBadgeDataUrl(img);
+          eqslState.ncsPhotoImg = img;
+          if (res.grid && !evCreateHostGrid.value.trim()) {
+            const cleaned = String(res.grid).trim().toUpperCase().slice(0, 6);
+            if (window.__tmEqslCard && window.__tmEqslCard.isValidGrid(cleaned)) {
+              evCreateHostGrid.value = cleaned;
+            }
+          }
+          eqslNcsPhotoNote.textContent = `QRZ photo loaded (${shape === 'circle' ? 'circle' : 'rounded square'}).`;
+          syncCardDesignUI();
+        } catch {
+          eqslState.ncsPhotoShape = 'none';
+          eqslNcsPhotoNote.textContent = 'Could not decode QRZ profile photo.';
+          syncCardDesignUI();
+        }
+      }
+
+      [eqslNcsNoneBtn, eqslNcsRoundedBtn, eqslNcsCircleBtn].forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectNcsPhotoShape(btn.dataset.ncsShape || 'none');
+        });
+      });
+
+      eqslPreviewCardBtn.addEventListener('click', () => {
+        eqslFullPreviewWrap.style.display = 'flex';
+        if (eqslState.cardStyle !== 'photo') ensureWorldRingsLoaded();
+        renderFullPreviewCard();
+        eqslFullPreviewWrap.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+      });
+      eqslPreviewPrizeChk.addEventListener('change', () => {
+        if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
+      });
+      eqslClosePreviewBtn.addEventListener('click', () => {
+        eqslFullPreviewWrap.style.display = 'none';
+      });
 
       // ---- ADIF & CSV Parsers + Exact (call, band, mode, UTC hour) Dedup ----
       function parseClientAdifRecords(adifRaw) {
@@ -4429,7 +4890,7 @@
         }
         if (mode === 'create') {
           initCreateDateBounds(false);
-          drawCropperCanvas();
+          syncCardDesignUI();
           return;
         }
         if (mode !== 'running' || !eqslState.hostActiveEvent) return;
@@ -4702,6 +5163,13 @@
         const description = evCreateDesc.value.trim();
         const startDate = evCreateStart.value;
         const stopDate = evCreateStop.value;
+        const cardStyle = eqslState.cardStyle || 'photo';
+        const cardTheme = eqslState.cardTheme || 'midnight';
+        const hostGrid = evCreateHostGrid.value.trim().toUpperCase();
+        const ncsPhotoShape = (eqslState.ncsPhotoDataUrl && eqslState.ncsPhotoShape !== 'none')
+          ? eqslState.ncsPhotoShape
+          : 'none';
+
         if (!eventName) {
           eqslSetStatus(eqslHostStatus, 'Enter an Event Name first.', 'is-err');
           evCreateName.focus();
@@ -4716,25 +5184,48 @@
           eqslSetStatus(eqslHostStatus, 'Event duration cannot exceed 7 days.', 'is-err');
           return;
         }
-        const cropRes = exportCroppedDataUrl();
-        if (!cropRes.ok) {
-          eqslSetStatus(eqslHostStatus, cropRes.error, 'is-err');
-          return;
+
+        let imageDataUrl = '';
+        let pubNote = 'Publishing event…';
+        if (cardStyle === 'photo') {
+          const cropRes = exportCroppedDataUrl();
+          if (!cropRes.ok) {
+            eqslSetStatus(eqslHostStatus, cropRes.error, 'is-err');
+            return;
+          }
+          imageDataUrl = cropRes.dataUrl;
+          pubNote = `Publishing event (${cropRes.kb} KB card photo)…`;
+        } else {
+          if (!window.__tmEqslCard || !window.__tmEqslCard.isValidGrid(hostGrid)) {
+            eqslSetStatus(eqslHostStatus, 'Enter a valid 4- or 6-character Host Grid Locator (e.g. LL75 or LL75NB).', 'is-err');
+            evCreateHostGrid.focus();
+            return;
+          }
+          pubNote = `Publishing ${cardStyle === 'globe' ? 'Globe' : 'World Map'} event…`;
         }
+
         eqslCreatePublishBtn.disabled = true;
-        eqslSetStatus(eqslHostStatus, `Publishing event (${cropRes.kb} KB card photo)…`, '');
+        eqslSetStatus(eqslHostStatus, pubNote, '');
+        const payload = {
+          eventName,
+          commentPrefix: eventName,
+          description,
+          startDate,
+          stopDate,
+          cardStyle,
+          cardTheme,
+          hostGrid,
+          ncsPhotoShape,
+          qsos: []
+        };
+        if (imageDataUrl) payload.imageDataUrl = imageDataUrl;
+        if (ncsPhotoShape !== 'none' && eqslState.ncsPhotoDataUrl) {
+          payload.ncsPhotoDataUrl = eqslState.ncsPhotoDataUrl;
+        }
         const res = await eqslFetchJson('/eqsl/publish', {
           method: 'POST',
           useKey: true,
-          body: {
-            eventName,
-            commentPrefix: eventName,
-            description,
-            startDate,
-            stopDate,
-            imageDataUrl: cropRes.dataUrl,
-            qsos: []
-          }
+          body: payload
         });
         eqslCreatePublishBtn.disabled = false;
         if (!res.ok) {
@@ -4751,9 +5242,11 @@
         evCreateName.value = '';
         evCreateDesc.value = '';
         eqslBgFile.value = '';
+        eqslBgUrl.value = '';
         eqslState.cropImg = null;
         eqslCropToolbar.style.display = 'none';
         eqslImgSizeNote.textContent = '';
+        eqslFullPreviewWrap.style.display = 'none';
         eqslSetStatus(eqslHostStatus, 'Event published! Now populate your event log below whenever you are ready.', 'is-ok');
         syncEventModalView('running');
       });
