@@ -125,6 +125,16 @@
       border: 1px solid var(--ncs-border);
       text-transform: uppercase;
     }
+    .ncs-brand-call {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: var(--ncs-text);
+      border: none;
+      background: transparent;
+      padding: 0;
+    }
 
     /* TG Selector Button + Popover (matches Primary tab pill & editor) */
     .ncs-tg-wrap {
@@ -301,20 +311,37 @@
       border: none;
     }
 
-    .ncs-center-call {
+    .ncs-event-banner {
+      display: none;
+      align-items: baseline;
+      gap: 10px;
+      margin-right: auto;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--ncs-ink, #f8fafc);
+      background: transparent;
+      border: none;
+      padding: 0;
+      line-height: 1.2;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .ncs-event-banner.is-visible {
       display: inline-flex;
-      align-items: center;
-      gap: 7px;
+    }
+    .ncs-event-banner-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ncs-event-banner-tg {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 13px;
+      font-size: 16px;
       font-weight: 700;
       color: var(--ncs-accent);
-      background: #0d1c2b;
-      border: 1px solid #1e4b6e;
-      padding: 4px 11px;
-      border-radius: 6px;
       white-space: nowrap;
-      cursor: default;
+      flex-shrink: 0;
     }
     .ncs-cog-btn {
       display: inline-flex;
@@ -350,6 +377,34 @@
       background: #0369a1 !important;
       border-color: #7dd3fc !important;
     }
+    .btn-sync {
+      background: rgba(14, 165, 233, 0.16) !important;
+      border: 1px solid rgba(56, 189, 248, 0.5) !important;
+      color: #bae6fd !important;
+      font-weight: 700 !important;
+    }
+    .btn-sync:hover:not(:disabled) {
+      background: rgba(14, 165, 233, 0.28) !important;
+      border-color: #7dd3fc !important;
+      color: #ffffff !important;
+    }
+    .btn-sync:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .ncs-sync-status {
+      display: none;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--ncs-border);
+      background: rgba(15, 23, 42, 0.72);
+      color: #cbd5e1;
+    }
+    .ncs-sync-status.is-show { display: block; }
+    .ncs-sync-status.is-ok { color: #6ee7b7; background: rgba(15, 61, 46, 0.35); }
+    .ncs-sync-status.is-warn { color: #fcd34d; background: rgba(59, 42, 13, 0.35); }
+    .ncs-sync-status.is-err { color: #fca5a5; background: rgba(63, 21, 21, 0.45); }
     .ncs-right-bar {
       display: flex;
       align-items: center;
@@ -588,15 +643,55 @@
 
     /* Two-column Workspace */
     .ncs-grid {
+      position: relative;
       flex: 1;
       display: grid;
-      grid-template-columns: 1.35fr 1fr;
-      gap: 12px;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 20px;
       padding: 12px;
       align-items: start;
     }
     .ncs-grid.swapped {
-      grid-template-columns: 1fr 1.35fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .ncs-grid > .ncs-panel:first-of-type .ncs-panel-hdr {
+      padding-right: 28px;
+    }
+    .ncs-grid > .ncs-panel:nth-of-type(2) .ncs-panel-hdr {
+      padding-left: 28px;
+    }
+    .ncs-swap-float {
+      position: absolute;
+      left: 50%;
+      top: 34px;
+      transform: translate(-50%, -50%);
+      z-index: 20;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.96);
+      color: var(--ncs-accent);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+      cursor: pointer;
+    }
+    .ncs-swap-float:hover {
+      background: rgba(30, 41, 59, 0.98);
+      border-color: var(--ncs-accent);
+      color: #f8fafc;
+      transform: translate(-50%, -50%) scale(1.06);
+    }
+    .ncs-swap-float:active {
+      transform: translate(-50%, -50%) scale(0.96);
+    }
+    .ncs-swap-float svg {
+      width: 22px;
+      height: 22px;
+      display: block;
     }
 
     .ncs-panel {
@@ -637,7 +732,7 @@
     .ncs-pill.green { background: #0f3d2e; color: #6ee7b7; }
     .ncs-pill.amber { background: #3b2a0d; color: #fcd34d; }
     .ncs-pill.red { background: #3f1515; color: #fca5a5; }
-    .ncs-panel-actions { display: flex; gap: 6px; align-items: center; }
+    .ncs-panel-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 
     .ncs-list {
       display: flex;
@@ -873,8 +968,11 @@
       .ncs-tabs { display: flex; }
       .ncs-grid, .ncs-grid.swapped {
         grid-template-columns: 1fr;
+        gap: 12px;
         padding-top: 0;
       }
+      .ncs-grid > .ncs-panel:first-of-type .ncs-panel-hdr { padding-right: 12px; }
+      .ncs-grid > .ncs-panel:nth-of-type(2) .ncs-panel-hdr { padding-left: 12px; }
       .ncs-panel { display: none; border-radius: 0 0 8px 8px; }
       .ncs-panel.mobile-show { display: flex; }
       .top-sub { padding-left: 0; flex-wrap: wrap; }
@@ -1330,6 +1428,7 @@
           <div class="ncs-brand-top">
             <strong>TalkMap</strong>
             <span class="ncs-badge">NCS Mode</span>
+            <span class="ncs-brand-call" id="ncsBrandCall"></span>
           </div>
         </div>
 
@@ -1355,10 +1454,11 @@
       </div>
 
       <div class="ncs-sub-row">
-        <div class="ncs-center-call" id="ncsCallBadge">
-          <span id="ncsCallBadgeText">NCS: A65IV Op: A65IV</span>
+        <div class="ncs-event-banner" id="ncsEventBanner" aria-live="polite">
+          <span class="ncs-event-banner-name" id="ncsEventBannerName"></span>
+          <span class="ncs-event-banner-tg" id="ncsEventBannerTg" style="display:none;"></span>
         </div>
-        <button type="button" class="btn-sm btn-event-cta" id="btnOpenEqsl" title="Create or manage your active event and eQSL logs">Manage Event</button>
+        <button type="button" class="btn-sm btn-event-cta" id="btnOpenEqsl" title="Create or manage your active event and eQSL logs">Create Event</button>
         <div class="ncs-tg-wrap" id="tgWrap">
           <button type="button" class="ncs-tg-btn" id="tgBtn" title="Click to pick primary TG">TG —</button>
           <div class="ncs-tg-pop" id="tgPop"></div>
@@ -1412,13 +1512,23 @@
           </div>
           <div class="ncs-panel-actions">
             <button class="btn-green btn-sm qrz-only" id="btnBatchUploadQrz" title="Upload pending or failed confirmed QSOs to QRZ Logbook">Upload QRZ (0)</button>
-            <button class="btn-sm" id="btnSwap" title="Swap Check-ins & Confirmed Panels">⇄ Swap Panels</button>
+            <button class="btn-sm btn-sync" id="btnSyncConfirmed" title="Sync confirmed log with your active server event">Sync</button>
             <button class="btn-green btn-sm" id="btnOpenExport">Export</button>
             <button class="btn-red btn-sm" id="btnOpenClear">CLEAR</button>
           </div>
         </div>
+        <div class="ncs-sync-status" id="confSyncStatus" role="status" aria-live="polite"></div>
         <div class="ncs-list" id="confirmedList"></div>
       </section>
+
+      <button type="button" class="ncs-swap-float" id="btnSwap" title="Swap Check-ins &amp; Confirmed Panels" aria-label="Swap Check-ins and Confirmed Panels">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 3l4 4-4 4"></path>
+          <path d="M20 7H4"></path>
+          <path d="M8 21l-4-4 4-4"></path>
+          <path d="M4 17h16"></path>
+        </svg>
+      </button>
     </main>
 
     <footer class="ncs-footer">
@@ -1822,6 +1932,8 @@
                   <button type="button" class="ev-theme-btn is-active" data-card-theme="midnight"><span class="ev-theme-swatch" style="background:#0a1628;"></span>Midnight</button>
                   <button type="button" class="ev-theme-btn" data-card-theme="ocean"><span class="ev-theme-swatch" style="background:#073147;"></span>Ocean</button>
                   <button type="button" class="ev-theme-btn" data-card-theme="emerald"><span class="ev-theme-swatch" style="background:#0a2e24;"></span>Emerald</button>
+                  <button type="button" class="ev-theme-btn" data-card-theme="teal"><span class="ev-theme-swatch" style="background:#0d5054;"></span>Teal</button>
+                  <button type="button" class="ev-theme-btn" data-card-theme="classic"><span class="ev-theme-swatch" style="background:#c8b698;"></span>Classic</button>
                   <button type="button" class="ev-theme-btn" data-card-theme="light"><span class="ev-theme-swatch" style="background:#e2e8f0;"></span>Light</button>
                 </div>
               </div>
@@ -1851,30 +1963,9 @@
                 Allow callers to choose their own card design &amp; color theme
               </label>
               <label class="ncs-check-lbl" style="font-size:12.5px;">
-                <input type="checkbox" id="evAllowCallerPhoto" />
+                <input type="checkbox" id="evAllowCallerPhoto" checked />
                 Allow callers to show their own QRZ.com photo on the card
               </label>
-            </div>
-
-            <!-- Explicit Preview Card action -->
-            <div class="eqsl-row" style="justify-content:flex-start;padding-top:4px;">
-              <button type="button" class="btn-sm" id="eqslPreviewCardBtn">Preview Card</button>
-            </div>
-
-            <!-- Inline full card preview panel -->
-            <div class="ev-preview-panel" id="eqslFullPreviewWrap" style="display:none;">
-              <div class="eqsl-row" style="justify-content:space-between;">
-                <span class="ev-sec-title" style="font-size:13px;">Finished Card Preview (sample QSO)</span>
-                <div class="eqsl-row" style="gap:10px;">
-                  <label class="ncs-check-lbl" style="font-size:12px;">
-                    <input type="checkbox" id="eqslPreviewPrizeChk" /> Show Prize Frame
-                  </label>
-                  <button type="button" class="btn-sm" id="eqslClosePreviewBtn">Close Preview</button>
-                </div>
-              </div>
-              <div class="ev-preview-frame">
-                <canvas class="eqsl-canvas" id="eqslFullPreviewCanvas" width="1280" height="800"></canvas>
-              </div>
             </div>
           </div>
           </div>
@@ -2062,8 +2153,8 @@
   </div>
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script src="services.js?v=v38"></script>
-  <script src="eqsl-card.js?v=v1"></script>
+  <script src="services.js?v=v39"></script>
+  <script src="eqsl-card.js?v=v2"></script>
   <script>
     (function () {
       'use strict';
@@ -2086,7 +2177,7 @@
       const CHECK_TTL_MS = 5 * 60 * 1000;
 
       // Isolate NCS store completely from main TalkMap QRZ key/cache
-      const store = svc.createStore({ ...svc.DEFAULT_CONFIG, disableLogbook: true });
+      const store = svc.createStore({ ...svc.DEFAULT_CONFIG, disableLogbook: true, usageMode: 'ncs' });
       const baseSnap = store.getSnapshot();
 
       const defaultNcs = {
@@ -2124,6 +2215,15 @@
       // Apply saved theme & callsign
       document.body.setAttribute('data-theme', baseSnap.theme || 'dark');
       const myCall = baseSnap.myCallsign || 'A65IV';
+      if (svc.reportUsage) {
+        const savedMainCall = svc.lsGet ? svc.lsGet(svc.LS.myCallsign, '') : '';
+        const savedOp = String(ncs.operator || '').trim();
+        if (savedMainCall || savedOp) {
+          setTimeout(() => {
+            svc.reportUsage(savedMainCall || savedOp, 'ncs', savedOp, false);
+          }, 1200);
+        }
+      }
 
       // TG Selector Button + Alert-style Add/Remove Chip Popover (matches Primary tab)
       const tgBtn = document.getElementById('tgBtn');
@@ -2323,13 +2423,43 @@
       });
       window.addEventListener('resize', positionTgPopover);
 
+      let headerEventData = null;
+      let headerEventProbedFor = '';
       function updateHeaderMeta() {
         const s = store.getSnapshot();
-        const ncsCall = String(s.myCallsign || myCall || 'A65IV').trim().toUpperCase();
-        const rawOp = String(ncs.operator || ncsCall).trim();
-        const opCall = /^[A-Za-z0-9/-]+$/.test(rawOp) ? rawOp.toUpperCase() : rawOp;
-        const badgeTxt = document.getElementById('ncsCallBadgeText');
-        if (badgeTxt) badgeTxt.textContent = `NCS: ${ncsCall} Op: ${opCall}`;
+        const brandCallEl = document.getElementById('ncsBrandCall');
+        if (brandCallEl) {
+          brandCallEl.textContent = String(s.myCallsign || myCall || '').trim().toUpperCase();
+        }
+        const ev = (typeof eqslState !== 'undefined' && eqslState && eqslState.hostActiveEvent) || headerEventData;
+        const banner = document.getElementById('ncsEventBanner');
+        const bannerName = document.getElementById('ncsEventBannerName');
+        const bannerTg = document.getElementById('ncsEventBannerTg');
+        const openBtn = document.getElementById('btnOpenEqsl');
+
+        if (ev && ev.eventName) {
+          if (bannerName) bannerName.textContent = String(ev.eventName);
+          const tgDigits = String(s.primaryTg || '').replace(/\D/g, '');
+          if (bannerTg) {
+            if (tgDigits && Number(tgDigits) > 0) {
+              bannerTg.textContent = `TG ${Number(tgDigits)}`;
+              bannerTg.style.display = 'inline';
+            } else {
+              bannerTg.textContent = '';
+              bannerTg.style.display = 'none';
+            }
+          }
+          if (banner) banner.classList.add('is-visible');
+          if (openBtn) openBtn.textContent = 'Manage Event';
+        } else {
+          if (bannerName) bannerName.textContent = '';
+          if (bannerTg) {
+            bannerTg.textContent = '';
+            bannerTg.style.display = 'none';
+          }
+          if (banner) banner.classList.remove('is-visible');
+          if (openBtn) openBtn.textContent = 'Create Event';
+        }
         renderTgMenu();
       }
       updateHeaderMeta();
@@ -3549,6 +3679,7 @@
           band: document.getElementById('logBand') ? document.getElementById('logBand').value : ncsQrzCfg.band,
           mode: ncsQrz.verified ? modeParts[0] : sug.mode,
           submode: ncsQrz.verified ? (modeParts[1] || '') : sug.submode,
+          tg: String(store.getSnapshot().primaryTg || '').replace(/\D/g, ''),
           freq: document.getElementById('logFreq') ? document.getElementById('logFreq').value.trim() : (ncs.freq || ''),
           txPwr: document.getElementById('logPwr') ? document.getElementById('logPwr').value.trim() : (ncsQrzCfg.txPwr || ''),
           commentPrefix: prefix,
@@ -3842,7 +3973,12 @@
           saveNcsQrzCfg();
         }
         saveNcs();
+        if (svc.reportUsage) {
+          const savedCall = String(store.getSnapshot().myCallsign || '').trim().toUpperCase();
+          if (savedCall) svc.reportUsage(savedCall, 'ncs', ncs.operator || '', true);
+        }
         updateHeaderMeta();
+        if (typeof probeHeaderActiveEvent === 'function') probeHeaderActiveEvent(true);
         render();
         closeNcsCfg();
       };
@@ -3901,11 +4037,6 @@
       const eqslSaveDesignBtn = document.getElementById('eqslSaveDesignBtn');
       const evAllowCallerDesign = document.getElementById('evAllowCallerDesign');
       const evAllowCallerPhoto = document.getElementById('evAllowCallerPhoto');
-      const eqslPreviewCardBtn = document.getElementById('eqslPreviewCardBtn');
-      const eqslFullPreviewWrap = document.getElementById('eqslFullPreviewWrap');
-      const eqslFullPreviewCanvas = document.getElementById('eqslFullPreviewCanvas');
-      const eqslPreviewPrizeChk = document.getElementById('eqslPreviewPrizeChk');
-      const eqslClosePreviewBtn = document.getElementById('eqslClosePreviewBtn');
       const eqslCreatePublishBtn = document.getElementById('eqslCreatePublishBtn');
       const eqslCancelBtn = document.getElementById('eqslCancelBtn');
 
@@ -4351,29 +4482,6 @@
         };
       }
 
-      function buildPhotoPreviewCanvas() {
-        const img = eqslState.cropImg;
-        if (!img || !img.width || !img.height) return null;
-        const W = 1280;
-        const H = 800;
-        const c = document.createElement('canvas');
-        c.width = W;
-        c.height = H;
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(0, 0, W, H);
-        const coverScale = Math.max(W / img.width, H / img.height);
-        const scale = coverScale * eqslState.cropZoom;
-        const drawW = img.width * scale;
-        const drawH = img.height * scale;
-        const maxOffX = Math.max(0, (drawW - W) / 2);
-        const maxOffY = Math.max(0, (drawH - H) / 2);
-        const ox = Math.max(-maxOffX, Math.min(maxOffX, eqslState.cropOffX));
-        const oy = Math.max(-maxOffY, Math.min(maxOffY, eqslState.cropOffY));
-        ctx.drawImage(img, (W - drawW) / 2 + ox, (H - drawH) / 2 + oy, drawW, drawH);
-        return c;
-      }
-
       function renderMapPreviewCanvas() {
         const cardLib = window.__tmEqslCard;
         if (!cardLib || !cardLib.drawCard) return;
@@ -4397,21 +4505,6 @@
         });
       }
 
-      function renderFullPreviewCard() {
-        const cardLib = window.__tmEqslCard;
-        if (!cardLib || !cardLib.drawCard) return;
-        const bgCanvas = eqslState.cardStyle === 'photo' ? buildPhotoPreviewCanvas() : null;
-        const prize = eqslPreviewPrizeChk.checked ? { serial: '001', total: 5 } : null;
-        cardLib.drawCard(eqslFullPreviewCanvas, {
-          event: getSamplePreviewEvent(),
-          qso: getSamplePreviewQso(),
-          bgImg: bgCanvas,
-          ncsImg: eqslState.ncsPhotoImg,
-          rings: eqslState.worldRings,
-          prize
-        });
-      }
-
       async function ensureWorldRingsLoaded() {
         const cardLib = window.__tmEqslCard;
         if (!cardLib || !cardLib.loadWorldRings) return;
@@ -4421,7 +4514,6 @@
         eqslState.worldRingsLoading = false;
         eqslState.worldRings = Array.isArray(rings) ? rings : [];
         if (eqslState.cardStyle === 'globe' || eqslState.cardStyle === 'world') renderMapPreviewCanvas();
-        if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
       }
 
       function syncCardDesignUI() {
@@ -4452,7 +4544,6 @@
           renderMapPreviewCanvas();
           ensureWorldRingsLoaded();
         }
-        if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
       }
 
       [eqslStylePhotoBtn, eqslStyleGlobeBtn, eqslStyleWorldBtn].forEach(btn => {
@@ -4473,7 +4564,6 @@
         const clean = evCreateHostGrid.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
         if (evCreateHostGrid.value !== clean) evCreateHostGrid.value = clean;
         if (eqslState.cardStyle === 'globe' || eqslState.cardStyle === 'world') renderMapPreviewCanvas();
-        if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
       });
 
       eqslLoadUrlBtn.addEventListener('click', async () => {
@@ -4519,7 +4609,6 @@
           eqslImgSizeNote.textContent = `${img.width}×${img.height} loaded from URL — drag to frame`;
           eqslSetStatus(eqslHostStatus, 'Image loaded safely from URL.', 'is-ok');
           drawCropperCanvas();
-          if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
         } catch {
           eqslSetStatus(eqslHostStatus, 'Could not decode image returned by URL.', 'is-err');
         }
@@ -4546,7 +4635,6 @@
         }
         if (eqslState.ncsPhotoImg && eqslState.ncsPhotoDataUrl) {
           eqslNcsPhotoNote.textContent = `Showing your QRZ photo (${shape === 'circle' ? 'circle' : 'rounded square'}).`;
-          if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
           return;
         }
         if (eqslState.ncsPhotoLoading) return;
@@ -4584,19 +4672,6 @@
         btn.addEventListener('click', () => {
           selectNcsPhotoShape(btn.dataset.ncsShape || 'none');
         });
-      });
-
-      eqslPreviewCardBtn.addEventListener('click', () => {
-        eqslFullPreviewWrap.style.display = 'flex';
-        if (eqslState.cardStyle !== 'photo') ensureWorldRingsLoaded();
-        renderFullPreviewCard();
-        eqslFullPreviewWrap.scrollIntoView({ behavior: 'auto', block: 'nearest' });
-      });
-      eqslPreviewPrizeChk.addEventListener('change', () => {
-        if (eqslFullPreviewWrap.style.display !== 'none') renderFullPreviewCard();
-      });
-      eqslClosePreviewBtn.addEventListener('click', () => {
-        eqslFullPreviewWrap.style.display = 'none';
       });
 
       // ---- ADIF & CSV Parsers + Exact (call, band, mode, UTC hour) Dedup ----
@@ -4734,6 +4809,7 @@
           band: String(r.band || '').trim(),
           mode: String(r.mode || '').trim().toUpperCase(),
           submode: String(r.submode || '').trim().toUpperCase(),
+          tg: (String(r.tg ?? '').replace(/\D/g, '') && Number(String(r.tg ?? '').replace(/\D/g, '')) > 0) ? String(Number(String(r.tg ?? '').replace(/\D/g, ''))) : '',
           freq: String(r.freq || '').trim(),
           rst_sent: String(r.rst_sent || '59').trim(),
           rst_rcvd: String(r.rst_rcvd || '59').trim(),
@@ -5096,12 +5172,37 @@
         const logsRes = await eqslFetchJson(`/eqsl/logs/${encodeURIComponent(owner)}`, { useKey: true });
         if (logsRes.ok && Array.isArray(logsRes.qsos)) {
           eqslState.existingServerQsos = logsRes.qsos;
-          if (logsRes.event) eqslState.hostActiveEvent = logsRes.event;
+          if (logsRes.event) {
+            eqslState.hostActiveEvent = logsRes.event;
+            headerEventData = logsRes.event;
+            updateHeaderMeta();
+          }
           return { ok: true, count: logsRes.qsos.length };
         }
         eqslState.existingServerQsos = [];
         return { ok: false, status: logsRes.status, error: logsRes.error || 'Could not download existing server logs.' };
       }
+
+      async function probeHeaderActiveEvent(force) {
+        try {
+          const liveCall = eqslStripBase(store.getSnapshot().myCallsign || myCall);
+          if (!liveCall) {
+            headerEventData = null;
+            updateHeaderMeta();
+            return;
+          }
+          if (!force && headerEventProbedFor === liveCall) return;
+          headerEventProbedFor = liveCall;
+          const res = await eqslFetchJson(`/eqsl/event/${encodeURIComponent(liveCall)}`);
+          if (res && res.ok && res.event && res.event.eventName) {
+            headerEventData = res.event;
+          } else if (res && res.status === 404) {
+            headerEventData = null;
+          }
+          updateHeaderMeta();
+        } catch {}
+      }
+      setTimeout(() => probeHeaderActiveEvent(false), 150);
 
       async function refreshHostActiveEvent() {
         if (!hasEqslAuth()) {
@@ -5118,6 +5219,9 @@
         const res = await eqslFetchJson(`/eqsl/event/${encodeURIComponent(owner)}`);
         if (res.ok && res.event) {
           eqslState.hostActiveEvent = res.event;
+          headerEventData = res.event;
+          headerEventProbedFor = owner;
+          updateHeaderMeta();
           ncs.netName = res.event.eventName || ncs.netName;
           saveNcs();
           const logRes = await loadServerEventLogs(owner);
@@ -5137,6 +5241,9 @@
           syncEventModalView('running');
         } else {
           eqslState.hostActiveEvent = null;
+          headerEventData = null;
+          headerEventProbedFor = owner;
+          updateHeaderMeta();
           eqslState.hostPrizes = null;
           eqslState.existingServerQsos = [];
           eqslState.stagedNewQsos = [];
@@ -5279,6 +5386,7 @@
         eqslState.stagedNewQsos = [];
         eqslState.lastStats = null;
         eqslSetStatus(eqslHostStatus, 'Signed out.', '');
+        updateHeaderMeta();
         syncEventModalView('auth');
       });
 
@@ -5380,6 +5488,8 @@
           return;
         }
         eqslState.hostActiveEvent = res.event;
+        headerEventData = res.event;
+        updateHeaderMeta();
         eqslState.existingServerQsos = [];
         eqslState.stagedNewQsos = [];
         eqslState.lastStats = null;
@@ -5392,7 +5502,6 @@
         eqslState.cropImg = null;
         eqslCropToolbar.style.display = 'none';
         eqslImgSizeNote.textContent = '';
-        eqslFullPreviewWrap.style.display = 'none';
         eqslSetStatus(eqslHostStatus, 'Event published! Now populate your event log below whenever you are ready.', 'is-ok');
         syncEventModalView('running');
       });
@@ -5407,7 +5516,6 @@
         evCreateHostGrid.value = ev.hostGrid || String(store.getSnapshot().homeGrid || '').trim().toUpperCase();
         evAllowCallerDesign.checked = Boolean(ev.allowCallerDesign);
         evAllowCallerPhoto.checked = Boolean(ev.allowCallerPhoto);
-        eqslFullPreviewWrap.style.display = 'none';
         if (eqslDesignEditor.parentElement !== eqslLiveDesignSlot) {
           eqslLiveDesignSlot.appendChild(eqslDesignEditor);
         }
@@ -5420,7 +5528,6 @@
       eqslCancelDesignBtn.addEventListener('click', () => {
         eqslLiveDesignEditorWrap.style.display = 'none';
         eqslEditDesignBtn.style.display = 'inline-flex';
-        eqslFullPreviewWrap.style.display = 'none';
       });
 
       eqslSaveDesignBtn.addEventListener('click', async () => {
@@ -5474,13 +5581,14 @@
           return;
         }
         eqslState.hostActiveEvent = res.event;
+        headerEventData = res.event;
+        updateHeaderMeta();
         eqslBgFile.value = '';
         eqslBgUrl.value = '';
         eqslState.cropImg = null;
         eqslCropToolbar.style.display = 'none';
         eqslLiveDesignEditorWrap.style.display = 'none';
         eqslEditDesignBtn.style.display = 'inline-flex';
-        eqslFullPreviewWrap.style.display = 'none';
         eqslSetStatus(eqslHostStatus, 'Card design updated live! Callers will see the new design immediately.', 'is-ok');
         syncEventModalView('running');
       });
@@ -5579,24 +5687,7 @@
           }
 
           if (useNcs) {
-            const localQsos = ncs.confirmed.map(r => {
-              const dt = new Date(r.confirmedAt || Date.now());
-              return normalizeEventQso({
-                call: r.call,
-                seq: r.seq || '',
-                name: r.name || '',
-                qso_date: dt.toISOString().slice(0, 10).replace(/-/g, ''),
-                time_on: dt.toISOString().slice(11, 16).replace(':', ''),
-                band: r.band || ncsQrzCfg.band || '70cm',
-                mode: r.mode || 'DIGITALVOICE',
-                submode: r.submode || 'DMR',
-                freq: r.freq || ncs.freq || '',
-                rst_sent: r.rstSent || ncsQrzCfg.rstSent || '59',
-                rst_rcvd: r.rst || '59',
-                gridsquare: r.grid || '',
-                comment: r.comments || ''
-              }, 'NCS Log');
-            });
+            const localQsos = ncs.confirmed.map(mapConfirmedRowToEventQso);
             localQsos.forEach(r => rawCombined.push(r));
             notes.push(`NCS: ${localQsos.length}`);
           }
@@ -5677,12 +5768,189 @@
           return;
         }
         eqslState.hostActiveEvent = res.event;
+        headerEventData = res.event;
+        updateHeaderMeta();
         eqslState.stagedNewQsos = [];
         eqslState.lastStats = null;
         await loadServerEventLogs(res.event.ownerCallsign);
         eqslSetStatus(eqslHostStatus, `Uploaded ${res.addedCount || 0} new QSO(s). Total on server: ${res.event.qsoCount}.`, 'is-ok');
         syncEventModalView('running');
       });
+
+      function mapConfirmedRowToEventQso(r) {
+        const dt = new Date(r.confirmedAt || Date.now());
+        return normalizeEventQso({
+          call: r.call,
+          seq: r.seq || '',
+          name: r.name || '',
+          qso_date: dt.toISOString().slice(0, 10).replace(/-/g, ''),
+          time_on: dt.toISOString().slice(11, 16).replace(':', ''),
+          band: r.band || ncsQrzCfg.band || '70cm',
+          mode: r.mode || 'DIGITALVOICE',
+          submode: r.submode || 'DMR',
+          tg: r.tg || '',
+          freq: r.freq || ncs.freq || '',
+          rst_sent: r.rstSent || ncsQrzCfg.rstSent || '59',
+          rst_rcvd: r.rst || '59',
+          gridsquare: r.grid || '',
+          comment: r.comments || ''
+        }, 'NCS Log');
+      }
+
+      const btnSyncConfirmed = document.getElementById('btnSyncConfirmed');
+      const confSyncStatusEl = document.getElementById('confSyncStatus');
+      let confSyncTimer = null;
+      let isSyncingConfirmed = false;
+      function showConfSyncStatus(msg, kind, autoHideMs) {
+        if (!confSyncStatusEl) return;
+        if (confSyncTimer) {
+          clearTimeout(confSyncTimer);
+          confSyncTimer = null;
+        }
+        if (!msg) {
+          confSyncStatusEl.textContent = '';
+          confSyncStatusEl.className = 'ncs-sync-status';
+          return;
+        }
+        confSyncStatusEl.textContent = msg;
+        confSyncStatusEl.className = `ncs-sync-status is-show${kind ? ' ' + kind : ''}`;
+        if (autoHideMs > 0) {
+          confSyncTimer = setTimeout(() => showConfSyncStatus('', ''), autoHideMs);
+        }
+      }
+
+      async function syncConfirmedWithServer() {
+        if (isSyncingConfirmed) return;
+        if (!hasEqslAuth()) {
+          modalEqsl.classList.add('open');
+          syncEventModalView('auth');
+          eqslSetStatus(eqslHostStatus, 'Sign in to sync your confirmed log with the server.', 'is-warn');
+          return;
+        }
+        const owner = getEqslActiveOwner();
+        if (!owner) {
+          modalEqsl.classList.add('open');
+          syncEventModalView('auth');
+          eqslSetStatus(eqslHostStatus, 'Sign in to sync your confirmed log with the server.', 'is-warn');
+          return;
+        }
+        isSyncingConfirmed = true;
+        if (btnSyncConfirmed) {
+          btnSyncConfirmed.disabled = true;
+          btnSyncConfirmed.textContent = 'Syncing…';
+        }
+        showConfSyncStatus('Syncing confirmed log with server…', '', 0);
+        try {
+          let ev = eqslState.hostActiveEvent;
+          if (!ev) {
+            const evRes = await eqslFetchJson(`/eqsl/event/${encodeURIComponent(owner)}`);
+            if (evRes.ok && evRes.event) {
+              ev = evRes.event;
+              eqslState.hostActiveEvent = ev;
+              headerEventData = ev;
+              updateHeaderMeta();
+            } else if (evRes.status === 404) {
+              headerEventData = null;
+              updateHeaderMeta();
+              showConfSyncStatus('', '');
+              modalEqsl.classList.add('open');
+              syncEventModalView('create');
+              eqslSetStatus(eqslHostStatus, 'Create an event first to sync your confirmed log to the server.', 'is-warn');
+              return;
+            } else {
+              showConfSyncStatus(evRes.error || 'Could not reach server to check active event.', 'is-err', 0);
+              return;
+            }
+          }
+          if (ev.prizesLocked) {
+            showConfSyncStatus('Door Prize draw is locked — close the event to sync new logs.', 'is-warn', 8000);
+            return;
+          }
+
+          const logsCheck = await loadServerEventLogs(ev.ownerCallsign || owner);
+          if (!logsCheck.ok) {
+            if (logsCheck.status === 401) {
+              showConfSyncStatus('Session expired — please sign in again.', 'is-err', 0);
+              modalEqsl.classList.add('open');
+              handleEqslSessionInvalid(logsCheck);
+              return;
+            }
+            showConfSyncStatus(logsCheck.error || 'Could not load server logs.', 'is-err', 0);
+            return;
+          }
+          ev = eqslState.hostActiveEvent || ev;
+
+          const prefixNorm = normPrefix(ev.commentPrefix || ev.eventName);
+          const serverKeys = new Set((eqslState.existingServerQsos || []).map(eqslDedupKey));
+          const toUploadMap = new Map();
+          let alreadyOnServer = 0;
+          let nonMatch = 0;
+
+          for (const r of (ncs.confirmed || [])) {
+            const q = mapConfirmedRowToEventQso(r);
+            const base = eqslStripBase(q.call);
+            if (!base || q.qso_date.length !== 8 || q.time_on.length < 4) { nonMatch++; continue; }
+            if (!q.comment || !commentMatchesPrefix(q.comment, prefixNorm)) { nonMatch++; continue; }
+            const key = eqslDedupKey(q);
+            if (serverKeys.has(key)) { alreadyOnServer++; continue; }
+            if (!toUploadMap.has(key) || eqslQsoRichness(q) > eqslQsoRichness(toUploadMap.get(key))) {
+              toUploadMap.set(key, q);
+            }
+          }
+
+          const toUpload = Array.from(toUploadMap.values());
+          const serverCount = (eqslState.existingServerQsos || []).length;
+          if (!toUpload.length) {
+            if (!ncs.confirmed.length) {
+              showConfSyncStatus(`No local confirmed logs yet. Server has ${serverCount} QSO(s).`, 'is-ok', 7000);
+            } else if (nonMatch > 0 && alreadyOnServer === 0) {
+              showConfSyncStatus(`0 synced — ${nonMatch} row(s) don't match "${ev.commentPrefix || ev.eventName}".`, 'is-warn', 9000);
+            } else {
+              const skipNote = nonMatch > 0 ? `, ${nonMatch} skipped` : '';
+              showConfSyncStatus(`Already in sync (${serverCount} on server${skipNote}).`, 'is-ok', 7000);
+            }
+            return;
+          }
+
+          const res = await eqslFetchJson('/eqsl/publish', {
+            method: 'POST',
+            useKey: true,
+            body: {
+              eventName: ev.eventName,
+              commentPrefix: ev.commentPrefix || ev.eventName,
+              qsos: toUpload
+            }
+          });
+          if (!res.ok) {
+            if (res.status === 401) {
+              showConfSyncStatus('Session expired — please sign in again.', 'is-err', 0);
+              modalEqsl.classList.add('open');
+              handleEqslSessionInvalid(res);
+              return;
+            }
+            showConfSyncStatus(res.error || 'Sync failed.', 'is-err', 0);
+            return;
+          }
+          eqslState.hostActiveEvent = res.event;
+          headerEventData = res.event;
+          updateHeaderMeta();
+          await loadServerEventLogs(res.event.ownerCallsign || owner);
+          const skipNote = nonMatch > 0 ? ` (${nonMatch} skipped)` : '';
+          showConfSyncStatus(`Synced ${res.addedCount || 0} new QSO(s) — ${res.event.qsoCount} total on server${skipNote}.`, 'is-ok', 8000);
+        } catch (err) {
+          showConfSyncStatus((err && err.message) ? err.message : 'Sync failed — check connection.', 'is-err', 0);
+        } finally {
+          isSyncingConfirmed = false;
+          if (btnSyncConfirmed) {
+            btnSyncConfirmed.disabled = false;
+            btnSyncConfirmed.textContent = 'Sync';
+          }
+        }
+      }
+
+      if (btnSyncConfirmed) {
+        btnSyncConfirmed.addEventListener('click', syncConfirmedWithServer);
+      }
 
       // Copy link buttons
       document.getElementById('eqslCopyShortBtn').addEventListener('click', (e) => eqslCopyText(eqslShortLink.value, e.currentTarget));
@@ -5709,6 +5977,8 @@
           return;
         }
         eqslState.hostActiveEvent = res.event;
+        headerEventData = res.event;
+        updateHeaderMeta();
         eqslState.hostPrizes = res.prizes;
         eqslState.winnersViewFilter = 'all';
         if (!eqslState.existingServerQsos.length && res.event && res.event.ownerCallsign) {
@@ -5848,6 +6118,8 @@
           return;
         }
         eqslState.hostActiveEvent = null;
+        headerEventData = null;
+        updateHeaderMeta();
         eqslState.hostPrizes = null;
         eqslState.existingServerQsos = [];
         eqslState.stagedNewQsos = [];

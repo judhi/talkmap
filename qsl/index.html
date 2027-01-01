@@ -416,7 +416,7 @@
     </footer>
   </main>
 
-  <script src="../eqsl-card.js?v=v1"></script>
+  <script src="../eqsl-card.js?v=v2"></script>
   <script>
     (function () {
       'use strict';
@@ -676,6 +676,8 @@
               <button type="button" data-theme="midnight" class="${curTheme === 'midnight' ? 'active' : ''}"><span class="cust-swatch" style="background:#0a1628;"></span>Midnight</button>
               <button type="button" data-theme="ocean" class="${curTheme === 'ocean' ? 'active' : ''}"><span class="cust-swatch" style="background:#073147;"></span>Ocean</button>
               <button type="button" data-theme="emerald" class="${curTheme === 'emerald' ? 'active' : ''}"><span class="cust-swatch" style="background:#0a2e24;"></span>Emerald</button>
+              <button type="button" data-theme="teal" class="${curTheme === 'teal' ? 'active' : ''}"><span class="cust-swatch" style="background:#0d5054;"></span>Teal</button>
+              <button type="button" data-theme="classic" class="${curTheme === 'classic' ? 'active' : ''}"><span class="cust-swatch" style="background:#c8b698;"></span>Classic</button>
               <button type="button" data-theme="light" class="${curTheme === 'light' ? 'active' : ''}"><span class="cust-swatch" style="background:#e2e8f0;"></span>Light</button>
             </div>
           </div>` : ''}
@@ -864,7 +866,7 @@
           activeState.prize = data.prize || null;
           activeState.customStyle = data.event.cardStyle || 'photo';
           activeState.customTheme = data.event.cardTheme || 'midnight';
-          activeState.showCallerPhoto = false;
+          activeState.showCallerPhoto = Boolean(data.event.allowCallerPhoto);
           activeState.callerPhotoNote = '';
           activeState.callerPhotoShape = (data.event.ncsPhotoShape === 'rounded' || data.event.ncsPhotoShape === 'circle')
             ? data.event.ncsPhotoShape
@@ -882,6 +884,16 @@
           }
           if (data.event.hasNcsPhoto && data.event.ncsPhotoShape && data.event.ncsPhotoShape !== 'none') {
             tasks.push(loadNcsPhoto(owner));
+          }
+          if (data.event.allowCallerPhoto && matches[0] && matches[0].call) {
+            tasks.push(loadCallerPhoto(owner, matches[0].call).then(res => {
+              if (!res || !res.ok) {
+                activeState.showCallerPhoto = false;
+                if (res && res.error && !/no.*photo|not found/i.test(res.error)) {
+                  activeState.callerPhotoNote = res.error;
+                }
+              }
+            }).catch(() => { activeState.showCallerPhoto = false; }));
           }
           await Promise.all(tasks);
           renderResultCard();

@@ -94,6 +94,65 @@
       topScrim: 'rgba(3, 18, 14, 0.82)',
       rim: 'rgba(52, 211, 153, 0.28)'
     },
+    teal: {
+      id: 'teal',
+      label: 'Teal',
+      swatch: '#0d5054',
+      accent: '#2dd4bf',
+      bgTop: '#041f22',
+      bgBot: '#0d4a4e',
+      oceanInner: '#105c60',
+      oceanOuter: '#05282c',
+      land: 'rgba(20, 114, 114, 0.88)',
+      stroke: 'rgba(45, 212, 191, 0.48)',
+      grid: 'rgba(45, 212, 191, 0.13)',
+      arc: '#2dd4bf',
+      arcGlow: 'rgba(45, 212, 191, 0.36)',
+      hostPin: '#5eead4',
+      callerPin: '#99f6e4',
+      labelBg: 'rgba(4, 31, 34, 0.84)',
+      labelText: '#f0fdfa',
+      bandBg: 'rgba(4, 24, 27, 0.30)',
+      bandLine: 'rgba(45, 212, 191, 0.36)',
+      ink: '#f0fdfa',
+      inkSub: '#99d6d2',
+      inkMuted: '#78b8b4',
+      ok: '#5eead4',
+      gold: '#f59e0b',
+      goldText: '#fbbf24',
+      topScrim: 'rgba(4, 31, 34, 0.82)',
+      rim: 'rgba(45, 212, 191, 0.30)'
+    },
+    classic: {
+      id: 'classic',
+      label: 'Classic',
+      swatch: '#c8b698',
+      accent: '#e6cfa8',
+      bgTop: '#362f26',
+      bgBot: '#211c16',
+      oceanInner: '#4e4538',
+      oceanOuter: '#2c261f',
+      land: 'rgba(196, 178, 146, 0.88)',
+      stroke: 'rgba(232, 214, 184, 0.50)',
+      grid: 'rgba(232, 214, 184, 0.14)',
+      arc: '#f0d9b5',
+      arcGlow: 'rgba(240, 217, 181, 0.30)',
+      hostPin: '#d9c39b',
+      callerPin: '#f2e3c6',
+      labelBg: 'rgba(34, 28, 22, 0.82)',
+      labelText: '#f7f1e5',
+      bandBg: 'rgba(22, 18, 14, 0.30)',
+      bandLine: 'rgba(232, 214, 184, 0.35)',
+      ink: '#f7f1e5',
+      inkSub: '#dfd2bc',
+      inkMuted: '#c2b298',
+      ok: '#e6cfa8',
+      gold: '#d4a359',
+      goldText: '#f0c987',
+      topScrim: 'rgba(24, 20, 15, 0.72)',
+      rim: 'rgba(232, 214, 184, 0.25)',
+      photoFilter: 'saturate(0.32) sepia(0.34) contrast(0.98)'
+    },
     light: {
       id: 'light',
       label: 'Light',
@@ -120,7 +179,7 @@
       ok: '#047857',
       gold: '#d97706',
       goldText: '#92400e',
-      topScrim: 'rgba(248, 250, 252, 0.90)',
+      topScrim: 'rgba(248, 250, 252, 0.88)',
       rim: 'rgba(3, 105, 161, 0.22)'
     }
   };
@@ -375,11 +434,10 @@
       }
     }
 
-    const bothBadges = hasNcsPhoto && hasCallerPhoto;
-    const cx = bothBadges ? W * 0.50 : (hasNcsPhoto ? W * 0.43 : (hasCallerPhoto ? W * 0.57 : W * 0.50));
-    const cy = topH * 0.55;
+    const cx = W * 0.50;
+    const cy = topH * 0.52;
     const distKm = (hostCoord && callerCoord) ? haversineKm(hostCoord, callerCoord) : 0;
-    const radius = Math.min(topH * 0.41, bothBadges ? W * 0.25 : ((hasNcsPhoto || hasCallerPhoto) ? W * 0.28 : W * 0.34));
+    const radius = Math.min(topH * 0.44, W * 0.34);
 
     const mid = midpointCoord(hostCoord, callerCoord);
     const cLat = Math.max(-68, Math.min(68, mid.lat));
@@ -531,10 +589,10 @@
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, topH);
 
-    const padTop = 64;
-    const padBot = 24;
-    const padLeft = hasCallerPhoto ? 220 : 24;
-    const padRight = hasNcsPhoto ? 220 : 24;
+    const padTop = 62;
+    const padBot = 14;
+    const padLeft = 24;
+    const padRight = 24;
     const mapW = W - padLeft - padRight;
     const mapH = topH - padTop - padBot;
 
@@ -732,18 +790,30 @@
     return s.length >= 4 ? `${s.slice(0, 2)}:${s.slice(2, 4)}Z` : (s || '—');
   }
 
+  function extractTg(q, ev) {
+    const candidates = [q && q.tg, ev && ev.tg];
+    for (const c of candidates) {
+      const digits = String(c ?? '').replace(/\D/g, '');
+      if (digits && Number(digits) > 0) return String(Number(digits));
+    }
+    const comment = String((q && q.comment) || '');
+    const m = comment.match(/\bTG\s*[-:#]?\s*(\d{1,7})\b/i);
+    if (m && Number(m[1]) > 0) return String(Number(m[1]));
+    return '';
+  }
+
   function drawCard(canvas, opts) {
     if (!canvas || !opts) return;
     const ctx = canvas.getContext('2d');
     const W = canvas.width;
     const H = canvas.height;
-    const bandH = Math.round(H * 0.33);
-    const topH = H - bandH;
-
     const ev = opts.event || {};
     const q = opts.qso || {};
     const style = ['photo', 'globe', 'world'].includes(ev.cardStyle) ? ev.cardStyle : 'photo';
-    const theme = style === 'photo' ? THEMES.midnight : getTheme(ev.cardTheme);
+    const rawTheme = getTheme(ev.cardTheme);
+    const theme = style === 'photo'
+      ? (rawTheme.id === 'classic' ? THEMES.classic : THEMES.midnight)
+      : rawTheme;
     const prize = opts.prize || null;
     const isWinner = Boolean(prize && prize.serial);
     const ncsShape = (ev.ncsPhotoShape === 'circle' || ev.ncsPhotoShape === 'rounded') ? ev.ncsPhotoShape : 'none';
@@ -753,6 +823,11 @@
       : (ncsShape !== 'none' ? ncsShape : 'circle');
     const hasCallerPhoto = Boolean(opts.callerImg && opts.callerImg.width > 0 && opts.callerPhotoShape !== 'none');
 
+    // Globe & World Map occupy 80% of canvas height; lower QSO info overlays transparently
+    const visualH = Math.round(H * 0.80);
+    const overlayH = Math.round(H * 0.31);
+    const overlayTop = H - overlayH;
+
     const hostCall = String(ev.ownerCallsign || 'HOST').toUpperCase();
     const callerCall = String(q.call || 'CALL').toUpperCase();
     const hostGrid = String(ev.hostGrid || '').trim().toUpperCase();
@@ -760,15 +835,47 @@
     const hostCoord = gridToLatLon(hostGrid);
     const callerCoord = gridToLatLon(callerGrid);
 
+    // Base fill covering bottom 20% beneath globe/map
     ctx.clearRect(0, 0, W, H);
+    const baseFill = ctx.createLinearGradient(0, 0, 0, H);
+    baseFill.addColorStop(0, theme.bgTop);
+    baseFill.addColorStop(1, theme.bgBot);
+    ctx.fillStyle = baseFill;
+    ctx.fillRect(0, 0, W, H);
+
     let distKm = 0;
+    const applyClassicFilter = Boolean(theme.photoFilter && typeof ctx.filter === 'string');
 
     if (style === 'globe') {
-      distKm = drawGlobeBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
+      if (applyClassicFilter) {
+        const off = document.createElement('canvas');
+        off.width = W;
+        off.height = visualH;
+        const octx = off.getContext('2d');
+        distKm = drawGlobeBackdrop(octx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
+        ctx.save();
+        try { ctx.filter = theme.photoFilter; } catch {}
+        ctx.drawImage(off, 0, 0);
+        ctx.restore();
+      } else {
+        distKm = drawGlobeBackdrop(ctx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
+      }
     } else if (style === 'world') {
-      distKm = drawWorldBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
+      if (applyClassicFilter) {
+        const off = document.createElement('canvas');
+        off.width = W;
+        off.height = visualH;
+        const octx = off.getContext('2d');
+        distKm = drawWorldBackdrop(octx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
+        ctx.save();
+        try { ctx.filter = theme.photoFilter; } catch {}
+        ctx.drawImage(off, 0, 0);
+        ctx.restore();
+      } else {
+        distKm = drawWorldBackdrop(ctx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
+      }
     } else {
-      ctx.fillStyle = '#0a121c';
+      ctx.fillStyle = theme.bgBot || '#0a121c';
       ctx.fillRect(0, 0, W, H);
       const img = opts.bgImg;
       if (img && img.width > 0 && img.height > 0) {
@@ -782,17 +889,66 @@
           sh = img.width / targetRatio;
           sy = (img.height - sh) / 2;
         }
+        ctx.save();
+        if (applyClassicFilter) {
+          try { ctx.filter = theme.photoFilter; } catch {}
+        }
         ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+        ctx.restore();
       } else {
         const g = ctx.createLinearGradient(0, 0, W, H);
-        g.addColorStop(0, '#0f2033');
-        g.addColorStop(1, '#09111a');
+        g.addColorStop(0, theme.bgTop);
+        g.addColorStop(1, theme.bgBot);
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, W, H);
       }
     }
 
-    // Top scrim & event title
+    // Soft upward-blurred backdrop under the lower overlay (no hard border)
+    const fadeTop = Math.max(0, overlayTop - 76);
+    if (typeof ctx.filter === 'string') {
+      try {
+        const blurSrc = document.createElement('canvas');
+        blurSrc.width = W;
+        blurSrc.height = H;
+        blurSrc.getContext('2d').drawImage(canvas, 0, 0);
+
+        const blurLayer = document.createElement('canvas');
+        blurLayer.width = W;
+        blurLayer.height = H - fadeTop;
+        const bctx = blurLayer.getContext('2d');
+        bctx.filter = 'blur(10px)';
+        bctx.drawImage(blurSrc, 0, fadeTop, W, H - fadeTop, -12, -12, W + 24, H - fadeTop + 24);
+        bctx.filter = 'none';
+        bctx.globalCompositeOperation = 'destination-in';
+        const mask = bctx.createLinearGradient(0, 0, 0, H - fadeTop);
+        mask.addColorStop(0, 'rgba(0,0,0,0)');
+        mask.addColorStop(0.32, 'rgba(0,0,0,0.65)');
+        mask.addColorStop(1, 'rgba(0,0,0,1)');
+        bctx.fillStyle = mask;
+        bctx.fillRect(0, 0, W, H - fadeTop);
+        ctx.drawImage(blurLayer, 0, fadeTop);
+      } catch {}
+    }
+
+    // Transparent dark 30% overlay band, feathered subtly upward with zero solid border
+    const scrim = ctx.createLinearGradient(0, fadeTop, 0, H);
+    scrim.addColorStop(0, 'rgba(4, 9, 18, 0)');
+    scrim.addColorStop(0.28, 'rgba(4, 9, 18, 0.20)');
+    scrim.addColorStop(0.45, 'rgba(4, 9, 18, 0.30)');
+    scrim.addColorStop(1, 'rgba(4, 9, 18, 0.42)');
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, fadeTop, W, H - fadeTop);
+
+    // Light ink inside the dark-30% translucent overlay for crisp contrast on all themes
+    const ovInk = '#f8fafc';
+    const ovSub = '#dbe7f3';
+    const ovMuted = '#bfd0e2';
+    const ovAccent = theme.id === 'light' ? '#7dd3fc' : (theme.id === 'classic' ? '#f0d9b5' : theme.accent);
+    const ovOk = theme.id === 'light' ? '#6ee7b7' : theme.ok;
+    const ovGoldText = theme.id === 'light' ? '#fde68a' : theme.goldText;
+
+    // Top scrim & header: "QSL!" before event name (top left), evCode · de HOST (top right)
     const topGrad = ctx.createLinearGradient(0, 0, 0, 96);
     topGrad.addColorStop(0, theme.topScrim);
     topGrad.addColorStop(1, 'rgba(0,0,0,0)');
@@ -802,10 +958,15 @@
     const evTitle = String(ev.eventName || 'SES / Net Event');
     const evCode = String(ev.eventCode || '');
 
+    ctx.textAlign = 'left';
+    ctx.font = '800 30px "Plus Jakarta Sans", -apple-system, sans-serif';
+    ctx.fillStyle = theme.accent;
+    ctx.fillText('QSL!', 40, 46);
+    const qslW = ctx.measureText('QSL!').width;
+
     ctx.fillStyle = theme.ink;
     ctx.font = '700 28px "Plus Jakarta Sans", -apple-system, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(evTitle, 40, 46, W - 400);
+    ctx.fillText(evTitle, 40 + qslW + 14, 46, W - 440 - qslW);
 
     ctx.fillStyle = theme.inkSub;
     ctx.font = '500 17px "IBM Plex Mono", ui-monospace, monospace';
@@ -813,92 +974,98 @@
     ctx.fillText(`${evCode}  ·  de ${hostCall}`, W - 40, 44);
     ctx.textAlign = 'left';
 
-    // Optional NCS QRZ photo (right) and caller QRZ photo (left)
-    const badgeSize = 152;
-    const badgeY = Math.round((topH - badgeSize - 20) / 2) + 28;
-    if (hasCallerPhoto) {
-      drawPhotoBadge(ctx, opts.callerImg, callerShape, 40, badgeY, badgeSize, theme, isWinner ? theme.gold : theme.callerPin, callerCall);
-    }
+    // NCS QRZ photo: top right, directly below NCS info
     if (hasNcsPhoto) {
-      drawPhotoBadge(ctx, opts.ncsImg, ncsShape, W - 40 - badgeSize, badgeY, badgeSize, theme, isWinner ? theme.gold : theme.accent, `NCS: ${hostCall}`);
+      const ncsSize = 112;
+      drawPhotoBadge(ctx, opts.ncsImg, ncsShape, W - 40 - ncsSize, 62, ncsSize, theme, isWinner ? theme.gold : theme.accent, '');
     }
 
-    // Lower QSO Details Band
-    ctx.fillStyle = theme.bandBg;
-    ctx.fillRect(0, topH, W, bandH);
-
-    ctx.fillStyle = isWinner ? theme.gold : theme.bandLine;
-    ctx.fillRect(0, topH, W, isWinner ? 4 : 2);
-
+    // Subtle outer winner frame (no hard horizontal border across overlay)
     if (isWinner) {
       ctx.strokeStyle = theme.gold;
       ctx.lineWidth = 6;
       ctx.strokeRect(3, 3, W - 6, H - 6);
     }
 
-    ctx.fillStyle = theme.ink;
+    // Caller QRZ photo: positioned right above the caller's callsign
+    const callBaseline = overlayTop + 72;
+    if (hasCallerPhoto) {
+      const callerSize = 112;
+      const callerBadgeY = Math.max(82, callBaseline - 60 - callerSize);
+      drawPhotoBadge(ctx, opts.callerImg, callerShape, 40, callerBadgeY, callerSize, theme, isWinner ? theme.gold : ovAccent, '');
+    }
+
+    ctx.fillStyle = ovInk;
     ctx.font = '700 58px "IBM Plex Mono", ui-monospace, monospace';
-    ctx.fillText(callerCall, 40, topH + 74);
+    ctx.fillText(callerCall, 40, callBaseline);
 
     const opName = String(q.name || '').trim();
     if (opName) {
-      ctx.fillStyle = theme.inkSub;
+      ctx.fillStyle = ovSub;
       ctx.font = '500 21px "Plus Jakarta Sans", -apple-system, sans-serif';
-      ctx.fillText(opName.slice(0, 34), 40, topH + 106);
+      ctx.fillText(opName.slice(0, 34), 40, overlayTop + 104);
     }
 
     ctx.textAlign = 'right';
     const seqLabel = q.seq ? `Seq #${String(q.seq).padStart(3, '0')}` : '';
-    ctx.fillStyle = theme.ok;
+    ctx.fillStyle = ovOk;
     ctx.font = '700 24px "Plus Jakarta Sans", -apple-system, sans-serif';
-    ctx.fillText(seqLabel ? `QSO Confirmed  ·  ${seqLabel}` : 'QSO Confirmed', W - 40, topH + 56);
+    ctx.fillText(seqLabel ? `QSO Confirmed  ·  ${seqLabel}` : 'QSO Confirmed', W - 40, overlayTop + 54);
 
     if (isWinner) {
       const totalPad = String(prize.total || 0).padStart(3, '0');
-      ctx.fillStyle = theme.goldText;
+      ctx.fillStyle = ovGoldText;
       ctx.font = '700 22px "IBM Plex Mono", ui-monospace, monospace';
-      ctx.fillText(`Door Prize Winner  ·  Prize No. ${prize.serial} / ${totalPad}`, W - 40, topH + 92);
+      ctx.fillText(`Door Prize Winner  ·  Prize No. ${prize.serial} / ${totalPad}`, W - 40, overlayTop + 88);
     } else if (distKm > 0) {
       const mi = Math.round(distKm * 0.621371);
-      ctx.fillStyle = theme.inkSub;
+      ctx.fillStyle = ovSub;
       ctx.font = '600 18px "IBM Plex Mono", ui-monospace, monospace';
-      ctx.fillText(`Path: ${distKm.toLocaleString()} km (${mi.toLocaleString()} mi)`, W - 40, topH + 92);
+      ctx.fillText(`Path: ${distKm.toLocaleString()} km (${mi.toLocaleString()} mi)`, W - 40, overlayTop + 88);
     } else {
-      ctx.fillStyle = theme.inkMuted;
+      ctx.fillStyle = ovMuted;
       ctx.font = '500 17px "Plus Jakarta Sans", -apple-system, sans-serif';
-      ctx.fillText('Issued via TalkMap NCS  ·  7-day temporary eQSL', W - 40, topH + 92);
+      ctx.fillText('Issued via TalkMap NCS  ·  7-day temporary eQSL', W - 40, overlayTop + 88);
     }
     ctx.textAlign = 'left';
 
-    const specY = topH + 132;
-    ctx.fillStyle = theme.grid;
+    const specY = overlayTop + 124;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
     ctx.fillRect(40, specY, W - 80, 1);
 
     const modeLabel = q.submode ? `${q.mode || 'DV'}/${q.submode}` : (q.mode || '—');
+    const tgVal = extractTg(q, ev);
     const cols = [
       { label: 'UTC DATE', val: fmtDate(q.qso_date) },
       { label: 'TIME', val: fmtTime(q.time_on) },
       { label: 'BAND', val: q.band || '—' },
-      { label: 'MODE', val: modeLabel },
+      { label: 'MODE', val: modeLabel }
+    ];
+    if (tgVal) {
+      cols.push({ label: 'TG', val: tgVal });
+    }
+    cols.push(
       { label: 'FREQ (MHz)', val: q.freq || '—' },
       { label: 'RST S/R', val: `${q.rst_sent || '59'} / ${q.rst_rcvd || '59'}` },
       { label: 'GRID', val: callerGrid || '—' }
-    ];
+    );
+
     const colW = (W - 80) / cols.length;
     for (let i = 0; i < cols.length; i++) {
       const x = 40 + i * colW;
-      ctx.fillStyle = theme.inkMuted;
+      ctx.fillStyle = ovMuted;
       ctx.font = '600 13px "Plus Jakarta Sans", -apple-system, sans-serif';
-      ctx.fillText(cols[i].label, x, specY + 30);
-      ctx.fillStyle = theme.ink;
-      ctx.font = '700 22px "IBM Plex Mono", ui-monospace, monospace';
-      ctx.fillText(String(cols[i].val), x, specY + 62, colW - 10);
+      ctx.fillText(cols[i].label, x, specY + 29);
+      ctx.fillStyle = ovInk;
+      ctx.font = '700 21px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.fillText(String(cols[i].val), x, specY + 60, colW - 10);
     }
 
-    ctx.fillStyle = theme.inkMuted;
+    ctx.fillStyle = ovMuted;
     ctx.font = '500 13px "Plus Jakarta Sans", -apple-system, sans-serif';
     const footDist = distKm > 0 ? `  ·  ${distKm.toLocaleString()} km` : '';
-    ctx.fillText(`To: ${callerCall}  ·  ${evTitle}${footDist}  ·  TalkMap NCS eQSL`, 40, H - 18);
+    const footTg = tgVal ? `  ·  TG ${tgVal}` : '';
+    ctx.fillText(`To: ${callerCall}  ·  ${evTitle}${footTg}${footDist}  ·  TalkMap NCS eQSL`, 40, H - 18);
   }
 
   window.__tmEqslCard = {

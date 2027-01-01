@@ -1081,7 +1081,7 @@ function decodeEqslDataUrl(dataUrl) {
 
 const EQSL_URL_MAX_BYTES = 3 * 1024 * 1024; // 3 MB remote image cap
 const EQSL_CARD_STYLES = new Set(['photo', 'globe', 'world']);
-const EQSL_CARD_THEMES = new Set(['midnight', 'ocean', 'emerald', 'light']);
+const EQSL_CARD_THEMES = new Set(['midnight', 'ocean', 'emerald', 'teal', 'classic', 'light']);
 const EQSL_NCS_PHOTO_SHAPES = new Set(['none', 'rounded', 'circle']);
 const eqslImgFetchRl = new Map(); // owner -> { count, windowStart }
 
@@ -1337,6 +1337,8 @@ function sanitizeEqslQsos(rawList, prefixNorm) {
     const timeOn = String(r.time_on || '').replace(/\D/g, '').slice(0, 6);
     if (qsoDate.length !== 8 || timeOn.length < 4) continue;
     const explicitSeq = Number(r.seq) > 0 ? Math.floor(Number(r.seq)) : parseSeqNum(comment);
+    const rawTgDigits = String(r.tg ?? '').replace(/\D/g, '').slice(0, 7);
+    const tgVal = (rawTgDigits && Number(rawTgDigits) > 0) ? String(Number(rawTgDigits)) : '';
     const item = {
       call,
       baseCall,
@@ -1347,6 +1349,7 @@ function sanitizeEqslQsos(rawList, prefixNorm) {
       band: String(r.band || '').trim().slice(0, 12),
       mode: String(r.mode || '').trim().toUpperCase().slice(0, 16),
       submode: String(r.submode || '').trim().toUpperCase().slice(0, 16),
+      tg: tgVal,
       freq: String(r.freq || '').replace(/[^0-9.]/g, '').slice(0, 14),
       rst_sent: String(r.rst_sent || '59').trim().slice(0, 8),
       rst_rcvd: String(r.rst_rcvd || '59').trim().slice(0, 8),
@@ -1380,6 +1383,7 @@ function sanitizeEqslQsos(rawList, prefixNorm) {
       band: q.band,
       mode: q.mode,
       submode: q.submode,
+      ...(q.tg ? { tg: q.tg } : {}),
       freq: q.freq,
       rst_sent: q.rst_sent,
       rst_rcvd: q.rst_rcvd,
@@ -2169,7 +2173,7 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
         : 'midnight';
       const hostGrid = normalizeEqslGrid(body.hostGrid);
       const allowCallerDesign = Boolean(body.allowCallerDesign);
-      const allowCallerPhoto = Boolean(body.allowCallerPhoto);
+      const allowCallerPhoto = body.allowCallerPhoto !== undefined ? Boolean(body.allowCallerPhoto) : true;
       if ((cardStyle === 'globe' || cardStyle === 'world' || allowCallerDesign) && !hostGrid) {
         return res.status(400).json({ ok: false, error: 'Enter a valid 4- or 6-character Maidenhead grid locator (e.g. LL75NB) for Globe/World Map or caller design selection.' });
       }
@@ -2395,6 +2399,266 @@ app.post('/eqsl/draw', express.json({ limit: '4kb' }), async (req, res) => {
   } catch (err) {
     return res.status(502).json({ ok: false, error: err instanceof Error ? err.message : 'eQSL relay error' });
   }
+});
+
+// --- Usage Telemetry & Owner Admin Console API ---
+const USAGE_CALL_RE = /^[A-Z0-9/]{2,15}$/;
+const USAGE_MODES = new Set(['main', 'ncs']);
+const USAGE_MAX_RECORDS = 2000;
+const USAGE_DEDUP_MS = 5 * 60 * 1000; // skip redundant writes within 5 min per call+mode+op
+const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const ADMIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
+const ADMIN_MAX_FAILS = 5;
+
+const usageStore = new Map(); // callsign -> record
+const usagePingRl = new Map(); // ip -> { count, windowStart }
+const adminSessions = new Map(); // token -> { expiresAt, method }
+const adminFailMap = new Map(); // ip -> { count, lockUntil }
+let adminClaimedCred = null; // { saltHex, hashHex, createdAt } (in-memory dev fallback only)
+
+function getClientIpKey(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return (fwd || req.socket?.remoteAddress || 'unknown').slice(0, 64);
+}
+
+function checkUsagePingRate(ip) {
+  const now = Date.now();
+  const cur = usagePingRl.get(ip);
+  if (!cur || now - cur.windowStart >= 60000) {
+    usagePingRl.set(ip, { count: 1, windowStart: now });
+    return true;
+  }
+  if (cur.count >= 30) return false;
+  cur.count++;
+  return true;
+}
+
+function sanitizeUsageOperator(raw) {
+  return String(raw || '').toUpperCase().replace(/[^A-Z0-9/ -]/g, '').trim().slice(0, 20);
+}
+
+function hashAdminPasswordNode(password, saltHex) {
+  return crypto.scryptSync(String(password), Buffer.from(saltHex, 'hex'), 32).toString('hex');
+}
+
+function verifyAdminPasswordNode(password, cred) {
+  if (!cred || !cred.saltHex || !cred.hashHex) return false;
+  const derived = Buffer.from(hashAdminPasswordNode(password, cred.saltHex), 'hex');
+  const expected = Buffer.from(cred.hashHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+function getAdminAuthModeNode() {
+  if (String(process.env.ADMIN_CACHE_KEY || '').trim()) return 'env_key';
+  if (adminClaimedCred) return 'password';
+  return 'setup_required';
+}
+
+function createAdminSessionNode(method) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const expiresAt = Date.now() + ADMIN_SESSION_TTL_MS;
+  adminSessions.set(token, { expiresAt, method });
+  return { token, expiresAt };
+}
+
+function resolveAdminAuthNode(req) {
+  const expectedEnvKey = String(process.env.ADMIN_CACHE_KEY || '').trim();
+  const rawAuth = String(req.headers.authorization || '').trim();
+  const bearer = /^Bearer\s+/i.test(rawAuth) ? rawAuth.replace(/^Bearer\s+/i, '').trim() : '';
+  const xKey = String(req.headers['x-admin-key'] || '').trim();
+
+  if (bearer && /^[0-9a-f]{64}$/i.test(bearer)) {
+    const tok = bearer.toLowerCase();
+    const sess = adminSessions.get(tok);
+    if (sess && sess.expiresAt > Date.now()) {
+      return { ok: true, method: sess.method, token: tok };
+    }
+    if (sess) adminSessions.delete(tok);
+  }
+  const directKey = bearer || xKey;
+  if (expectedEnvKey && directKey && verifyAdminKey(directKey, expectedEnvKey)) {
+    return { ok: true, method: 'env_key', token: '' };
+  }
+  return { ok: false, status: 401, error: 'Admin sign-in required.' };
+}
+
+function isAdminLockedNode(ip) {
+  const rec = adminFailMap.get(ip);
+  if (!rec) return false;
+  if (rec.lockUntil && Date.now() < rec.lockUntil) return true;
+  if (rec.lockUntil && Date.now() >= rec.lockUntil) adminFailMap.delete(ip);
+  return false;
+}
+
+function recordAdminFailNode(ip) {
+  const now = Date.now();
+  const cur = adminFailMap.get(ip) || { count: 0, lockUntil: 0 };
+  cur.count += 1;
+  if (cur.count >= ADMIN_MAX_FAILS) {
+    cur.lockUntil = now + ADMIN_LOCKOUT_MS;
+    cur.count = 0;
+  }
+  adminFailMap.set(ip, cur);
+}
+
+app.post('/usage/ping', express.json({ limit: '2kb' }), (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const ip = getClientIpKey(req);
+  if (!checkUsagePingRate(ip)) {
+    return res.status(429).json({ ok: false, error: 'Too many requests' });
+  }
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const callsign = String(body.callsign || '').trim().toUpperCase();
+  const mode = String(body.mode || '').trim().toLowerCase();
+  const operator = sanitizeUsageOperator(body.operator);
+  if (!USAGE_CALL_RE.test(callsign) || !USAGE_MODES.has(mode)) {
+    return res.status(400).json({ ok: false, error: 'Invalid callsign or mode.' });
+  }
+  const now = Date.now();
+  const prev = usageStore.get(callsign);
+  if (!prev && usageStore.size >= USAGE_MAX_RECORDS) {
+    return res.json({ ok: true, skipped: true });
+  }
+  if (prev) {
+    const modeLast = mode === 'ncs' ? prev.ncsLastAccessed : prev.mainLastAccessed;
+    const sameOp = !operator || operator === (prev.operator || '');
+    if (modeLast && now - modeLast < USAGE_DEDUP_MS && sameOp) {
+      return res.json({ ok: true, skipped: true });
+    }
+  }
+  const next = prev
+    ? {
+        ...prev,
+        lastAccessed: now,
+        lastMode: mode,
+        operator: mode === 'ncs' && operator ? operator : (prev.operator || operator || ''),
+        mainLastAccessed: mode === 'main' ? now : (prev.mainLastAccessed || 0),
+        ncsLastAccessed: mode === 'ncs' ? now : (prev.ncsLastAccessed || 0),
+        mainHits: (prev.mainHits || 0) + (mode === 'main' ? 1 : 0),
+        ncsHits: (prev.ncsHits || 0) + (mode === 'ncs' ? 1 : 0),
+        totalHits: (prev.totalHits || 0) + 1,
+      }
+    : {
+        callsign,
+        firstSeen: now,
+        lastAccessed: now,
+        lastMode: mode,
+        operator: operator || '',
+        mainLastAccessed: mode === 'main' ? now : 0,
+        ncsLastAccessed: mode === 'ncs' ? now : 0,
+        mainHits: mode === 'main' ? 1 : 0,
+        ncsHits: mode === 'ncs' ? 1 : 0,
+        totalHits: 1,
+      };
+  usageStore.set(callsign, next);
+  return res.json({ ok: true });
+});
+
+app.get('/admin/usage/status', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const mode = getAdminAuthModeNode();
+  return res.json({ ok: true, mode, configured: mode !== 'setup_required' });
+});
+
+app.post('/admin/usage/setup', express.json({ limit: '2kb' }), (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const mode = getAdminAuthModeNode();
+  if (mode === 'env_key') {
+    return res.status(409).json({ ok: false, error: 'Admin access is already configured via ADMIN_CACHE_KEY.' });
+  }
+  if (mode === 'password') {
+    return res.status(409).json({ ok: false, error: 'Admin password has already been claimed.' });
+  }
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const password = String(body.password || '');
+  if (password.length < 10 || password.length > 128) {
+    return res.status(400).json({ ok: false, error: 'Choose an admin password between 10 and 128 characters.' });
+  }
+  const saltHex = crypto.randomBytes(16).toString('hex');
+  const hashHex = hashAdminPasswordNode(password, saltHex);
+  adminClaimedCred = { saltHex, hashHex, createdAt: Date.now() };
+  const sess = createAdminSessionNode('password');
+  return res.json({ ok: true, token: sess.token, expiresAt: sess.expiresAt, method: 'password' });
+});
+
+app.post('/admin/usage/login', express.json({ limit: '2kb' }), (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const ip = getClientIpKey(req);
+  if (isAdminLockedNode(ip)) {
+    return res.status(429).json({ ok: false, error: 'Too many failed attempts. Try again in 15 minutes.' });
+  }
+  const mode = getAdminAuthModeNode();
+  if (mode === 'setup_required') {
+    return res.status(409).json({ ok: false, error: 'Set up an admin password first.' });
+  }
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const secret = String(body.secret || body.password || '').trim();
+  if (!secret) {
+    return res.status(400).json({ ok: false, error: 'Enter your admin key or password.' });
+  }
+  let valid = false;
+  if (mode === 'env_key') {
+    valid = verifyAdminKey(secret, String(process.env.ADMIN_CACHE_KEY || '').trim());
+  } else {
+    valid = verifyAdminPasswordNode(String(body.secret || body.password || ''), adminClaimedCred);
+  }
+  if (!valid) {
+    recordAdminFailNode(ip);
+    return res.status(401).json({ ok: false, error: 'Invalid admin credentials.' });
+  }
+  adminFailMap.delete(ip);
+  const sess = createAdminSessionNode(mode);
+  return res.json({ ok: true, token: sess.token, expiresAt: sess.expiresAt, method: mode });
+});
+
+app.post('/admin/usage/logout', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const rawAuth = String(req.headers.authorization || '').trim();
+  const bearer = /^Bearer\s+/i.test(rawAuth) ? rawAuth.replace(/^Bearer\s+/i, '').trim().toLowerCase() : '';
+  if (bearer) adminSessions.delete(bearer);
+  return res.json({ ok: true });
+});
+
+app.get('/admin/usage', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const auth = resolveAdminAuthNode(req);
+  if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+  const now = Date.now();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const users = Array.from(usageStore.values()).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  let active24h = 0;
+  let active7d = 0;
+  let mainUsers = 0;
+  let ncsUsers = 0;
+  for (const u of users) {
+    if (now - (u.lastAccessed || 0) <= dayMs) active24h++;
+    if (now - (u.lastAccessed || 0) <= 7 * dayMs) active7d++;
+    if ((u.mainHits || 0) > 0) mainUsers++;
+    if ((u.ncsHits || 0) > 0) ncsUsers++;
+  }
+  return res.json({
+    ok: true,
+    storage: 'memory',
+    totalCallsigns: users.length,
+    active24h,
+    active7d,
+    mainUsers,
+    ncsUsers,
+    users,
+  });
+});
+
+app.delete('/admin/usage/:call', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const auth = resolveAdminAuthNode(req);
+  if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+  const call = String(req.params.call || '').trim().toUpperCase();
+  if (!USAGE_CALL_RE.test(call)) {
+    return res.status(400).json({ ok: false, error: 'Invalid callsign.' });
+  }
+  const deleted = usageStore.delete(call);
+  return res.json({ ok: true, callsign: call, deleted });
 });
 
 // Block direct HTTP access to server/config source files

@@ -861,6 +861,41 @@
   const LOGBOOK_PROXY_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
     ? 'https://talkmap.judhi.workers.dev/logbook'
     : '/logbook';
+  const USAGE_API_BASE = (typeof location !== 'undefined' && location.hostname === 'judhi.github.io')
+    ? 'https://talkmap.judhi.workers.dev'
+    : '';
+  const USAGE_CALL_RE = /^[A-Z0-9/]{2,15}$/;
+  const USAGE_THROTTLE_MS = 30 * 60 * 1000; // 30 minutes per mode
+
+  function reportUsage(rawCall, rawMode, rawOperator, force) {
+    try {
+      const callsign = String(rawCall || '').trim().toUpperCase();
+      const mode = rawMode === 'ncs' ? 'ncs' : 'main';
+      if (!USAGE_CALL_RE.test(callsign)) return;
+      const operator = String(rawOperator || '').toUpperCase().replace(/[^A-Z0-9/ -]/g, '').trim().slice(0, 20);
+      const storageKey = `talkmap_usage_ping_${mode}_v1`;
+      const now = Date.now();
+      if (!force) {
+        const prevRaw = lsGet(storageKey, '');
+        if (prevRaw) {
+          try {
+            const prev = JSON.parse(prevRaw);
+            if (prev && prev.call === callsign && (prev.op || '') === operator && now - (prev.ts || 0) < USAGE_THROTTLE_MS) {
+              return;
+            }
+          } catch {}
+        }
+      }
+      lsSet(storageKey, JSON.stringify({ call: callsign, op: operator, ts: now }));
+      fetch(`${USAGE_API_BASE}/usage/ping`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ callsign, mode, operator }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch {}
+  }
+
   const QRZ_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
   const QRZ_MISS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
   let qrzCache = {};
@@ -1018,7 +1053,12 @@
   // =========================================================================
   function createStore(cfg) {
     const savedGrid = lsGet(LS.homeGrid, cfg.homeGrid);
-    const savedCallsign = lsGet(LS.myCallsign, cfg.myCallsign || '');
+    const rawSavedCallsign = lsGet(LS.myCallsign, '');
+    const savedCallsign = rawSavedCallsign || (cfg.myCallsign || '');
+    const usageMode = (cfg.usageMode === 'ncs' || cfg.disableLogbook) ? 'ncs' : 'main';
+    if (usageMode === 'main' && rawSavedCallsign) {
+      setTimeout(() => reportUsage(rawSavedCallsign, 'main', '', false), 1200);
+    }
     const maxPri = cfg.maxPrimaryHistory || 15;
     const maxSec = cfg.maxSecondaryHistory || 12;
 
@@ -2090,6 +2130,9 @@
       const clean = String(cs || '').trim().toUpperCase();
       state.myCallsign = clean;
       lsSet(LS.myCallsign, clean);
+      if (clean && usageMode === 'main') {
+        reportUsage(clean, 'main', '', true);
+      }
       emit(true);
       return true;
     }
@@ -3207,6 +3250,7 @@
     stripMasterPrefix,
     resolveQrzProfile,
     createStore,
+    reportUsage,
     connectHose,
     connectRef030
   };

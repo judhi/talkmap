@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>TalkMap Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #11192c;
+      --surface-hover: #162038;
+      --border: #1e2a42;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 8px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      letter-spacing: 0.01em;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top bar: strict 3-zone single row */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .brand {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .nav a {
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: color 150ms ease;
+    }
+    .nav a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+    .topbar-action {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 28px 24px 48px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 16px;
+      min-height: 36px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 150ms ease, border-color 150ms ease, opacity 150ms ease;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-hover); border-color: #334155; }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent-dark);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover:not(:disabled) { background: #0369a1; }
+    .btn-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--muted);
+      padding: 6px 10px;
+      min-height: 32px;
+      font-size: 12px;
+    }
+    .btn-ghost:hover:not(:disabled) { color: var(--text); background: var(--surface-hover); }
+    .btn-danger-text {
+      background: transparent;
+      border: 1px solid transparent;
+      color: #fca5a5;
+      padding: 4px 8px;
+      min-height: 28px;
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .btn-danger-text:hover { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.35); }
+    .btn-danger-confirm {
+      background: #b91c1c;
+      border-color: #ef4444;
+      color: #ffffff;
+      padding: 4px 10px;
+      min-height: 28px;
+      font-size: 12px;
+    }
+
+    /* Auth view */
+    .auth-wrap {
+      max-width: 440px;
+      margin: 64px auto 0;
+      padding: 28px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .auth-wrap h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .auth-sub {
+      margin: 0 0 22px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .field-label {
+      display: block;
+      margin: 0 0 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .input {
+      width: 100%;
+      padding: 10px 12px;
+      min-height: 40px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+    }
+    .input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+    .field-gap { margin-bottom: 14px; }
+    .auth-actions { margin-top: 18px; display: flex; gap: 10px; }
+    .auth-actions .btn-primary { width: 100%; }
+
+    .notice {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.7);
+    }
+    .notice-err {
+      border-color: rgba(239, 68, 68, 0.45);
+      background: rgba(127, 29, 29, 0.25);
+      color: #fecaca;
+    }
+    .notice-warn {
+      border-color: rgba(245, 158, 11, 0.4);
+      background: rgba(120, 53, 15, 0.22);
+      color: #fde68a;
+    }
+
+    /* Dashboard */
+    .page-hdr {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    .page-hdr h1 {
+      margin: 0 0 4px;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .page-meta {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .page-hdr-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+    .stat-cell {
+      padding: 18px 20px;
+      border-right: 1px solid var(--border);
+    }
+    .stat-cell:last-child { border-right: none; }
+    .stat-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .stat-value {
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--text);
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      flex: 1 1 320px;
+    }
+    .search-input {
+      max-width: 280px;
+      min-height: 36px;
+      padding: 7px 12px;
+      font-size: 13px;
+    }
+    .seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+    }
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 150ms ease, color 150ms ease;
+    }
+    .seg button:hover { color: var(--text); }
+    .seg button.active {
+      background: var(--accent-dark);
+      color: #ffffff;
+    }
+    .sort-select {
+      width: auto;
+      min-height: 36px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      min-width: 760px;
+    }
+    thead th {
+      padding: 11px 16px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 11px 16px;
+      height: 44px;
+      font-size: 13px;
+      border-bottom: 1px solid rgba(30, 42, 66, 0.7);
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: var(--surface-hover); }
+    .col-num { text-align: right; }
+    .col-call {
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .col-muted { color: var(--muted); }
+    .col-actions { text-align: right; }
+    .rel-time { color: var(--text); }
+    .abs-time { color: var(--muted); font-size: 12px; margin-left: 8px; }
+    .mode-text-both { color: var(--ok); }
+    .mode-text-ncs { color: #7dd3fc; }
+    .mode-text-main { color: var(--text); }
+
+    .state-row {
+      padding: 40px 24px;
+      text-align: center;
+      color: var(--muted);
+    }
+    .state-row strong { display: block; color: var(--text); margin-bottom: 6px; font-size: 15px; }
+
+    .skel {
+      display: inline-block;
+      height: 12px;
+      border-radius: 4px;
+      background: #1e2a42;
+      width: 70%;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 820px) {
+      .topbar { padding: 12px 16px; gap: 16px; }
+      .nav { gap: 14px; }
+      .container { padding: 20px 16px 40px; }
+      .stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .stat-cell:nth-child(2) { border-right: none; }
+      .stat-cell:nth-child(1), .stat-cell:nth-child(2) { border-bottom: 1px solid var(--border); }
+      .btn { min-height: 44px; }
+      .search-input { max-width: 100%; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./admin.html">TalkMap Admin</a>
+    <nav class="nav" aria-label="TalkMap pages">
+      <a href="./index.html">Main</a>
+      <a href="./ncs.html">NCS</a>
+      <a href="./qsl/">eQSL</a>
+    </nav>
+    <div class="topbar-action">
+      <button type="button" class="btn hidden" id="btnSignOut">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Loading state -->
+    <section id="viewLoading" class="auth-wrap">
+      <h1>Checking access</h1>
+      <p class="auth-sub">Connecting to TalkMap admin service...</p>
+    </section>
+
+    <!-- First-run admin setup (only when ADMIN_CACHE_KEY is not configured and no password claimed yet) -->
+    <section id="viewSetup" class="auth-wrap hidden">
+      <h1>Claim admin access</h1>
+      <p class="auth-sub">Set an admin password to protect this usage dashboard. You can also configure <span class="mono">ADMIN_CACHE_KEY</span> in server secrets, which always takes precedence.</p>
+      <form id="setupForm" autocomplete="off">
+        <div class="field-gap">
+          <label class="field-label" for="setupPass">New admin password (minimum 10 characters)</label>
+          <input class="input" id="setupPass" type="password" minlength="10" maxlength="128" required autocomplete="new-password" />
+        </div>
+        <div class="field-gap">
+          <label class="field-label" for="setupPassConfirm">Confirm password</label>
+          <input class="input" id="setupPassConfirm" type="password" minlength="10" maxlength="128" required autocomplete="new-password" />
+        </div>
+        <div class="auth-actions">
+          <button type="submit" class="btn btn-primary" id="btnSetup">Set Admin Password</button>
+        </div>
+      </form>
+      <div id="setupMsg" class="notice notice-err hidden" role="alert"></div>
+    </section>
+
+    <!-- Sign-in view -->
+    <section id="viewLogin" class="auth-wrap hidden">
+      <h1>Admin sign-in</h1>
+      <p class="auth-sub" id="loginHint">Enter your admin credentials to view callsign usage across Main and NCS modes.</p>
+      <form id="loginForm" autocomplete="off">
+        <div class="field-gap">
+          <label class="field-label" for="loginSecret" id="loginLabel">Admin password</label>
+          <input class="input" id="loginSecret" type="password" required autocomplete="current-password" />
+        </div>
+        <div class="auth-actions">
+          <button type="submit" class="btn btn-primary" id="btnLogin">Sign In</button>
+        </div>
+      </form>
+      <div id="loginMsg" class="notice notice-err hidden" role="alert"></div>
+    </section>
+
+    <!-- Authenticated dashboard -->
+    <section id="viewDash" class="hidden">
+      <div class="page-hdr">
+        <div>
+          <h1>Callsign usage</h1>
+          <p class="page-meta" id="dashMeta">Active stations across Main and NCS modes</p>
+        </div>
+        <div class="page-hdr-actions">
+          <button type="button" class="btn" id="btnExportCsv">Export CSV</button>
+          <button type="button" class="btn btn-primary" id="btnRefresh">Refresh</button>
+        </div>
+      </div>
+
+      <div id="dashErr" class="notice notice-err hidden" style="margin-bottom: 18px;" role="alert"></div>
+      <div id="dashWarn" class="notice notice-warn hidden" style="margin-bottom: 18px;"></div>
+
+      <div class="stats-strip" aria-label="Usage summary">
+        <div class="stat-cell">
+          <div class="stat-label">Total callsigns</div>
+          <div class="stat-value mono" id="statTotal">0</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">Active last 24h</div>
+          <div class="stat-value mono" id="stat24h">0</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">Main mode users</div>
+          <div class="stat-value mono" id="statMain">0</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">NCS mode users</div>
+          <div class="stat-value mono" id="statNcs">0</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <input type="search" class="input search-input" id="searchInput" placeholder="Filter by callsign or operator" aria-label="Filter by callsign or operator" />
+          <div class="seg" role="group" aria-label="Filter by mode">
+            <button type="button" class="active" data-mode="all">All</button>
+            <button type="button" data-mode="main">Main</button>
+            <button type="button" data-mode="ncs">NCS</button>
+            <button type="button" data-mode="both">Both</button>
+          </div>
+        </div>
+        <select class="input sort-select" id="sortSelect" aria-label="Sort usage rows">
+          <option value="last">Sort: Last accessed</option>
+          <option value="hits">Sort: Most check-ins</option>
+          <option value="call">Sort: Callsign A-Z</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Callsign</th>
+              <th>Operator</th>
+              <th>Modes</th>
+              <th>Last accessed</th>
+              <th>Main last seen</th>
+              <th>NCS last seen</th>
+              <th class="col-num">Main / NCS</th>
+              <th class="col-actions">Action</th>
+            </tr>
+          </thead>
+          <tbody id="usageBody"></tbody>
+        </table>
+        <div id="emptyState" class="state-row hidden">
+          <strong id="emptyTitle">No callsigns recorded yet</strong>
+          <span id="emptySub">Stations appear here once they save a callsign in Main or NCS mode.</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const API_BASE = (location.hostname === 'judhi.github.io')
+        ? 'https://talkmap.judhi.workers.dev'
+        : '';
+
+      // Session token stays strictly in JS memory (never localStorage / sessionStorage)
+      let adminToken = '';
+      let authMode = '';
+      let allUsers = [];
+      let filterMode = 'all';
+      let pendingDeleteCall = '';
+      let lastLoadedAt = 0;
+
+      const viewLoading = document.getElementById('viewLoading');
+      const viewSetup = document.getElementById('viewSetup');
+      const viewLogin = document.getElementById('viewLogin');
+      const viewDash = document.getElementById('viewDash');
+      const btnSignOut = document.getElementById('btnSignOut');
+      const setupMsg = document.getElementById('setupMsg');
+      const loginMsg = document.getElementById('loginMsg');
+      const loginHint = document.getElementById('loginHint');
+      const loginLabel = document.getElementById('loginLabel');
+      const dashErr = document.getElementById('dashErr');
+      const dashWarn = document.getElementById('dashWarn');
+      const dashMeta = document.getElementById('dashMeta');
+      const usageBody = document.getElementById('usageBody');
+      const emptyState = document.getElementById('emptyState');
+      const emptyTitle = document.getElementById('emptyTitle');
+      const emptySub = document.getElementById('emptySub');
+      const searchInput = document.getElementById('searchInput');
+      const sortSelect = document.getElementById('sortSelect');
+
+      function showView(name) {
+        viewLoading.classList.toggle('hidden', name !== 'loading');
+        viewSetup.classList.toggle('hidden', name !== 'setup');
+        viewLogin.classList.toggle('hidden', name !== 'login');
+        viewDash.classList.toggle('hidden', name !== 'dash');
+        btnSignOut.classList.toggle('hidden', name !== 'dash');
+      }
+
+      function setNotice(el, msg) {
+        if (!msg) {
+          el.textContent = '';
+          el.classList.add('hidden');
+          return;
+        }
+        el.textContent = msg;
+        el.classList.remove('hidden');
+      }
+
+      function formatRel(ts) {
+        if (!ts) return 'Never';
+        const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+        if (diffSec < 60) return 'Just now';
+        if (diffSec < 3600) return Math.floor(diffSec / 60) + 'm ago';
+        if (diffSec < 86400) return Math.floor(diffSec / 3600) + 'h ago';
+        const days = Math.floor(diffSec / 86400);
+        if (days < 30) return days + 'd ago';
+        return Math.floor(days / 30) + 'mo ago';
+      }
+
+      function formatUtc(ts) {
+        if (!ts) return '';
+        const d = new Date(ts);
+        return d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+      }
+
+      function getModeLabel(u) {
+        const hasMain = (u.mainHits || 0) > 0;
+        const hasNcs = (u.ncsHits || 0) > 0;
+        if (hasMain && hasNcs) return { text: 'Main · NCS', key: 'both', cls: 'mode-text-both' };
+        if (hasNcs) return { text: 'NCS', key: 'ncs', cls: 'mode-text-ncs' };
+        return { text: 'Main', key: 'main', cls: 'mode-text-main' };
+      }
+
+      function renderSkeleton() {
+        while (usageBody.firstChild) usageBody.removeChild(usageBody.firstChild);
+        emptyState.classList.add('hidden');
+        for (let i = 0; i < 4; i++) {
+          const tr = document.createElement('tr');
+          for (let j = 0; j < 8; j++) {
+            const td = document.createElement('td');
+            const bar = document.createElement('span');
+            bar.className = 'skel';
+            bar.style.width = j === 0 ? '64px' : (j === 6 ? '48px' : '96px');
+            td.appendChild(bar);
+            tr.appendChild(td);
+          }
+          usageBody.appendChild(tr);
+        }
+      }
+
+      function getFilteredUsers() {
+        const q = searchInput.value.trim().toUpperCase();
+        const sortBy = sortSelect.value;
+        const filtered = allUsers.filter((u) => {
+          const ml = getModeLabel(u);
+          if (filterMode === 'main' && !(u.mainHits > 0)) return false;
+          if (filterMode === 'ncs' && !(u.ncsHits > 0)) return false;
+          if (filterMode === 'both' && ml.key !== 'both') return false;
+          if (q) {
+            const callMatch = String(u.callsign || '').includes(q);
+            const opMatch = String(u.operator || '').toUpperCase().includes(q);
+            if (!callMatch && !opMatch) return false;
+          }
+          return true;
+        });
+        filtered.sort((a, b) => {
+          if (sortBy === 'hits') return (b.totalHits || 0) - (a.totalHits || 0);
+          if (sortBy === 'call') return String(a.callsign || '').localeCompare(String(b.callsign || ''));
+          return (b.lastAccessed || 0) - (a.lastAccessed || 0);
+        });
+        return filtered;
+      }
+
+      function renderTable() {
+        while (usageBody.firstChild) usageBody.removeChild(usageBody.firstChild);
+        const rows = getFilteredUsers();
+        if (!rows.length) {
+          emptyState.classList.remove('hidden');
+          if (allUsers.length > 0) {
+            emptyTitle.textContent = 'No matching callsigns';
+            emptySub.textContent = 'Clear the search box or switch the mode filter to view all stations.';
+          } else {
+            emptyTitle.textContent = 'No callsigns recorded yet';
+            emptySub.textContent = 'Stations appear here once they save a callsign in Main or NCS mode.';
+          }
+          return;
+        }
+        emptyState.classList.add('hidden');
+
+        for (const u of rows) {
+          const tr = document.createElement('tr');
+          const ml = getModeLabel(u);
+
+          const tdCall = document.createElement('td');
+          tdCall.className = 'mono col-call';
+          tdCall.textContent = u.callsign;
+          tr.appendChild(tdCall);
+
+          const tdOp = document.createElement('td');
+          tdOp.className = 'mono ' + (u.operator ? '' : 'col-muted');
+          tdOp.textContent = u.operator || '—';
+          tr.appendChild(tdOp);
+
+          const tdMode = document.createElement('td');
+          tdMode.className = ml.cls;
+          tdMode.textContent = ml.text;
+          tr.appendChild(tdMode);
+
+          const tdLast = document.createElement('td');
+          const relSpan = document.createElement('span');
+          relSpan.className = 'rel-time';
+          relSpan.textContent = formatRel(u.lastAccessed);
+          tdLast.appendChild(relSpan);
+          const absSpan = document.createElement('span');
+          absSpan.className = 'mono abs-time';
+          absSpan.textContent = formatUtc(u.lastAccessed);
+          tdLast.appendChild(absSpan);
+          tr.appendChild(tdLast);
+
+          const tdMain = document.createElement('td');
+          tdMain.className = 'mono ' + (u.mainLastAccessed ? '' : 'col-muted');
+          tdMain.textContent = u.mainLastAccessed ? formatUtc(u.mainLastAccessed) : '—';
+          tr.appendChild(tdMain);
+
+          const tdNcs = document.createElement('td');
+          tdNcs.className = 'mono ' + (u.ncsLastAccessed ? '' : 'col-muted');
+          tdNcs.textContent = u.ncsLastAccessed ? formatUtc(u.ncsLastAccessed) : '—';
+          tr.appendChild(tdNcs);
+
+          const tdHits = document.createElement('td');
+          tdHits.className = 'mono col-num';
+          tdHits.textContent = `${u.mainHits || 0} / ${u.ncsHits || 0}`;
+          tr.appendChild(tdHits);
+
+          const tdAct = document.createElement('td');
+          tdAct.className = 'col-actions';
+          if (pendingDeleteCall === u.callsign) {
+            const confirmBtn = document.createElement('button');
+            confirmBtn.type = 'button';
+            confirmBtn.className = 'btn btn-danger-confirm';
+            confirmBtn.textContent = 'Confirm';
+            confirmBtn.addEventListener('click', () => deleteCall(u.callsign));
+            tdAct.appendChild(confirmBtn);
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'btn btn-ghost';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.addEventListener('click', () => {
+              pendingDeleteCall = '';
+              renderTable();
+            });
+            tdAct.appendChild(cancelBtn);
+          } else {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn-danger-text';
+            delBtn.textContent = 'Remove';
+            delBtn.addEventListener('click', () => {
+              pendingDeleteCall = u.callsign;
+              renderTable();
+            });
+            tdAct.appendChild(delBtn);
+          }
+          tr.appendChild(tdAct);
+
+          usageBody.appendChild(tr);
+        }
+      }
+
+      async function loadUsage(showSkeleton) {
+        setNotice(dashErr, '');
+        if (showSkeleton) renderSkeleton();
+        try {
+          const res = await fetch(`${API_BASE}/admin/usage`, {
+            headers: { Authorization: `Bearer ${adminToken}` },
+          });
+          if (res.status === 401) {
+            adminToken = '';
+            showLoginView('Session expired. Please sign in again.');
+            return;
+          }
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            setNotice(dashErr, data.error || 'Could not load usage data.');
+            return;
+          }
+          allUsers = Array.isArray(data.users) ? data.users : [];
+          lastLoadedAt = Date.now();
+          document.getElementById('statTotal').textContent = String(data.totalCallsigns || 0);
+          document.getElementById('stat24h').textContent = String(data.active24h || 0);
+          document.getElementById('statMain').textContent = String(data.mainUsers || 0);
+          document.getElementById('statNcs').textContent = String(data.ncsUsers || 0);
+          dashMeta.textContent = `Updated ${formatUtc(lastLoadedAt)} · ${data.active7d || 0} active in the last 7 days`;
+          if (data.storage === 'memory') {
+            setNotice(dashWarn, 'Local preview stores usage records in memory until the server restarts. Production uses persistent Cloudflare KV.');
+          } else {
+            setNotice(dashWarn, '');
+          }
+          renderTable();
+        } catch {
+          setNotice(dashErr, 'Network error while loading usage data.');
+        }
+      }
+
+      async function deleteCall(call) {
+        try {
+          const res = await fetch(`${API_BASE}/admin/usage/${encodeURIComponent(call)}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${adminToken}` },
+          });
+          if (res.status === 401) {
+            adminToken = '';
+            showLoginView('Session expired. Please sign in again.');
+            return;
+          }
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            setNotice(dashErr, data.error || 'Could not remove entry.');
+            return;
+          }
+          pendingDeleteCall = '';
+          allUsers = allUsers.filter((u) => u.callsign !== call);
+          await loadUsage(false);
+        } catch {
+          setNotice(dashErr, 'Network error while removing entry.');
+        }
+      }
+
+      function csvCell(v) {
+        const s = String(v ?? '').replace(/"/g, '""');
+        return /^[=+\-@\t\r]/.test(s) ? `"'${s}"` : `"${s}"`;
+      }
+
+      function exportCsv() {
+        const rows = getFilteredUsers();
+        const header = ['callsign', 'operator', 'modes', 'last_accessed_utc', 'main_last_utc', 'ncs_last_utc', 'main_hits', 'ncs_hits', 'first_seen_utc'];
+        const lines = [header.join(',')];
+        for (const u of rows) {
+          lines.push([
+            csvCell(u.callsign),
+            csvCell(u.operator || ''),
+            csvCell(getModeLabel(u).text),
+            csvCell(formatUtc(u.lastAccessed)),
+            csvCell(formatUtc(u.mainLastAccessed)),
+            csvCell(formatUtc(u.ncsLastAccessed)),
+            csvCell(u.mainHits || 0),
+            csvCell(u.ncsHits || 0),
+            csvCell(formatUtc(u.firstSeen)),
+          ].join(','));
+        }
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `talkmap-usage-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      function showLoginView(errMsg) {
+        if (authMode === 'env_key') {
+          loginHint.textContent = 'Enter your configured ADMIN_CACHE_KEY to view callsign usage across Main and NCS modes.';
+          loginLabel.textContent = 'Admin key';
+        } else {
+          loginHint.textContent = 'Enter your admin password to view callsign usage across Main and NCS modes.';
+          loginLabel.textContent = 'Admin password';
+        }
+        setNotice(loginMsg, errMsg || '');
+        showView('login');
+      }
+
+      async function init() {
+        showView('loading');
+        try {
+          const res = await fetch(`${API_BASE}/admin/usage/status`);
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            authMode = 'env_key';
+            showLoginView(data.error || 'Admin service is currently unavailable.');
+            return;
+          }
+          authMode = data.mode;
+          if (authMode === 'setup_required') {
+            showView('setup');
+          } else {
+            showLoginView('');
+          }
+        } catch {
+          authMode = 'env_key';
+          showLoginView('Could not reach TalkMap admin service.');
+        }
+      }
+
+      document.getElementById('setupForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        setNotice(setupMsg, '');
+        const p1 = document.getElementById('setupPass').value;
+        const p2 = document.getElementById('setupPassConfirm').value;
+        if (p1.length < 10) {
+          setNotice(setupMsg, 'Password must be at least 10 characters.');
+          return;
+        }
+        if (p1 !== p2) {
+          setNotice(setupMsg, 'Passwords do not match.');
+          return;
+        }
+        const btn = document.getElementById('btnSetup');
+        btn.disabled = true;
+        try {
+          const res = await fetch(`${API_BASE}/admin/usage/setup`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: p1 }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            setNotice(setupMsg, data.error || 'Could not claim admin password.');
+            return;
+          }
+          document.getElementById('setupPass').value = '';
+          document.getElementById('setupPassConfirm').value = '';
+          adminToken = data.token;
+          authMode = 'password';
+          showView('dash');
+          await loadUsage(true);
+        } catch {
+          setNotice(setupMsg, 'Network error while saving admin password.');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        setNotice(loginMsg, '');
+        const secret = document.getElementById('loginSecret').value;
+        if (!secret.trim()) return;
+        const btn = document.getElementById('btnLogin');
+        btn.disabled = true;
+        try {
+          const res = await fetch(`${API_BASE}/admin/usage/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ secret }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            setNotice(loginMsg, data.error || 'Sign-in failed.');
+            return;
+          }
+          document.getElementById('loginSecret').value = '';
+          adminToken = data.token;
+          showView('dash');
+          await loadUsage(true);
+        } catch {
+          setNotice(loginMsg, 'Network error while signing in.');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      btnSignOut.addEventListener('click', async () => {
+        const tok = adminToken;
+        adminToken = '';
+        allUsers = [];
+        pendingDeleteCall = '';
+        if (tok) {
+          fetch(`${API_BASE}/admin/usage/logout`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${tok}` },
+          }).catch(() => {});
+        }
+        showLoginView('');
+      });
+
+      document.getElementById('btnRefresh').addEventListener('click', () => loadUsage(false));
+      document.getElementById('btnExportCsv').addEventListener('click', exportCsv);
+      searchInput.addEventListener('input', renderTable);
+      sortSelect.addEventListener('change', renderTable);
+
+      document.querySelectorAll('.seg button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.seg button').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          filterMode = btn.getAttribute('data-mode') || 'all';
+          renderTable();
+        });
+      });
+
+      init();
+    })();
+  </script>
+</body>
+</html>

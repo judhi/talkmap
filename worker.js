@@ -585,7 +585,7 @@ function decodeEqslDataUrl(dataUrl) {
 
 const EQSL_URL_MAX_BYTES = 3 * 1024 * 1024;
 const EQSL_CARD_STYLES = new Set(["photo", "globe", "world"]);
-const EQSL_CARD_THEMES = new Set(["midnight", "ocean", "emerald", "light"]);
+const EQSL_CARD_THEMES = new Set(["midnight", "ocean", "emerald", "teal", "classic", "light"]);
 const EQSL_NCS_PHOTO_SHAPES = new Set(["none", "rounded", "circle"]);
 
 function bytesToBase64(bytes) {
@@ -821,6 +821,8 @@ function sanitizeEqslQsos(rawList, prefixNorm) {
     const timeOn = String(r.time_on || "").replace(/\D/g, "").slice(0, 6);
     if (qsoDate.length !== 8 || timeOn.length < 4) continue;
     const explicitSeq = Number(r.seq) > 0 ? Math.floor(Number(r.seq)) : parseSeqNum(comment);
+    const rawTgDigits = String(r.tg ?? "").replace(/\D/g, "").slice(0, 7);
+    const tgVal = (rawTgDigits && Number(rawTgDigits) > 0) ? String(Number(rawTgDigits)) : "";
     const item = {
       call,
       baseCall,
@@ -831,6 +833,7 @@ function sanitizeEqslQsos(rawList, prefixNorm) {
       band: String(r.band || "").trim().slice(0, 12),
       mode: String(r.mode || "").trim().toUpperCase().slice(0, 16),
       submode: String(r.submode || "").trim().toUpperCase().slice(0, 16),
+      tg: tgVal,
       freq: String(r.freq || "").replace(/[^0-9.]/g, "").slice(0, 14),
       rst_sent: String(r.rst_sent || "59").trim().slice(0, 8),
       rst_rcvd: String(r.rst_rcvd || "59").trim().slice(0, 8),
@@ -864,6 +867,7 @@ function sanitizeEqslQsos(rawList, prefixNorm) {
       band: q.band,
       mode: q.mode,
       submode: q.submode,
+      ...(q.tg ? { tg: q.tg } : {}),
       freq: q.freq,
       rst_sent: q.rst_sent,
       rst_rcvd: q.rst_rcvd,
@@ -1325,6 +1329,294 @@ export default {
         `${ALLOWED_ORIGIN}/talkmap/qsl/?event=${encodeURIComponent(targetCall)}`,
         302
       );
+    }
+
+    // --- Usage Telemetry & Owner Admin Console API (Cloudflare KV: TALKMAP_EQSL) ---
+    if (url.pathname === "/usage/ping" || url.pathname.startsWith("/admin/usage")) {
+      const USAGE_CALL_RE = /^[A-Z0-9/]{2,15}$/;
+      const USAGE_MODES = new Set(["main", "ncs"]);
+      const USAGE_DEDUP_MS = 5 * 60 * 1000;
+      const ADMIN_SESSION_TTL_SEC = 86400;
+      const ADMIN_LOCKOUT_SEC = 900;
+      const ADMIN_MAX_FAILS = 5;
+      const jsonHdr = {
+        ...corsHeaders,
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      };
+      const outJson = (obj, status = 200) =>
+        new Response(JSON.stringify(obj), { status, headers: jsonHdr });
+
+      const kv = env.TALKMAP_EQSL;
+      if (!kv) {
+        return outJson(
+          { ok: false, error: "Usage storage is not configured (bind TALKMAP_EQSL KV namespace in wrangler.jsonc)." },
+          503
+        );
+      }
+
+      const clientKey = String(request.headers.get("CF-Connecting-IP") || "anon").slice(0, 64);
+
+      const getAdminMode = async () => {
+        if (String(env.ADMIN_CACHE_KEY || "").trim()) return "env_key";
+        const saved = await kv.get("admin:auth", "json");
+        if (saved && saved.saltHex && saved.hashHex) return "password";
+        return "setup_required";
+      };
+
+      const resolveAdminAuth = async () => {
+        const expectedEnvKey = String(env.ADMIN_CACHE_KEY || "").trim();
+        const rawAuth = String(request.headers.get("Authorization") || "").trim();
+        const bearer = /^Bearer\s+/i.test(rawAuth) ? rawAuth.replace(/^Bearer\s+/i, "").trim() : "";
+        const xKey = String(request.headers.get("X-Admin-Key") || "").trim();
+
+        if (bearer && /^[0-9a-f]{64}$/i.test(bearer)) {
+          const tok = bearer.toLowerCase();
+          const sess = await kv.get(`admin:sess:${tok}`, "json");
+          if (sess && sess.expiresAt && Date.now() < sess.expiresAt) {
+            return { ok: true, method: sess.method || "session", token: tok };
+          }
+          if (sess) await kv.delete(`admin:sess:${tok}`);
+        }
+        const directKey = bearer || xKey;
+        if (expectedEnvKey && directKey && (await verifyAdminKey(directKey, expectedEnvKey))) {
+          return { ok: true, method: "env_key", token: "" };
+        }
+        return { ok: false, status: 401, error: "Admin sign-in required." };
+      };
+
+      if (url.pathname === "/usage/ping" && request.method === "POST") {
+        // Lightweight per-isolate rate limit
+        const rlNow = Date.now();
+        globalThis.__tmUsageRl = globalThis.__tmUsageRl || new Map();
+        const rlMap = globalThis.__tmUsageRl;
+        const rlCur = rlMap.get(clientKey);
+        if (!rlCur || rlNow - rlCur.windowStart >= 60000) {
+          if (rlMap.size > 500) rlMap.clear();
+          rlMap.set(clientKey, { count: 1, windowStart: rlNow });
+        } else {
+          if (rlCur.count >= 30) return outJson({ ok: false, error: "Too many requests" }, 429);
+          rlCur.count++;
+        }
+
+        let body = {};
+        try {
+          const parsed = await request.json();
+          if (parsed && typeof parsed === "object") body = parsed;
+        } catch {
+          return outJson({ ok: false, error: "Invalid JSON body." }, 400);
+        }
+        const callsign = String(body.callsign || "").trim().toUpperCase();
+        const mode = String(body.mode || "").trim().toLowerCase();
+        const operator = String(body.operator || "").toUpperCase().replace(/[^A-Z0-9/ -]/g, "").trim().slice(0, 20);
+        if (!USAGE_CALL_RE.test(callsign) || !USAGE_MODES.has(mode)) {
+          return outJson({ ok: false, error: "Invalid callsign or mode." }, 400);
+        }
+
+        const key = `usage:call:${callsign}`;
+        const prev = await kv.get(key, "json");
+        const now = Date.now();
+        if (prev) {
+          const modeLast = mode === "ncs" ? prev.ncsLastAccessed : prev.mainLastAccessed;
+          const sameOp = !operator || operator === (prev.operator || "");
+          if (modeLast && now - modeLast < USAGE_DEDUP_MS && sameOp) {
+            return outJson({ ok: true, skipped: true });
+          }
+        }
+        const rec = prev
+          ? {
+              callsign,
+              firstSeen: prev.firstSeen || now,
+              lastAccessed: now,
+              lastMode: mode,
+              operator: mode === "ncs" && operator ? operator : (prev.operator || operator || ""),
+              mainLastAccessed: mode === "main" ? now : (prev.mainLastAccessed || 0),
+              ncsLastAccessed: mode === "ncs" ? now : (prev.ncsLastAccessed || 0),
+              mainHits: (prev.mainHits || 0) + (mode === "main" ? 1 : 0),
+              ncsHits: (prev.ncsHits || 0) + (mode === "ncs" ? 1 : 0),
+              totalHits: (prev.totalHits || 0) + 1,
+            }
+          : {
+              callsign,
+              firstSeen: now,
+              lastAccessed: now,
+              lastMode: mode,
+              operator: operator || "",
+              mainLastAccessed: mode === "main" ? now : 0,
+              ncsLastAccessed: mode === "ncs" ? now : 0,
+              mainHits: mode === "main" ? 1 : 0,
+              ncsHits: mode === "ncs" ? 1 : 0,
+              totalHits: 1,
+            };
+        await kv.put(key, JSON.stringify(rec), { metadata: rec });
+        return outJson({ ok: true });
+      }
+
+      if (url.pathname === "/admin/usage/status" && request.method === "GET") {
+        const mode = await getAdminMode();
+        return outJson({ ok: true, mode, configured: mode !== "setup_required" });
+      }
+
+      if (url.pathname === "/admin/usage/setup" && request.method === "POST") {
+        const mode = await getAdminMode();
+        if (mode === "env_key") {
+          return outJson({ ok: false, error: "Admin access is already configured via ADMIN_CACHE_KEY." }, 409);
+        }
+        if (mode === "password") {
+          return outJson({ ok: false, error: "Admin password has already been claimed." }, 409);
+        }
+        let body = {};
+        try {
+          body = (await request.json()) || {};
+        } catch {
+          return outJson({ ok: false, error: "Invalid JSON body." }, 400);
+        }
+        const password = String(body.password || "");
+        if (password.length < 10 || password.length > 128) {
+          return outJson({ ok: false, error: "Choose an admin password between 10 and 128 characters." }, 400);
+        }
+        const saltHex = eqslRandomHex(16);
+        const hashHex = await eqslDerivePbkdf2Hash(password, saltHex, EQSL_PBKDF2_ITERATIONS);
+        await kv.put(
+          "admin:auth",
+          JSON.stringify({ saltHex, hashHex, iterations: EQSL_PBKDF2_ITERATIONS, createdAt: Date.now() })
+        );
+        const token = eqslRandomHex(32);
+        const expiresAt = Date.now() + ADMIN_SESSION_TTL_SEC * 1000;
+        await kv.put(
+          `admin:sess:${token}`,
+          JSON.stringify({ method: "password", expiresAt }),
+          { expirationTtl: ADMIN_SESSION_TTL_SEC }
+        );
+        return outJson({ ok: true, token, expiresAt, method: "password" });
+      }
+
+      if (url.pathname === "/admin/usage/login" && request.method === "POST") {
+        const lockKey = `admin:lock:${clientKey}`;
+        const lockRec = await kv.get(lockKey, "json");
+        if (lockRec && lockRec.lockUntil && Date.now() < lockRec.lockUntil) {
+          return outJson({ ok: false, error: "Too many failed attempts. Try again in 15 minutes." }, 429);
+        }
+        const mode = await getAdminMode();
+        if (mode === "setup_required") {
+          return outJson({ ok: false, error: "Set up an admin password first." }, 409);
+        }
+        let body = {};
+        try {
+          body = (await request.json()) || {};
+        } catch {
+          return outJson({ ok: false, error: "Invalid JSON body." }, 400);
+        }
+        const rawSecret = String(body.secret ?? body.password ?? "");
+        if (!rawSecret.trim()) {
+          return outJson({ ok: false, error: "Enter your admin key or password." }, 400);
+        }
+        let valid = false;
+        if (mode === "env_key") {
+          valid = await verifyAdminKey(rawSecret.trim(), String(env.ADMIN_CACHE_KEY || "").trim());
+        } else {
+          const cred = await kv.get("admin:auth", "json");
+          if (cred && cred.saltHex && cred.hashHex) {
+            const derived = await eqslDerivePbkdf2Hash(
+              rawSecret,
+              cred.saltHex,
+              Number(cred.iterations) || EQSL_PBKDF2_ITERATIONS
+            );
+            valid = eqslConstantTimeEqualHex(derived, cred.hashHex);
+          }
+        }
+        if (!valid) {
+          const nextFails = (lockRec && Number(lockRec.count)) ? Number(lockRec.count) + 1 : 1;
+          const nextLock = nextFails >= ADMIN_MAX_FAILS
+            ? { count: 0, lockUntil: Date.now() + ADMIN_LOCKOUT_SEC * 1000 }
+            : { count: nextFails, lockUntil: 0 };
+          await kv.put(lockKey, JSON.stringify(nextLock), { expirationTtl: ADMIN_LOCKOUT_SEC });
+          return outJson({ ok: false, error: "Invalid admin credentials." }, 401);
+        }
+        if (lockRec) await kv.delete(lockKey);
+        const token = eqslRandomHex(32);
+        const expiresAt = Date.now() + ADMIN_SESSION_TTL_SEC * 1000;
+        await kv.put(
+          `admin:sess:${token}`,
+          JSON.stringify({ method: mode, expiresAt }),
+          { expirationTtl: ADMIN_SESSION_TTL_SEC }
+        );
+        return outJson({ ok: true, token, expiresAt, method: mode });
+      }
+
+      if (url.pathname === "/admin/usage/logout" && request.method === "POST") {
+        const rawAuth = String(request.headers.get("Authorization") || "").trim();
+        const bearer = /^Bearer\s+/i.test(rawAuth) ? rawAuth.replace(/^Bearer\s+/i, "").trim().toLowerCase() : "";
+        if (bearer && /^[0-9a-f]{64}$/.test(bearer)) {
+          await kv.delete(`admin:sess:${bearer}`);
+        }
+        return outJson({ ok: true });
+      }
+
+      if (url.pathname === "/admin/usage" && request.method === "GET") {
+        const auth = await resolveAdminAuth();
+        if (!auth.ok) return outJson({ ok: false, error: auth.error }, auth.status);
+
+        const users = [];
+        let cursor = undefined;
+        for (let page = 0; page < 5; page++) {
+          const listed = await kv.list({ prefix: "usage:call:", limit: 1000, ...(cursor ? { cursor } : {}) });
+          for (const k of listed.keys || []) {
+            if (k.metadata && k.metadata.callsign) {
+              users.push(k.metadata);
+            } else {
+              const fallback = await kv.get(k.name, "json");
+              if (fallback && fallback.callsign) users.push(fallback);
+            }
+          }
+          if (listed.list_complete || !listed.cursor) break;
+          cursor = listed.cursor;
+        }
+        users.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+        const now = Date.now();
+        const dayMs = 24 * 60 * 60 * 1000;
+        let active24h = 0;
+        let active7d = 0;
+        let mainUsers = 0;
+        let ncsUsers = 0;
+        for (const u of users) {
+          if (now - (u.lastAccessed || 0) <= dayMs) active24h++;
+          if (now - (u.lastAccessed || 0) <= 7 * dayMs) active7d++;
+          if ((u.mainHits || 0) > 0) mainUsers++;
+          if ((u.ncsHits || 0) > 0) ncsUsers++;
+        }
+        return outJson({
+          ok: true,
+          storage: "kv",
+          totalCallsigns: users.length,
+          active24h,
+          active7d,
+          mainUsers,
+          ncsUsers,
+          users,
+        });
+      }
+
+      const delMatch = url.pathname.match(/^\/admin\/usage\/([A-Za-z0-9%/-]{2,24})$/);
+      if (delMatch && request.method === "DELETE") {
+        const auth = await resolveAdminAuth();
+        if (!auth.ok) return outJson({ ok: false, error: auth.error }, auth.status);
+        let call = "";
+        try {
+          call = decodeURIComponent(delMatch[1]).trim().toUpperCase();
+        } catch {
+          return outJson({ ok: false, error: "Invalid callsign." }, 400);
+        }
+        if (!USAGE_CALL_RE.test(call)) {
+          return outJson({ ok: false, error: "Invalid callsign." }, 400);
+        }
+        const key = `usage:call:${call}`;
+        const existing = await kv.get(key);
+        if (existing !== null) await kv.delete(key);
+        return outJson({ ok: true, callsign: call, deleted: existing !== null });
+      }
+
+      return outJson({ ok: false, error: "Not found" }, 404);
     }
 
     // --- Temporary 7-Day eQSL Card Issuer (Cloudflare KV TTL, zero API keys stored) ---
@@ -1943,7 +2235,7 @@ export default {
               : "midnight";
             const hostGrid = normalizeEqslGrid(body.hostGrid);
             const allowCallerDesign = Boolean(body.allowCallerDesign);
-            const allowCallerPhoto = Boolean(body.allowCallerPhoto);
+            const allowCallerPhoto = body.allowCallerPhoto !== undefined ? Boolean(body.allowCallerPhoto) : true;
             if ((cardStyle === "globe" || cardStyle === "world" || allowCallerDesign) && !hostGrid) {
               return eqslJson({ ok: false, error: "Enter a valid 4- or 6-character Maidenhead grid locator (e.g. LL75NB) for Globe/World Map or caller design selection." }, 400);
             }
