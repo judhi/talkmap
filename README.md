@@ -1,6 +1,6 @@
-# TalkMap v3 — BrandMeister DMR & D-STAR Monitor
+# TalkMap v3 — DMR Dashboard on Steroid
 
-Real-time amateur radio activity monitor for **BrandMeister DMR** and **D-STAR (`REF030C`)** with interactive flat world map and 3D globe layouts, QRZ profile enrichment, weather & local time display, callsign alerts, inline Hoseline audio, and a free built-in **QRZ.com Logbook** logger.
+DMR Dashboard on Steroid — real-time amateur radio activity monitor for **BrandMeister DMR** and **D-STAR (`REF030C`)** with interactive flat world map and 3D globe layouts, QRZ profile enrichment, weather & local time display, callsign alerts, inline Hoseline audio, and a free built-in **QRZ.com Logbook** logger.
 
 ---
 

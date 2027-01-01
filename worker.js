@@ -779,13 +779,145 @@ function qsoRichness(q) {
   );
 }
 
-function validateEqslDates(rawStart, rawStop, nowMs) {
+const EQSL_DEFAULT_MAX_EVENTS = 5;
+const EQSL_MAX_EVENTS_LIMIT = 50;
+
+function sanitizeEqslEventId(raw) {
+  const s = String(raw || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+  if (!s || s.length > 40) return "";
+  return s;
+}
+
+function normalizeEqslPerm(raw) {
+  const obj = raw && typeof raw === "object" ? raw : {};
+  const maxRaw = Math.floor(Number(obj.maxEvents));
+  const maxEvents = Number.isFinite(maxRaw) && maxRaw >= 1
+    ? Math.min(EQSL_MAX_EVENTS_LIMIT, maxRaw)
+    : EQSL_DEFAULT_MAX_EVENTS;
+  return {
+    multiEvent: Boolean(obj.multiEvent),
+    noExpiry: Boolean(obj.noExpiry),
+    maxEvents,
+    updatedAt: Number(obj.updatedAt) || 0,
+  };
+}
+
+function isEqslMetaActive(meta, nowMs) {
+  if (!meta || typeof meta !== "object") return false;
+  const exp = Number(meta.expiresAt) || 0;
+  return exp <= 0 || nowMs < exp;
+}
+
+function eqslKvKey(kind, owner, eventId) {
+  const id = sanitizeEqslEventId(eventId);
+  if (!id || id === "default") return `eqsl:${kind}:${owner}`;
+  return `eqsl:${kind}:${owner}:${id}`;
+}
+
+function eqslKvPutOpts(expiresAt, nowMs) {
+  const exp = Number(expiresAt) || 0;
+  if (exp <= 0) return undefined;
+  return { expirationTtl: Math.max(60, Math.floor((exp - nowMs) / 1000)) };
+}
+
+async function getOwnerPermWorker(kv, callsign) {
+  if (!callsign) return normalizeEqslPerm(null);
+  const raw = await kv.get(`eqsl:perm:${callsign}`, "json");
+  return normalizeEqslPerm(raw);
+}
+
+async function listOwnerActiveEventsWorker(kv, owner, nowMs) {
+  const idxRaw = await kv.get(`eqsl:index:${owner}`, "json");
+  const candidateIds = [];
+  if (Array.isArray(idxRaw) && idxRaw.length > 0) {
+    for (const entry of idxRaw) {
+      const id = sanitizeEqslEventId(entry && entry.id);
+      if (id && !candidateIds.includes(id)) candidateIds.push(id);
+    }
+  } else {
+    candidateIds.push("default");
+  }
+  const metas = await Promise.all(
+    candidateIds.map(async (id) => {
+      const m = await kv.get(eqslKvKey("meta", owner, id), "json");
+      if (!isEqslMetaActive(m, nowMs)) return null;
+      return { ...m, eventId: sanitizeEqslEventId(m.eventId) || id };
+    })
+  );
+  const active = metas.filter(Boolean);
+  active.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+  if (Array.isArray(idxRaw) && active.length !== idxRaw.length) {
+    const nextIdx = active.map((m) => ({
+      id: m.eventId || "default",
+      eventName: m.eventName || "",
+      eventCode: m.eventCode || "",
+      createdAt: Number(m.createdAt) || 0,
+      expiresAt: Number(m.expiresAt) || 0,
+    }));
+    if (nextIdx.length) {
+      await kv.put(`eqsl:index:${owner}`, JSON.stringify(nextIdx));
+    } else {
+      await kv.delete(`eqsl:index:${owner}`);
+    }
+  }
+  return active;
+}
+
+async function saveOwnerIndexWorker(kv, owner, activeMetas) {
+  const nextIdx = (activeMetas || []).map((m) => ({
+    id: sanitizeEqslEventId(m.eventId) || "default",
+    eventName: m.eventName || "",
+    eventCode: m.eventCode || "",
+    createdAt: Number(m.createdAt) || 0,
+    expiresAt: Number(m.expiresAt) || 0,
+  }));
+  if (nextIdx.length) {
+    await kv.put(`eqsl:index:${owner}`, JSON.stringify(nextIdx));
+  } else {
+    await kv.delete(`eqsl:index:${owner}`);
+  }
+}
+
+async function resolveOwnerEventWorker(kv, owner, requestedEventId, nowMs) {
+  const cleanId = sanitizeEqslEventId(requestedEventId);
+  if (cleanId) {
+    const m = await kv.get(eqslKvKey("meta", owner, cleanId), "json");
+    if (!isEqslMetaActive(m, nowMs)) return null;
+    return { ...m, eventId: sanitizeEqslEventId(m.eventId) || cleanId };
+  }
+  const active = await listOwnerActiveEventsWorker(kv, owner, nowMs);
+  return active.length ? active[0] : null;
+}
+
+function summarizeEqslEvents(metas) {
+  return (metas || []).map((m) => ({
+    eventId: sanitizeEqslEventId(m.eventId) || "default",
+    eventName: m.eventName || "",
+    eventCode: m.eventCode || "",
+    startDate: m.startDate || "",
+    stopDate: m.stopDate || "",
+    createdAt: Number(m.createdAt) || 0,
+    expiresAt: Number(m.expiresAt) || 0,
+    noExpiry: Boolean(m.noExpiry || (Number(m.expiresAt) || 0) <= 0),
+    qsoCount: Number(m.qsoCount) || 0,
+    uniqueCallCount: Number(m.uniqueCallCount) || 0,
+    prizesDrawn: Boolean(m.prizesDrawn),
+  }));
+}
+
+function validateEqslDates(rawStart, rawStop, nowMs, allowNoExpiry) {
   const dateRe = /^\d{4}-\d{2}-\d{2}$/;
   const todayUtc = new Date(nowMs).toISOString().slice(0, 10);
   const startStr = rawStart ? String(rawStart).trim() : todayUtc;
+  if (!dateRe.test(startStr)) {
+    return { ok: false, error: "Start date must use YYYY-MM-DD format." };
+  }
+  if (allowNoExpiry) {
+    return { ok: true, startDate: startStr, stopDate: "", expiresAt: 0, noExpiry: true };
+  }
   const defaultStop = new Date(Date.parse(`${startStr}T00:00:00Z`) + 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const stopStr = rawStop ? String(rawStop).trim() : defaultStop;
-  if (!dateRe.test(startStr) || !dateRe.test(stopStr)) {
+  if (!dateRe.test(stopStr)) {
     return { ok: false, error: "Start and Stop dates must use YYYY-MM-DD format." };
   }
   const startMs = Date.parse(`${startStr}T00:00:00Z`);
@@ -805,7 +937,7 @@ function validateEqslDates(rawStart, rawStop, nowMs) {
     return { ok: false, error: "Stop date has already passed." };
   }
   const expiresAt = Math.min(stopEndMs, nowMs + EQSL_TTL_MS);
-  return { ok: true, startDate: startStr, stopDate: stopStr, expiresAt };
+  return { ok: true, startDate: startStr, stopDate: stopStr, expiresAt, noExpiry: false };
 }
 
 function flattenEqslQsosByCall(byCall) {
@@ -1399,14 +1531,15 @@ export default {
     }
     trackUsageFromHeaders();
 
-    // --- Short Redirect: /event/:call -> https://talkmap.net/qsl/?event=:call ---
-    const eventRedirectMatch = url.pathname.match(/^\/event\/([A-Za-z0-9]{2,15})\/?$/);
+    // --- Short Redirect: /event/:call[/:eventId] -> https://talkmap.net/qsl/?event=:call[&id=:eventId] ---
+    const eventRedirectMatch = url.pathname.match(/^\/event\/([A-Za-z0-9]{2,15})(?:\/([A-Za-z0-9-]{1,40}))?\/?$/);
     if (eventRedirectMatch && request.method === "GET") {
       const targetCall = eventRedirectMatch[1].toUpperCase();
-      return Response.redirect(
-        `${PRIMARY_SITE_ORIGIN}/qsl/?event=${encodeURIComponent(targetCall)}`,
-        302
-      );
+      const targetId = sanitizeEqslEventId(eventRedirectMatch[2] || "");
+      const qs = targetId && targetId !== "default"
+        ? `?event=${encodeURIComponent(targetCall)}&id=${encodeURIComponent(targetId)}`
+        : `?event=${encodeURIComponent(targetCall)}`;
+      return Response.redirect(`${PRIMARY_SITE_ORIGIN}/qsl/${qs}`, 302);
     }
 
     // --- Usage Telemetry & Owner Admin Console API (Cloudflare KV: TALKMAP_EQSL) ---
@@ -1669,14 +1802,38 @@ export default {
           if (listed.list_complete || !listed.cursor) break;
           cursor = listed.cursor;
         }
-        users.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+        const permMap = new Map();
+        let permCursor = undefined;
+        for (let page = 0; page < 3; page++) {
+          const listedP = await kv.list({ prefix: "eqsl:perm:", limit: 1000, ...(permCursor ? { cursor: permCursor } : {}) });
+          for (const k of listedP.keys || []) {
+            const callKey = k.name.slice("eqsl:perm:".length).toUpperCase();
+            if (!callKey) continue;
+            const pVal = await kv.get(k.name, "json");
+            const norm = normalizeEqslPerm(pVal);
+            if (norm.multiEvent || norm.noExpiry) {
+              permMap.set(callKey, norm);
+            }
+          }
+          if (listedP.list_complete || !listedP.cursor) break;
+          permCursor = listedP.cursor;
+        }
+        const enrichedUsers = users.map((u) => {
+          const base = stripEqslBaseCall(u.callsign);
+          const perm = permMap.get(String(u.callsign || "").toUpperCase()) || permMap.get(base) || normalizeEqslPerm(null);
+          return { ...u, perm };
+        });
+        enrichedUsers.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+        const vipPerms = Array.from(permMap.entries())
+          .map(([callsign, perm]) => ({ callsign, ...perm }))
+          .sort((a, b) => a.callsign.localeCompare(b.callsign));
         const now = Date.now();
         const dayMs = 24 * 60 * 60 * 1000;
         let active24h = 0;
         let active7d = 0;
         let mainUsers = 0;
         let ncsUsers = 0;
-        for (const u of users) {
+        for (const u of enrichedUsers) {
           if (now - (u.lastAccessed || 0) <= dayMs) active24h++;
           if (now - (u.lastAccessed || 0) <= 7 * dayMs) active7d++;
           if ((u.mainHits || 0) > 0) mainUsers++;
@@ -1685,13 +1842,42 @@ export default {
         return outJson({
           ok: true,
           storage: "kv",
-          totalCallsigns: users.length,
+          totalCallsigns: enrichedUsers.length,
           active24h,
           active7d,
           mainUsers,
           ncsUsers,
-          users,
+          users: enrichedUsers,
+          vipPerms,
+          defaultMaxEvents: EQSL_DEFAULT_MAX_EVENTS,
         });
+      }
+
+      if (url.pathname === "/admin/usage/perm" && request.method === "POST") {
+        const auth = await resolveAdminAuth();
+        if (!auth.ok) return outJson({ ok: false, error: auth.error }, auth.status);
+        let body = {};
+        try {
+          const parsed = await request.json();
+          if (parsed && typeof parsed === "object") body = parsed;
+        } catch {
+          return outJson({ ok: false, error: "Invalid JSON payload." }, 400);
+        }
+        const call = stripEqslBaseCall(body.callsign || "");
+        if (!call) return outJson({ ok: false, error: "Enter a valid amateur radio callsign." }, 400);
+        const norm = normalizeEqslPerm({
+          multiEvent: body.multiEvent,
+          noExpiry: body.noExpiry,
+          maxEvents: body.maxEvents,
+          updatedAt: Date.now(),
+        });
+        const key = `eqsl:perm:${call}`;
+        if (!norm.multiEvent && !norm.noExpiry) {
+          await kv.delete(key);
+          return outJson({ ok: true, callsign: call, removed: true, perm: normalizeEqslPerm(null) });
+        }
+        await kv.put(key, JSON.stringify(norm));
+        return outJson({ ok: true, callsign: call, removed: false, perm: norm });
       }
 
       const delMatch = url.pathname.match(/^\/admin\/usage\/([A-Za-z0-9%/-]{2,24})$/);
@@ -1738,29 +1924,48 @@ export default {
         new Response(JSON.stringify(obj), { status, headers: jsonHdr });
 
       try {
-        // GET /eqsl/event/:call (public event metadata)
+        // GET /eqsl/event/:call[?id=<eventId>] (public event metadata + active event list)
         const metaMatch = url.pathname.match(/^\/eqsl\/event\/([A-Za-z0-9]{2,15})\/?$/);
         if (metaMatch && request.method === "GET") {
+          const now = Date.now();
           const owner = stripEqslBaseCall(metaMatch[1]);
-          const meta = await kv.get(`eqsl:meta:${owner}`, "json");
-          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+          const reqId = sanitizeEqslEventId(url.searchParams.get("id") || "");
+          const perm = owner ? await getOwnerPermWorker(kv, owner) : normalizeEqslPerm(null);
+          const activeList = owner ? await listOwnerActiveEventsWorker(kv, owner, now) : [];
+          const meta = reqId
+            ? activeList.find((m) => (m.eventId || "default") === reqId) || null
+            : (activeList[0] || null);
+          if (!meta) {
             return eqslJson(
-              { ok: false, active: false, error: `No active eQSL event for ${owner} right now.` },
+              {
+                ok: false,
+                active: false,
+                perm,
+                events: summarizeEqslEvents(activeList),
+                error: `No active eQSL event for ${owner} right now.`,
+              },
               404
             );
           }
-          return eqslJson({ ok: true, active: true, event: meta });
+          return eqslJson({
+            ok: true,
+            active: true,
+            event: meta,
+            events: summarizeEqslEvents(activeList),
+            multiEvent: activeList.length > 1 || perm.multiEvent,
+            perm,
+          });
         }
 
-        // GET /eqsl/image/:call (verified raster image bytes, nosniff)
+        // GET /eqsl/image/:call[?id=<eventId>] (verified raster image bytes, nosniff)
         const imgMatch = url.pathname.match(/^\/eqsl\/image\/([A-Za-z0-9]{2,15})\/?$/);
         if (imgMatch && request.method === "GET") {
           const owner = stripEqslBaseCall(imgMatch[1]);
-          const meta = await kv.get(`eqsl:meta:${owner}`, "json");
-          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+          const meta = owner ? await resolveOwnerEventWorker(kv, owner, url.searchParams.get("id") || "", Date.now()) : null;
+          if (!meta) {
             return new Response("Event not found or expired", { status: 404, headers: corsHeaders });
           }
-          const buf = await kv.get(`eqsl:img:${owner}`, "arrayBuffer");
+          const buf = await kv.get(eqslKvKey("img", owner, meta.eventId), "arrayBuffer");
           if (!buf || !buf.byteLength) {
             return new Response("Image not found", { status: 404, headers: corsHeaders });
           }
@@ -1779,15 +1984,15 @@ export default {
           });
         }
 
-        // GET /eqsl/ncs-photo/:call (public verified NCS portrait badge image)
+        // GET /eqsl/ncs-photo/:call[?id=<eventId>] (public verified NCS portrait badge image)
         const ncsImgMatch = url.pathname.match(/^\/eqsl\/ncs-photo\/([A-Za-z0-9]{2,15})\/?$/);
         if (ncsImgMatch && request.method === "GET") {
           const owner = stripEqslBaseCall(ncsImgMatch[1]);
-          const meta = await kv.get(`eqsl:meta:${owner}`, "json");
-          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+          const meta = owner ? await resolveOwnerEventWorker(kv, owner, url.searchParams.get("id") || "", Date.now()) : null;
+          if (!meta) {
             return new Response("Event not found or expired", { status: 404, headers: corsHeaders });
           }
-          const buf = await kv.get(`eqsl:ncsimg:${owner}`, "arrayBuffer");
+          const buf = await kv.get(eqslKvKey("ncsimg", owner, meta.eventId), "arrayBuffer");
           if (!buf || !buf.byteLength) {
             return new Response("NCS photo not found", { status: 404, headers: corsHeaders });
           }
@@ -1806,21 +2011,21 @@ export default {
           });
         }
 
-        // GET /eqsl/caller-qrz-photo?owner=<owner>&call=<caller> (scoped strictly to logged callers when host enabled)
+        // GET /eqsl/caller-qrz-photo?owner=<owner>&call=<caller>[&id=<eventId>]
         if (url.pathname === "/eqsl/caller-qrz-photo" && request.method === "GET") {
           const owner = stripEqslBaseCall(url.searchParams.get("owner") || "");
           const caller = stripEqslBaseCall(url.searchParams.get("call") || "");
           if (!owner || !caller) {
             return eqslJson({ ok: false, error: "Valid owner and caller callsigns are required." }, 400);
           }
-          const meta = await kv.get(`eqsl:meta:${owner}`, "json");
-          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+          const meta = await resolveOwnerEventWorker(kv, owner, url.searchParams.get("id") || "", Date.now());
+          if (!meta) {
             return eqslJson({ ok: false, error: "Event not found or expired." }, 404);
           }
           if (!meta.allowCallerPhoto) {
             return eqslJson({ ok: false, error: "Caller QRZ photos are not enabled for this event." }, 403);
           }
-          const qsosByCall = (await kv.get(`eqsl:qsos:${owner}`, "json")) || {};
+          const qsosByCall = (await kv.get(eqslKvKey("qsos", owner, meta.eventId), "json")) || {};
           const matches = Array.isArray(qsosByCall[caller]) ? qsosByCall[caller] : [];
           if (!matches.length) {
             return eqslJson({ ok: false, error: "Callsign not found in this event log." }, 404);
@@ -1857,30 +2062,54 @@ export default {
           });
         }
 
-        // GET /eqsl/lookup?owner=<owner>&call=<caller> (single-station lookup only)
+        // GET /eqsl/lookup?owner=<owner>&call=<caller>[&id=<eventId>] (returns ALL matching event cards when id is omitted)
         if (url.pathname === "/eqsl/lookup" && request.method === "GET") {
+          const now = Date.now();
           const owner = stripEqslBaseCall(url.searchParams.get("owner") || "");
           const caller = stripEqslBaseCall(url.searchParams.get("call") || "");
+          const reqId = sanitizeEqslEventId(url.searchParams.get("id") || "");
           if (!owner || !caller) {
             return eqslJson({ ok: false, error: "Valid owner and caller callsigns are required." }, 400);
           }
-          const meta = await kv.get(`eqsl:meta:${owner}`, "json");
-          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+          const activeMetas = await listOwnerActiveEventsWorker(kv, owner, now);
+          const targets = reqId
+            ? activeMetas.filter((m) => (m.eventId || "default") === reqId)
+            : activeMetas;
+          if (!targets.length) {
             return eqslJson(
               { ok: false, active: false, error: `No active eQSL event for ${owner} right now.` },
               404
             );
           }
-          const qsosByCall = (await kv.get(`eqsl:qsos:${owner}`, "json")) || {};
-          const matches = Array.isArray(qsosByCall[caller]) ? qsosByCall[caller] : [];
-          let prize = null;
-          if (meta.prizesDrawn && matches.length > 0) {
-            const prizes = await kv.get(`eqsl:prizes:${owner}`, "json");
-            if (prizes && prizes.byCall && prizes.byCall[caller]) {
-              prize = { serial: prizes.byCall[caller], total: prizes.total };
-            }
-          }
-          return eqslJson({ ok: true, active: true, event: meta, call: caller, matches, prize });
+          const results = [];
+          await Promise.all(
+            targets.map(async (meta) => {
+              const evId = meta.eventId || "default";
+              const qsosByCall = (await kv.get(eqslKvKey("qsos", owner, evId), "json")) || {};
+              const matches = Array.isArray(qsosByCall[caller]) ? qsosByCall[caller] : [];
+              if (!matches.length) return;
+              let prize = null;
+              if (meta.prizesDrawn) {
+                const prizes = await kv.get(eqslKvKey("prizes", owner, evId), "json");
+                if (prizes && prizes.byCall && prizes.byCall[caller]) {
+                  prize = { serial: prizes.byCall[caller], total: prizes.total };
+                }
+              }
+              results.push({ eventId: evId, event: meta, matches, prize });
+            })
+          );
+          results.sort((a, b) => (Number(b.event.createdAt) || 0) - (Number(a.event.createdAt) || 0));
+          const first = results[0] || null;
+          return eqslJson({
+            ok: true,
+            active: true,
+            call: caller,
+            event: first ? first.event : targets[0],
+            matches: first ? first.matches : [],
+            prize: first ? first.prize : null,
+            results,
+            activeEventCount: activeMetas.length,
+          });
         }
 
         // --- Callsign Verification & Passcode Auth Endpoints ---
@@ -2115,55 +2344,73 @@ export default {
         }
         const verifiedOwner = ownerCheck.ownerCallsign;
 
-        // GET /eqsl/logs/:call (owner only — download all uploaded QSOs)
+        // GET /eqsl/logs/:call[?eventId=...] (owner only — download all uploaded QSOs)
         const logsMatch = url.pathname.match(/^\/eqsl\/logs\/([A-Za-z0-9]{2,15})\/?$/);
         if (logsMatch && request.method === "GET") {
           const reqOwner = stripEqslBaseCall(logsMatch[1]);
           if (reqOwner !== verifiedOwner) {
             return eqslJson({ ok: false, error: "Your credentials do not match this event owner." }, 403);
           }
-          const meta = await kv.get(`eqsl:meta:${verifiedOwner}`, "json");
-          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+          const reqId = sanitizeEqslEventId(url.searchParams.get("eventId") || url.searchParams.get("id") || "");
+          const meta = await resolveOwnerEventWorker(kv, verifiedOwner, reqId, Date.now());
+          if (!meta) {
             return eqslJson({ ok: false, error: "No active event found." }, 404);
           }
-          const qsosByCall = (await kv.get(`eqsl:qsos:${verifiedOwner}`, "json")) || {};
+          const qsosByCall = (await kv.get(eqslKvKey("qsos", verifiedOwner, meta.eventId), "json")) || {};
           return eqslJson({ ok: true, event: meta, qsos: flattenEqslQsosByCall(qsosByCall) });
         }
 
-        // GET /eqsl/winners/:call (owner only)
+        // GET /eqsl/winners/:call[?eventId=...] (owner only)
         const winMatch = url.pathname.match(/^\/eqsl\/winners\/([A-Za-z0-9]{2,15})\/?$/);
         if (winMatch && request.method === "GET") {
           const reqOwner = stripEqslBaseCall(winMatch[1]);
           if (reqOwner !== verifiedOwner) {
             return eqslJson({ ok: false, error: "Your credentials do not match this event owner." }, 403);
           }
-          const meta = await kv.get(`eqsl:meta:${verifiedOwner}`, "json");
-          if (!meta || (meta.expiresAt && Date.now() >= meta.expiresAt)) {
+          const reqId = sanitizeEqslEventId(url.searchParams.get("eventId") || url.searchParams.get("id") || "");
+          const meta = await resolveOwnerEventWorker(kv, verifiedOwner, reqId, Date.now());
+          if (!meta) {
             return eqslJson({ ok: false, error: "No active event found." }, 404);
           }
-          const prizes = (await kv.get(`eqsl:prizes:${verifiedOwner}`, "json")) || null;
+          const prizes = (await kv.get(eqslKvKey("prizes", verifiedOwner, meta.eventId), "json")) || null;
           return eqslJson({
             ok: true,
+            eventId: meta.eventId || "default",
             eventCode: meta.eventCode,
             eventName: meta.eventName,
             prizes,
           });
         }
 
-        // DELETE /eqsl/event/:call (owner only, clears immediately)
+        // DELETE /eqsl/event/:call[?eventId=...] (owner only, clears specified event immediately)
         if (metaMatch && request.method === "DELETE") {
           const reqOwner = stripEqslBaseCall(metaMatch[1]);
           if (reqOwner !== verifiedOwner) {
             return eqslJson({ ok: false, error: "Your credentials do not match this event owner." }, 403);
           }
+          const now = Date.now();
+          const reqId = sanitizeEqslEventId(url.searchParams.get("eventId") || url.searchParams.get("id") || "");
+          const activeList = await listOwnerActiveEventsWorker(kv, verifiedOwner, now);
+          const target = reqId
+            ? activeList.find((m) => (m.eventId || "default") === reqId)
+            : activeList[0];
+          const evId = target ? (target.eventId || "default") : (reqId || "default");
           await Promise.all([
-            kv.delete(`eqsl:meta:${verifiedOwner}`),
-            kv.delete(`eqsl:qsos:${verifiedOwner}`),
-            kv.delete(`eqsl:img:${verifiedOwner}`),
-            kv.delete(`eqsl:ncsimg:${verifiedOwner}`),
-            kv.delete(`eqsl:prizes:${verifiedOwner}`),
+            kv.delete(eqslKvKey("meta", verifiedOwner, evId)),
+            kv.delete(eqslKvKey("qsos", verifiedOwner, evId)),
+            kv.delete(eqslKvKey("img", verifiedOwner, evId)),
+            kv.delete(eqslKvKey("ncsimg", verifiedOwner, evId)),
+            kv.delete(eqslKvKey("prizes", verifiedOwner, evId)),
           ]);
-          return eqslJson({ ok: true, cleared: true, ownerCallsign: verifiedOwner });
+          const remaining = activeList.filter((m) => (m.eventId || "default") !== evId);
+          await saveOwnerIndexWorker(kv, verifiedOwner, remaining);
+          return eqslJson({
+            ok: true,
+            cleared: true,
+            clearedEventId: evId,
+            ownerCallsign: verifiedOwner,
+            events: summarizeEqslEvents(remaining),
+          });
         }
 
         // POST /eqsl/fetch-image (owner only — safe HTTPS image URL fetch for 16:10 cropper)
@@ -2217,11 +2464,13 @@ export default {
           } catch {
             return eqslJson({ ok: false, error: "Invalid JSON payload." }, 400);
           }
-          const rawExisting = await kv.get(`eqsl:meta:${verifiedOwner}`, "json");
-          const existing = rawExisting && (!rawExisting.expiresAt || Date.now() < rawExisting.expiresAt) ? rawExisting : null;
+          const now = Date.now();
+          const reqId = sanitizeEqslEventId(body.eventId || "");
+          const existing = await resolveOwnerEventWorker(kv, verifiedOwner, reqId, now);
           if (!existing) {
             return eqslJson({ ok: false, error: "No active event found to update." }, 404);
           }
+          const evId = existing.eventId || "default";
           const cardStyle = EQSL_CARD_STYLES.has(String(body.cardStyle || "").toLowerCase())
             ? String(body.cardStyle).toLowerCase()
             : (existing.cardStyle || "photo");
@@ -2259,7 +2508,7 @@ export default {
             return eqslJson({ ok: false, error: "Enter a valid 4- or 6-character Maidenhead grid locator (e.g. LL75NB) for Globe/World Map or caller design selection." }, 400);
           }
 
-          const ttlSec = Math.max(60, Math.floor((existing.expiresAt - Date.now()) / 1000));
+          const putOpts = eqslKvPutOpts(existing.expiresAt, now);
           const puts = [];
           let hasImage = Boolean(existing.hasImage || existing.cardStyle === "photo");
           let imageMime = existing.imageMime || "";
@@ -2268,11 +2517,11 @@ export default {
             if (!parsedImg.ok) {
               return eqslJson({ ok: false, error: parsedImg.error }, parsedImg.status || 400);
             }
-            puts.push(kv.put(`eqsl:img:${verifiedOwner}`, parsedImg.bytes.buffer, { expirationTtl: ttlSec }));
+            puts.push(kv.put(eqslKvKey("img", verifiedOwner, evId), parsedImg.bytes.buffer, putOpts));
             hasImage = true;
             imageMime = parsedImg.mime;
           } else if (hasImage) {
-            const existingImg = await kv.get(`eqsl:img:${verifiedOwner}`, "arrayBuffer");
+            const existingImg = await kv.get(eqslKvKey("img", verifiedOwner, evId), "arrayBuffer");
             hasImage = Boolean(existingImg && existingImg.byteLength);
           }
           if (cardStyle === "photo" && !hasImage) {
@@ -2289,17 +2538,18 @@ export default {
             if (!parsedNcs.ok) {
               return eqslJson({ ok: false, error: parsedNcs.error }, parsedNcs.status || 400);
             }
-            puts.push(kv.put(`eqsl:ncsimg:${verifiedOwner}`, parsedNcs.bytes.buffer, { expirationTtl: ttlSec }));
+            puts.push(kv.put(eqslKvKey("ncsimg", verifiedOwner, evId), parsedNcs.bytes.buffer, putOpts));
             hasNcsBytes = true;
             ncsPhotoMime = parsedNcs.mime;
           } else if (reqShape !== "none" && hasNcsBytes) {
-            const existingNcs = await kv.get(`eqsl:ncsimg:${verifiedOwner}`, "arrayBuffer");
+            const existingNcs = await kv.get(eqslKvKey("ncsimg", verifiedOwner, evId), "arrayBuffer");
             hasNcsBytes = Boolean(existingNcs && existingNcs.byteLength);
           }
           const finalNcsShape = (reqShape !== "none" && hasNcsBytes) ? reqShape : "none";
 
           const meta = {
             ...existing,
+            eventId: evId,
             cardStyle,
             cardTheme,
             cardFontScale,
@@ -2315,7 +2565,7 @@ export default {
             hasNcsPhoto: Boolean(finalNcsShape !== "none" && hasNcsBytes),
             ncsPhotoMime: hasNcsBytes ? ncsPhotoMime : "",
           };
-          puts.push(kv.put(`eqsl:meta:${verifiedOwner}`, JSON.stringify(meta), { expirationTtl: ttlSec }));
+          puts.push(kv.put(eqslKvKey("meta", verifiedOwner, evId), JSON.stringify(meta), putOpts));
           await Promise.all(puts);
           return eqslJson({ ok: true, event: meta });
         }
@@ -2330,11 +2580,38 @@ export default {
             return eqslJson({ ok: false, error: "Invalid JSON payload." }, 400);
           }
 
-          const rawExisting = await kv.get(`eqsl:meta:${verifiedOwner}`, "json");
-          const existing = rawExisting && (!rawExisting.expiresAt || Date.now() < rawExisting.expiresAt) ? rawExisting : null;
           const now = Date.now();
+          const perm = await getOwnerPermWorker(kv, verifiedOwner);
+          const activeList = await listOwnerActiveEventsWorker(kv, verifiedOwner, now);
+          const createNew = Boolean(body.createNew);
+          const reqId = sanitizeEqslEventId(body.eventId || "");
+          const existing = createNew
+            ? null
+            : (reqId
+              ? (activeList.find((m) => (m.eventId || "default") === reqId) || null)
+              : (activeList[0] || null));
 
           if (!existing) {
+            if (activeList.length > 0) {
+              if (!perm.multiEvent) {
+                return eqslJson(
+                  {
+                    ok: false,
+                    error: `You already have an active event ("${activeList[0].eventName}"). Clear it manually or wait for its expiry before starting a new event.`,
+                  },
+                  409
+                );
+              }
+              if (activeList.length >= perm.maxEvents) {
+                return eqslJson(
+                  {
+                    ok: false,
+                    error: `You have reached your maximum of ${perm.maxEvents} concurrent active events. Close one to create another.`,
+                  },
+                  409
+                );
+              }
+            }
             const eventName = String(body.eventName || "").replace(/[\r\n<>]+/g, " ").trim().slice(0, 80);
             const commentPrefix = String(body.commentPrefix || eventName).replace(/[\r\n<>]+/g, " ").trim().slice(0, 80);
             const description = String(body.description || "").replace(/[\r\n<>]+/g, " ").trim().slice(0, 240);
@@ -2342,7 +2619,8 @@ export default {
             if (!eventName || !pNorm) {
               return eqslJson({ ok: false, error: "Event name is required." }, 400);
             }
-            const dateCheck = validateEqslDates(body.startDate, body.stopDate, now);
+            const allowNoExpiry = Boolean(perm.noExpiry && body.noExpiry);
+            const dateCheck = validateEqslDates(body.startDate, body.stopDate, now, allowNoExpiry);
             if (!dateCheck.ok) {
               return eqslJson({ ok: false, error: dateCheck.error }, 400);
             }
@@ -2386,16 +2664,21 @@ export default {
               }
             }
 
+            const hasDefault = activeList.some((m) => (m.eventId || "default") === "default");
+            const eventId = !hasDefault ? "default" : `ev-${now.toString(36)}-${eqslRandomHex(2)}`;
             const sanitized = sanitizeEqslQsos(body.qsos || [], pNorm);
-            const ttlSec = Math.max(60, Math.floor((dateCheck.expiresAt - now) / 1000));
+            const putOpts = eqslKvPutOpts(dateCheck.expiresAt, now);
             const utcDateStr = new Date(now).toISOString().slice(0, 10).replace(/-/g, "");
+            const codeSuffix = eventId === "default" ? "" : `-${eventId.slice(-4).toUpperCase()}`;
             const meta = {
+              eventId,
               ownerCallsign: verifiedOwner,
-              eventCode: `${verifiedOwner}-${utcDateStr}`,
+              eventCode: `${verifiedOwner}-${utcDateStr}${codeSuffix}`,
               eventName,
               description,
               startDate: dateCheck.startDate,
               stopDate: dateCheck.stopDate,
+              noExpiry: Boolean(dateCheck.noExpiry),
               commentPrefix,
               createdAt: now,
               expiresAt: dateCheck.expiresAt,
@@ -2420,25 +2703,30 @@ export default {
               prizesDrawnAt: 0,
             };
             const puts = [
-              kv.put(`eqsl:meta:${verifiedOwner}`, JSON.stringify(meta), { expirationTtl: ttlSec }),
-              kv.put(`eqsl:qsos:${verifiedOwner}`, JSON.stringify(sanitized.byCall), { expirationTtl: ttlSec }),
+              kv.put(eqslKvKey("meta", verifiedOwner, eventId), JSON.stringify(meta), putOpts),
+              kv.put(eqslKvKey("qsos", verifiedOwner, eventId), JSON.stringify(sanitized.byCall), putOpts),
             ];
             if (parsedImg.bytes) {
-              puts.push(kv.put(`eqsl:img:${verifiedOwner}`, parsedImg.bytes.buffer, { expirationTtl: ttlSec }));
+              puts.push(kv.put(eqslKvKey("img", verifiedOwner, eventId), parsedImg.bytes.buffer, putOpts));
             }
             if (parsedNcsImg.bytes) {
-              puts.push(kv.put(`eqsl:ncsimg:${verifiedOwner}`, parsedNcsImg.bytes.buffer, { expirationTtl: ttlSec }));
+              puts.push(kv.put(eqslKvKey("ncsimg", verifiedOwner, eventId), parsedNcsImg.bytes.buffer, putOpts));
             }
+            const nextActive = [meta, ...activeList];
             await Promise.all(puts);
+            await saveOwnerIndexWorker(kv, verifiedOwner, nextActive);
             return eqslJson({
               ok: true,
               refreshed: false,
               addedCount: sanitized.qsoCount,
               duplicateCount: sanitized.duplicatesSkipped,
               event: meta,
+              events: summarizeEqslEvents(nextActive),
+              perm,
             });
           }
 
+          const evId = existing.eventId || "default";
           if (existing.prizesDrawn) {
             return eqslJson(
               {
@@ -2460,28 +2748,32 @@ export default {
             );
           }
 
-          const existingByCall = (await kv.get(`eqsl:qsos:${verifiedOwner}`, "json")) || {};
+          const existingByCall = (await kv.get(eqslKvKey("qsos", verifiedOwner, evId), "json")) || {};
           const existingFlat = flattenEqslQsosByCall(existingByCall);
           const incomingList = Array.isArray(body.qsos) ? body.qsos : [];
           const mergedRaw = body.replaceAll ? incomingList : existingFlat.concat(incomingList);
           const sanitized = sanitizeEqslQsos(mergedRaw, activePrefixNorm);
           const addedCount = Math.max(0, sanitized.qsoCount - existingFlat.length);
-          const ttlSec = Math.max(60, Math.floor((existing.expiresAt - now) / 1000));
+          const putOpts = eqslKvPutOpts(existing.expiresAt, now);
           const meta = {
             ...existing,
+            eventId: evId,
             qsoCount: sanitized.qsoCount,
             uniqueCallCount: sanitized.uniqueCallCount,
           };
           await Promise.all([
-            kv.put(`eqsl:meta:${verifiedOwner}`, JSON.stringify(meta), { expirationTtl: ttlSec }),
-            kv.put(`eqsl:qsos:${verifiedOwner}`, JSON.stringify(sanitized.byCall), { expirationTtl: ttlSec }),
+            kv.put(eqslKvKey("meta", verifiedOwner, evId), JSON.stringify(meta), putOpts),
+            kv.put(eqslKvKey("qsos", verifiedOwner, evId), JSON.stringify(sanitized.byCall), putOpts),
           ]);
+          const nextActive = activeList.map((m) => ((m.eventId || "default") === evId ? meta : m));
           return eqslJson({
             ok: true,
             refreshed: true,
             addedCount,
             duplicateCount: sanitized.duplicatesSkipped,
             event: meta,
+            events: summarizeEqslEvents(nextActive),
+            perm,
           });
         }
 
@@ -2494,33 +2786,36 @@ export default {
           } catch {
             body = {};
           }
-          const rawExisting = await kv.get(`eqsl:meta:${verifiedOwner}`, "json");
-          if (!rawExisting || (rawExisting.expiresAt && Date.now() >= rawExisting.expiresAt)) {
+          const now = Date.now();
+          const reqId = sanitizeEqslEventId(body.eventId || "");
+          const rawExisting = await resolveOwnerEventWorker(kv, verifiedOwner, reqId, now);
+          if (!rawExisting) {
             return eqslJson({ ok: false, error: "Publish your event first before running the Door Prize draw." }, 404);
           }
+          const evId = rawExisting.eventId || "default";
           if (rawExisting.prizesDrawn) {
             return eqslJson(
               { ok: false, error: "Door Prize draw has already been completed and locked for this event." },
               409
             );
           }
-          const qsosByCall = (await kv.get(`eqsl:qsos:${verifiedOwner}`, "json")) || {};
+          const qsosByCall = (await kv.get(eqslKvKey("qsos", verifiedOwner, evId), "json")) || {};
           const countReq = Math.floor(Number(body.prizeCount) || 0);
           const drawRes = runEqslPrizeDraw(qsosByCall, countReq);
           if (!drawRes.ok) {
             return eqslJson({ ok: false, error: drawRes.error }, 400);
           }
-          const now = Date.now();
-          const ttlSec = Math.max(60, Math.floor((rawExisting.expiresAt - now) / 1000));
+          const putOpts = eqslKvPutOpts(rawExisting.expiresAt, now);
           const updatedMeta = {
             ...rawExisting,
+            eventId: evId,
             prizeTotal: drawRes.prizes.total,
             prizesDrawn: true,
             prizesDrawnAt: drawRes.prizes.drawnAt,
           };
           await Promise.all([
-            kv.put(`eqsl:prizes:${verifiedOwner}`, JSON.stringify(drawRes.prizes), { expirationTtl: ttlSec }),
-            kv.put(`eqsl:meta:${verifiedOwner}`, JSON.stringify(updatedMeta), { expirationTtl: ttlSec }),
+            kv.put(eqslKvKey("prizes", verifiedOwner, evId), JSON.stringify(drawRes.prizes), putOpts),
+            kv.put(eqslKvKey("meta", verifiedOwner, evId), JSON.stringify(updatedMeta), putOpts),
           ]);
           return eqslJson({ ok: true, event: updatedMeta, prizes: drawRes.prizes });
         }

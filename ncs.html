@@ -1892,7 +1892,7 @@
 
         <!-- STATE A: No active event running — Create Event Form -->
         <div id="eqslCreateView" style="display:none;flex-direction:column;gap:14px;">
-          <div class="ncs-hint">No active event is currently running for <strong id="eqslCreateOwnerCall">—</strong>. Create a new event (up to 7 days) and frame your card photo. You can populate and upload logs right after publishing.</div>
+          <div class="ncs-hint" id="eqslCreateIntro">No active event is currently running for <strong id="eqslCreateOwnerCall">—</strong>. Create a new event (up to 7 days) and frame your card photo. You can populate and upload logs right after publishing.</div>
 
           <label>
             <span class="ev-field-lbl">Event Name <span style="color:#b91c1c;">*</span></span>
@@ -1911,10 +1911,14 @@
               <input type="date" id="evCreateStart" style="width:100%;" />
             </label>
             <label>
-              <span class="ev-field-lbl">Stop Date (UTC, max 7 days) <span style="color:#b91c1c;">*</span></span>
+              <span class="ev-field-lbl" id="evCreateStopLabel">Stop Date (UTC, max 7 days) <span style="color:#b91c1c;">*</span></span>
               <input type="date" id="evCreateStop" style="width:100%;" />
             </label>
           </div>
+          <label id="evNoExpiryWrap" class="ncs-check-lbl" style="display:none;font-size:12.5px;margin-top:-4px;">
+            <input type="checkbox" id="evCreateNoExpiry" />
+            No expiration (stays active until manually closed)
+          </label>
 
           <div id="eqslCreateRadioSlot">
             <div class="eqsl-section" id="eqslNetRadioBox" style="padding:10px 12px;">
@@ -2083,6 +2087,16 @@
 
         <!-- STATE B: Active event running — Populate Event Log, Share Links, Door Prize, Close -->
         <div id="eqslRunningView" style="display:none;flex-direction:column;gap:14px;">
+          <!-- Multi-event switcher (shown when operator has multiple events or multi-event privilege) -->
+          <div id="eqslMultiEventBar" style="display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;">
+            <div class="eqsl-row" style="gap:8px;flex:1;min-width:200px;">
+              <span class="ev-field-lbl" style="margin:0;white-space:nowrap;">Active Event</span>
+              <select id="eqslEventSelect" style="flex:1;min-width:160px;max-width:340px;"></select>
+              <span class="ncs-hint eqsl-mono" id="eqslMultiCount" style="white-space:nowrap;"></span>
+            </div>
+            <button type="button" class="btn-sm" id="eqslNewEventBtn">+ New Event</button>
+          </div>
+
           <!-- Event summary -->
           <div id="eqslActiveHeaderWrap" style="display:flex;flex-direction:column;gap:4px;">
             <div class="ev-meta-line" id="eqslActiveMeta"></div>
@@ -4269,6 +4283,14 @@
       const eqslWinnersBody = document.getElementById('eqslWinnersBody');
       const eqslChkClearEvent = document.getElementById('eqslChkClearEvent');
       const eqslClearEventBtn = document.getElementById('eqslClearEventBtn');
+      const eqslCreateIntro = document.getElementById('eqslCreateIntro');
+      const evNoExpiryWrap = document.getElementById('evNoExpiryWrap');
+      const evCreateNoExpiry = document.getElementById('evCreateNoExpiry');
+      const evCreateStopLabel = document.getElementById('evCreateStopLabel');
+      const eqslMultiEventBar = document.getElementById('eqslMultiEventBar');
+      const eqslEventSelect = document.getElementById('eqslEventSelect');
+      const eqslMultiCount = document.getElementById('eqslMultiCount');
+      const eqslNewEventBtn = document.getElementById('eqslNewEventBtn');
 
       const eqslState = {
         // Session token is held strictly in JS memory (never localStorage/sessionStorage)
@@ -4277,6 +4299,10 @@
         authTab: 'login',
         sendCooldownTimer: null,
         sendCooldownEnd: 0,
+        perm: { multiEvent: false, noExpiry: false, maxEvents: 5 },
+        hostEvents: [],
+        selectedEventId: '',
+        creatingNewEvent: false,
         hostActiveEvent: null,
         hostPrizes: null,
         existingServerQsos: [],
@@ -4349,7 +4375,9 @@
       }
 
       function eqslFmtRemaining(expiresAt) {
-        const ms = Math.max(0, (Number(expiresAt) || 0) - Date.now());
+        const exp = Number(expiresAt) || 0;
+        if (exp <= 0) return 'Never expires';
+        const ms = Math.max(0, exp - Date.now());
         if (!ms) return 'Expired';
         const mins = Math.floor(ms / 60000);
         const days = Math.floor(mins / 1440);
@@ -4372,13 +4400,15 @@
         el.className = kind ? `ev-status ${kind}` : 'ev-status';
       }
 
-      function eqslBuildDirectLink(owner) {
+      function eqslBuildDirectLink(owner, eventId) {
         const dirPath = location.pathname.replace(/[^/]*$/, '');
-        return `${location.origin}${dirPath}qsl/?event=${encodeURIComponent(owner)}`;
+        const idQs = (eventId && eventId !== 'default') ? `&id=${encodeURIComponent(eventId)}` : '';
+        return `${location.origin}${dirPath}qsl/?event=${encodeURIComponent(owner)}${idQs}`;
       }
 
-      function eqslBuildShortLink(owner) {
-        return `${EQSL_SHORT_ORIGIN}/event/${encodeURIComponent(owner)}`;
+      function eqslBuildShortLink(owner, eventId) {
+        const idPath = (eventId && eventId !== 'default') ? `/${encodeURIComponent(eventId)}` : '';
+        return `${EQSL_SHORT_ORIGIN}/event/${encodeURIComponent(owner)}${idPath}`;
       }
 
       async function eqslCopyText(txt, btn) {
@@ -4435,7 +4465,23 @@
         return json;
       }
 
-      // ---- Date picker defaults & max 7-day clamping ----
+      // ---- Date picker defaults & max 7-day clamping (skipped when noExpiry is active) ----
+      function syncNoExpiryControls() {
+        const canNoExp = Boolean(eqslState.perm && eqslState.perm.noExpiry);
+        if (evNoExpiryWrap) evNoExpiryWrap.style.display = canNoExp ? 'inline-flex' : 'none';
+        if (!canNoExp && evCreateNoExpiry) evCreateNoExpiry.checked = false;
+        const isPermanent = Boolean(canNoExp && evCreateNoExpiry && evCreateNoExpiry.checked);
+        evCreateStop.disabled = isPermanent;
+        if (evCreateStopLabel) {
+          evCreateStopLabel.innerHTML = isPermanent
+            ? 'Stop Date (disabled — no expiration)'
+            : 'Stop Date (UTC, max 7 days) <span style="color:#b91c1c;">*</span>';
+        }
+      }
+      if (evCreateNoExpiry) {
+        evCreateNoExpiry.addEventListener('change', syncNoExpiryControls);
+      }
+
       function initCreateDateBounds(resetValues) {
         const today = new Date().toISOString().slice(0, 10);
         evCreateStart.min = today;
@@ -4446,6 +4492,7 @@
         if (resetValues || !evCreateStop.value || evCreateStop.value < evCreateStart.value || evCreateStop.value > maxStop) {
           evCreateStop.value = maxStop;
         }
+        syncNoExpiryControls();
       }
       evCreateStart.addEventListener('change', () => {
         if (!evCreateStart.value) return;
@@ -5464,7 +5511,9 @@
         eqslCreateView.style.display = mode === 'create' ? 'flex' : 'none';
         eqslRunningView.style.display = mode === 'running' ? 'flex' : 'none';
         eqslCreatePublishBtn.style.display = mode === 'create' ? 'inline-flex' : 'none';
-        eqslCancelBtn.textContent = mode === 'create' ? 'Cancel' : 'Close';
+        eqslCancelBtn.textContent = mode === 'create'
+          ? (eqslState.creatingNewEvent && eqslState.hostEvents.length ? 'Back to Events' : 'Cancel')
+          : 'Close';
 
         // Sync Freq & Mode inputs inside Create/Manage Event modal
         const cfgFreqEl = document.getElementById('cfgFreq');
@@ -5489,6 +5538,13 @@
           return;
         }
         if (mode === 'create') {
+          if (eqslCreateIntro) {
+            const p = eqslState.perm || {};
+            const durNote = p.noExpiry ? 'standard up to 7 days, or check No expiration below' : 'up to 7 days';
+            eqslCreateIntro.innerHTML = eqslState.creatingNewEvent && eqslState.hostEvents.length
+              ? `Create an additional concurrent event for <strong>${escHtml(owner || 'your callsign')}</strong> (${eqslState.hostEvents.length} of ${p.maxEvents || 5} active · ${durNote}).`
+              : `No active event is currently running for <strong>${escHtml(owner || 'your callsign')}</strong>. Create a new event (${durNote}) and frame your card photo.`;
+          }
           if (eqslNetRadioBox && eqslCreateRadioSlot && eqslNetRadioBox.parentElement !== eqslCreateRadioSlot) {
             eqslCreateRadioSlot.appendChild(eqslNetRadioBox);
           }
@@ -5501,6 +5557,26 @@
           return;
         }
         if (mode !== 'running' || !eqslState.hostActiveEvent) return;
+
+        // Multi-event switcher bar
+        const canMulti = Boolean((eqslState.perm && eqslState.perm.multiEvent) || eqslState.hostEvents.length > 1);
+        if (eqslMultiEventBar) {
+          eqslMultiEventBar.style.display = canMulti ? 'flex' : 'none';
+          if (canMulti) {
+            const curId = eqslState.hostActiveEvent.eventId || 'default';
+            const maxEv = (eqslState.perm && eqslState.perm.maxEvents) || 5;
+            eqslEventSelect.innerHTML = eqslState.hostEvents.map(item => {
+              const id = item.eventId || 'default';
+              const tag = item.noExpiry ? 'No expiry' : eqslFmtRemaining(item.expiresAt);
+              return `<option value="${escHtml(id)}" ${id === curId ? 'selected' : ''}>${escHtml(item.eventName)} (${escHtml(tag)})</option>`;
+            }).join('');
+            eqslMultiCount.textContent = `${eqslState.hostEvents.length} / ${maxEv}`;
+            eqslNewEventBtn.disabled = !eqslState.perm.multiEvent || eqslState.hostEvents.length >= maxEv;
+            eqslNewEventBtn.title = eqslNewEventBtn.disabled
+              ? `Maximum of ${maxEv} concurrent events reached`
+              : 'Create another concurrent event';
+          }
+        }
 
         if (eqslNetRadioBox && eqslRunningRadioSlot && eqslNetRadioBox.parentElement !== eqslRunningRadioSlot) {
           eqslRunningRadioSlot.appendChild(eqslNetRadioBox);
@@ -5516,9 +5592,11 @@
         }
 
         const ev = eqslState.hostActiveEvent;
-        const dateRangeTxt = (ev.startDate && ev.stopDate)
-          ? (ev.startDate === ev.stopDate ? ev.startDate : `${ev.startDate} to ${ev.stopDate}`)
-          : '';
+        const dateRangeTxt = ev.noExpiry || !(Number(ev.expiresAt) > 0)
+          ? (ev.startDate ? `Started ${ev.startDate}` : '')
+          : ((ev.startDate && ev.stopDate)
+            ? (ev.startDate === ev.stopDate ? ev.startDate : `${ev.startDate} to ${ev.stopDate}`)
+            : '');
         eqslActiveMeta.innerHTML = [
           `<strong>${escHtml(ev.eventName)}</strong>`,
           `<span class="eqsl-mono">${escHtml(ev.eventCode)}</span>`,
@@ -5553,10 +5631,10 @@
           callerOpts.length ? `Caller choice: ${callerOpts.join(', ')}` : 'Host design fixed'
         ].filter(Boolean).join(' · ');
 
-        const directUrl = eqslBuildDirectLink(ev.ownerCallsign);
+        const directUrl = eqslBuildDirectLink(ev.ownerCallsign, ev.eventId);
         eqslDirectLink.value = directUrl;
         eqslOpenCallerLink.href = directUrl;
-        eqslShortLink.value = eqslBuildShortLink(ev.ownerCallsign);
+        eqslShortLink.value = eqslBuildShortLink(ev.ownerCallsign, ev.eventId);
 
         const maxPrizes = Math.max(1, ev.uniqueCallCount || 1);
         eqslPrizeCount.max = String(maxPrizes);
@@ -5578,13 +5656,15 @@
         }
       }
 
-      async function loadServerEventLogs(owner) {
-        const logsRes = await eqslFetchJson(`/eqsl/logs/${encodeURIComponent(owner)}`, { useKey: true });
+      async function loadServerEventLogs(owner, eventId) {
+        const idQs = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';
+        const logsRes = await eqslFetchJson(`/eqsl/logs/${encodeURIComponent(owner)}${idQs}`, { useKey: true });
         if (logsRes.ok && Array.isArray(logsRes.qsos)) {
           eqslState.existingServerQsos = logsRes.qsos;
           if (eqslState.removedServerKeys) eqslState.removedServerKeys.clear();
           if (logsRes.event) {
             eqslState.hostActiveEvent = logsRes.event;
+            eqslState.selectedEventId = logsRes.event.eventId || 'default';
             headerEventData = logsRes.event;
             updateHeaderMeta();
           }
@@ -5616,7 +5696,7 @@
       }
       setTimeout(() => probeHeaderActiveEvent(false), 150);
 
-      async function refreshHostActiveEvent() {
+      async function refreshHostActiveEvent(targetEventId) {
         if (!hasEqslAuth()) {
           syncEventModalView('auth');
           return;
@@ -5628,21 +5708,35 @@
         }
         syncEventModalView('loading');
         eqslSetStatus(eqslHostStatus, '', '');
-        const res = await eqslFetchJson(`/eqsl/event/${encodeURIComponent(owner)}`);
+        const reqId = targetEventId !== undefined ? targetEventId : eqslState.selectedEventId;
+        const idQs = reqId ? `?id=${encodeURIComponent(reqId)}` : '';
+        const res = await eqslFetchJson(`/eqsl/event/${encodeURIComponent(owner)}${idQs}`);
+        if (res && res.perm) {
+          eqslState.perm = {
+            multiEvent: Boolean(res.perm.multiEvent),
+            noExpiry: Boolean(res.perm.noExpiry),
+            maxEvents: Number(res.perm.maxEvents) || 5
+          };
+        }
+        if (res && Array.isArray(res.events)) {
+          eqslState.hostEvents = res.events;
+        }
         if (res.ok && res.event) {
+          eqslState.creatingNewEvent = false;
           eqslState.hostActiveEvent = res.event;
+          eqslState.selectedEventId = res.event.eventId || 'default';
           headerEventData = res.event;
           headerEventProbedFor = owner;
           updateHeaderMeta();
           ncs.netName = res.event.eventName || ncs.netName;
           saveNcs();
-          const logRes = await loadServerEventLogs(owner);
+          const logRes = await loadServerEventLogs(owner, eqslState.selectedEventId);
           if (!logRes.ok) {
             if (handleEqslSessionInvalid(logRes)) return;
             eqslSetStatus(eqslHostStatus, logRes.error, 'is-warn');
           }
           if (res.event.prizesDrawn) {
-            const wRes = await eqslFetchJson(`/eqsl/winners/${encodeURIComponent(owner)}`, { useKey: true });
+            const wRes = await eqslFetchJson(`/eqsl/winners/${encodeURIComponent(owner)}?eventId=${encodeURIComponent(eqslState.selectedEventId)}`, { useKey: true });
             if (!wRes.ok && handleEqslSessionInvalid(wRes)) return;
             eqslState.hostPrizes = wRes.ok ? wRes.prizes : null;
           } else {
@@ -5653,6 +5747,9 @@
           syncEventModalView('running');
         } else {
           eqslState.hostActiveEvent = null;
+          eqslState.selectedEventId = '';
+          eqslState.creatingNewEvent = false;
+          eqslState.hostEvents = (res && Array.isArray(res.events)) ? res.events : [];
           headerEventData = null;
           headerEventProbedFor = owner;
           updateHeaderMeta();
@@ -5663,6 +5760,25 @@
           eqslState.lastStats = null;
           syncEventModalView('create');
         }
+      }
+
+      if (eqslEventSelect) {
+        eqslEventSelect.addEventListener('change', () => {
+          const nextId = eqslEventSelect.value || 'default';
+          eqslState.selectedEventId = nextId;
+          refreshHostActiveEvent(nextId);
+        });
+      }
+      if (eqslNewEventBtn) {
+        eqslNewEventBtn.addEventListener('click', () => {
+          eqslState.creatingNewEvent = true;
+          eqslSetStatus(eqslHostStatus, '', '');
+          evCreateName.value = '';
+          evCreateDesc.value = '';
+          if (evCreateNoExpiry) evCreateNoExpiry.checked = false;
+          initCreateDateBounds(true);
+          syncEventModalView('create');
+        });
       }
 
       // Auth tab toggle & handlers
@@ -5820,9 +5936,19 @@
           syncEventModalView('auth');
         }
       });
-      const closeEqslModal = () => modalEqsl.classList.remove('open');
+      const closeEqslModal = () => {
+        eqslState.creatingNewEvent = false;
+        modalEqsl.classList.remove('open');
+      };
       document.getElementById('closeEqslModal').onclick = closeEqslModal;
-      eqslCancelBtn.onclick = closeEqslModal;
+      eqslCancelBtn.onclick = () => {
+        if (eqslState.creatingNewEvent && eqslState.hostActiveEvent) {
+          eqslState.creatingNewEvent = false;
+          syncEventModalView('running');
+          return;
+        }
+        closeEqslModal();
+      };
 
       // Publish NEW event (0 QSOs allowed)
       eqslCreatePublishBtn.addEventListener('click', async () => {
@@ -5830,6 +5956,7 @@
         const description = evCreateDesc.value.trim();
         const startDate = evCreateStart.value;
         const stopDate = evCreateStop.value;
+        const noExpiry = Boolean(eqslState.perm && eqslState.perm.noExpiry && evCreateNoExpiry && evCreateNoExpiry.checked);
         const cardStyle = eqslState.cardStyle || 'photo';
         const cardTheme = eqslState.cardTheme || 'midnight';
         const hostGrid = evCreateHostGrid.value.trim().toUpperCase();
@@ -5847,14 +5974,16 @@
           evCreateName.focus();
           return;
         }
-        if (!startDate || !stopDate || stopDate < startDate) {
-          eqslSetStatus(eqslHostStatus, 'Select a valid Start and Stop date.', 'is-err');
-          return;
-        }
-        const diffDays = Math.round((Date.parse(`${stopDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / DAY_MS) + 1;
-        if (diffDays > 7) {
-          eqslSetStatus(eqslHostStatus, 'Event duration cannot exceed 7 days.', 'is-err');
-          return;
+        if (!noExpiry) {
+          if (!startDate || !stopDate || stopDate < startDate) {
+            eqslSetStatus(eqslHostStatus, 'Select a valid Start and Stop date.', 'is-err');
+            return;
+          }
+          const diffDays = Math.round((Date.parse(`${stopDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / DAY_MS) + 1;
+          if (diffDays > 7) {
+            eqslSetStatus(eqslHostStatus, 'Event duration cannot exceed 7 days.', 'is-err');
+            return;
+          }
         }
 
         let imageDataUrl = '';
@@ -5880,11 +6009,13 @@
         eqslCreatePublishBtn.disabled = true;
         eqslSetStatus(eqslHostStatus, pubNote, '');
         const payload = {
+          createNew: Boolean(eqslState.creatingNewEvent),
           eventName,
           commentPrefix: eventName,
           description,
           startDate,
-          stopDate,
+          stopDate: noExpiry ? '' : stopDate,
+          noExpiry,
           cardStyle,
           cardTheme,
           cardFontScale: eqslState.cardFontScale || 1,
@@ -5912,7 +6043,11 @@
           eqslSetStatus(eqslHostStatus, res.error || 'Could not publish event.', 'is-err');
           return;
         }
+        eqslState.creatingNewEvent = false;
         eqslState.hostActiveEvent = res.event;
+        eqslState.selectedEventId = res.event.eventId || 'default';
+        if (Array.isArray(res.events)) eqslState.hostEvents = res.events;
+        if (res.perm) eqslState.perm = res.perm;
         headerEventData = res.event;
         updateHeaderMeta();
         eqslState.existingServerQsos = [];
@@ -5922,6 +6057,7 @@
         saveNcs();
         evCreateName.value = '';
         evCreateDesc.value = '';
+        if (evCreateNoExpiry) evCreateNoExpiry.checked = false;
         eqslBgFile.value = '';
         eqslBgUrl.value = '';
         eqslState.cropImg = null;
@@ -5981,6 +6117,7 @@
           return;
         }
         const payload = {
+          eventId: ev.eventId || 'default',
           cardStyle,
           cardTheme,
           cardFontScale: eqslState.cardFontScale || 1,
@@ -6037,7 +6174,7 @@
         if (!eqslState.hostActiveEvent) return;
         eqslReloadServerBtn.disabled = true;
         eqslSetStatus(eqslHostStatus, 'Downloading logs already on the server…', '');
-        const r = await loadServerEventLogs(eqslState.hostActiveEvent.ownerCallsign);
+        const r = await loadServerEventLogs(eqslState.hostActiveEvent.ownerCallsign, eqslState.hostActiveEvent.eventId);
         eqslReloadServerBtn.disabled = false;
         if (r.ok) eqslSetStatus(eqslHostStatus, `Loaded ${r.count} log record(s) from the server.`, 'is-ok');
         else eqslSetStatus(eqslHostStatus, r.error, 'is-err');
@@ -6215,6 +6352,7 @@
           method: 'POST',
           useKey: true,
           body: {
+            eventId: ev.eventId || 'default',
             eventName: ev.eventName,
             commentPrefix: ev.commentPrefix || ev.eventName,
             ...(isReplace ? { replaceAll: true } : {}),
@@ -6228,12 +6366,13 @@
           return;
         }
         eqslState.hostActiveEvent = res.event;
+        if (Array.isArray(res.events)) eqslState.hostEvents = res.events;
         headerEventData = res.event;
         updateHeaderMeta();
         eqslState.stagedNewQsos = [];
         if (eqslState.removedServerKeys) eqslState.removedServerKeys.clear();
         eqslState.lastStats = null;
-        await loadServerEventLogs(res.event.ownerCallsign);
+        await loadServerEventLogs(res.event.ownerCallsign, res.event.eventId);
         eqslSetStatus(
           eqslHostStatus,
           isReplace
@@ -6334,7 +6473,7 @@
             return;
           }
 
-          const logsCheck = await loadServerEventLogs(ev.ownerCallsign || owner);
+          const logsCheck = await loadServerEventLogs(ev.ownerCallsign || owner, ev.eventId);
           if (!logsCheck.ok) {
             if (logsCheck.status === 401) {
               showConfSyncStatus('Session expired — please sign in again.', 'is-err', 0);
@@ -6383,6 +6522,7 @@
             method: 'POST',
             useKey: true,
             body: {
+              eventId: ev.eventId || 'default',
               eventName: ev.eventName,
               commentPrefix: ev.commentPrefix || ev.eventName,
               qsos: toUpload
@@ -6399,9 +6539,10 @@
             return;
           }
           eqslState.hostActiveEvent = res.event;
+          if (Array.isArray(res.events)) eqslState.hostEvents = res.events;
           headerEventData = res.event;
           updateHeaderMeta();
-          await loadServerEventLogs(res.event.ownerCallsign || owner);
+          await loadServerEventLogs(res.event.ownerCallsign || owner, res.event.eventId);
           const skipNote = nonMatch > 0 ? ` (${nonMatch} skipped)` : '';
           showConfSyncStatus(`Synced ${res.addedCount || 0} new QSO(s) — ${res.event.qsoCount} total on server${skipNote}.`, 'is-ok', 8000);
         } catch (err) {
@@ -6432,10 +6573,11 @@
         const n = Math.floor(Number(eqslPrizeCount.value) || 0);
         eqslRunDrawBtn.disabled = true;
         eqslSetStatus(eqslHostStatus, `Running random draw for ${n} prize(s)…`, '');
+        const ev = eqslState.hostActiveEvent;
         const res = await eqslFetchJson('/eqsl/draw', {
           method: 'POST',
           useKey: true,
-          body: { prizeCount: n }
+          body: { eventId: (ev && ev.eventId) || 'default', prizeCount: n }
         });
         eqslChkDrawLock.checked = false;
         if (!res.ok) {
@@ -6449,7 +6591,7 @@
         eqslState.hostPrizes = res.prizes;
         eqslState.winnersViewFilter = 'all';
         if (!eqslState.existingServerQsos.length && res.event && res.event.ownerCallsign) {
-          await loadServerEventLogs(res.event.ownerCallsign);
+          await loadServerEventLogs(res.event.ownerCallsign, res.event.eventId);
         }
         eqslSetStatus(eqslHostStatus, `Door Prize draw complete (${res.prizes.total} winners locked).`, 'is-ok');
         syncEventModalView('running');
@@ -6573,8 +6715,9 @@
       eqslClearEventBtn.addEventListener('click', async () => {
         if (!eqslChkClearEvent.checked || !eqslState.hostActiveEvent) return;
         const owner = eqslState.hostActiveEvent.ownerCallsign;
+        const evId = eqslState.hostActiveEvent.eventId || 'default';
         eqslClearEventBtn.disabled = true;
-        const res = await eqslFetchJson(`/eqsl/event/${encodeURIComponent(owner)}`, {
+        const res = await eqslFetchJson(`/eqsl/event/${encodeURIComponent(owner)}?eventId=${encodeURIComponent(evId)}`, {
           method: 'DELETE',
           useKey: true
         });
@@ -6584,14 +6727,23 @@
           eqslSetStatus(eqslHostStatus, res.error || 'Could not close event.', 'is-err');
           return;
         }
-        eqslState.hostActiveEvent = null;
-        headerEventData = null;
-        updateHeaderMeta();
+        const remaining = Array.isArray(res.events) ? res.events : [];
+        eqslState.hostEvents = remaining;
         eqslState.hostPrizes = null;
         eqslState.existingServerQsos = [];
         eqslState.stagedNewQsos = [];
         if (eqslState.removedServerKeys) eqslState.removedServerKeys.clear();
         eqslState.lastStats = null;
+        if (remaining.length > 0) {
+          eqslState.selectedEventId = remaining[0].eventId || 'default';
+          await refreshHostActiveEvent(eqslState.selectedEventId);
+          eqslSetStatus(eqslHostStatus, 'Event closed. Showing your next active event.', 'is-ok');
+          return;
+        }
+        eqslState.hostActiveEvent = null;
+        eqslState.selectedEventId = '';
+        headerEventData = null;
+        updateHeaderMeta();
         ncs.netName = '';
         saveNcs();
         initCreateDateBounds(true);
