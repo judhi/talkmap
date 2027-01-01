@@ -473,7 +473,7 @@
     const cx = W * 0.50;
     const cy = Math.round((mapTop + mapBottom) / 2);
     const distKm = (hostCoord && callerCoord) ? haversineKm(hostCoord, callerCoord) : 0;
-    const radius = Math.min(availH * 0.46, W * 0.34);
+    const radius = Math.min(availH * 0.49, W * 0.48);
 
     const mid = midpointCoord(hostCoord, callerCoord);
     const cLat = Math.max(-68, Math.min(68, mid.lat));
@@ -623,9 +623,9 @@
     const mapBottom = box && Number.isFinite(box.bottom) ? box.bottom : Math.round(topH * 0.94);
     const availH = Math.max(160, mapBottom - mapTop);
     const mapH = availH;
-    const mapW = Math.min(W - 80, Math.round(mapH * 2.1));
+    const mapW = W;
     const padTop = Math.round((mapTop + mapBottom - mapH) / 2);
-    const padLeft = Math.round((W - mapW) / 2);
+    const padLeft = 0;
 
     const mid = midpointCoord(hostCoord, callerCoord);
     const centerLon = (hostCoord && callerCoord) ? mid.lon : (hostCoord ? hostCoord.lon : 0);
@@ -639,7 +639,8 @@
     };
 
     ctx.save();
-    roundRectPath(ctx, padLeft, padTop, mapW, mapH, 10);
+    ctx.beginPath();
+    ctx.rect(padLeft, padTop, mapW, mapH);
     ctx.clip();
 
     const sea = ctx.createLinearGradient(padLeft, padTop, padLeft, padTop + mapH);
@@ -726,18 +727,22 @@
     }
     ctx.restore();
 
-    // Subtle map frame border
+    // Subtle top/bottom hairline borders (edge-to-edge full width map)
     ctx.strokeStyle = theme.stroke;
     ctx.lineWidth = 1;
-    roundRectPath(ctx, padLeft, padTop, mapW, mapH, 10);
+    ctx.beginPath();
+    ctx.moveTo(0, padTop);
+    ctx.lineTo(W, padTop);
+    ctx.moveTo(0, padTop + mapH);
+    ctx.lineTo(W, padTop + mapH);
     ctx.stroke();
 
     // Station pins & labels
     const hP = hostCoord ? proj(hostCoord.lat, hostCoord.lon) : null;
     const cP = callerCoord ? proj(callerCoord.lat, callerCoord.lon) : null;
     const pickAlignRight = (self, other) => {
-      if (self.x > padLeft + mapW - 150) return true;
-      if (self.x < padLeft + 150) return false;
+      if (self.x > padLeft + mapW - 180) return true;
+      if (self.x < padLeft + 180) return false;
       return Boolean(other && self.x < other.x);
     };
     if (hP) {
@@ -882,23 +887,24 @@
     const estDistKm = (style !== 'photo' && hostCoord && callerCoord) ? haversineKm(hostCoord, callerCoord) : 0;
 
     const opName = String(q.name || '').trim();
+    const seqLabel = q.seq ? `Seq #${String(q.seq).padStart(3, '0')}` : '';
+    const fSeqInline = Math.round(fName * 0.78);
     const rightSubMaxPx = isWinner ? fWin : (estDistKm > 0 ? fPath : fIssued);
 
-    // Compute overlay vertical metrics bottom-up with generous bottom margin so scaled fonts never clip or overlap
+    // Compute overlay vertical metrics bottom-up with generous line spacing and bottom margin
     const footBaseline = H - 34;
-    const footGap = Math.round(16 + fFoot * 0.5);
+    const footGap = Math.round(28 + fFoot * 0.65);
     const specValBaseline = footBaseline - footGap - Math.round(fFoot * 0.45);
-    const specLblBaseline = specValBaseline - Math.round(fSpecVal * 1.15);
-    const specLineY = specLblBaseline - Math.round(fSpecLbl * 1.15) - 6;
-    const opNameBaseline = specLineY - Math.round(14 + fName * 0.2);
-    const callBaseline = opName
-      ? (opNameBaseline - Math.round(fName * 1.08 + 6))
-      : (specLineY - Math.round(18 + fCall * 0.1));
-    const rightSubBaseline = specLineY - Math.round(16 + rightSubMaxPx * 0.15);
-    const rightTopBaseline = rightSubBaseline - Math.round(rightSubMaxPx * 1.25 + 6);
-    const overlayContentTop = Math.min(callBaseline - Math.round(fCall * 0.85), rightTopBaseline - Math.round(fSeq * 0.85));
+    const specLblBaseline = specValBaseline - Math.round(fSpecVal * 1.48);
+    const specLineY = specLblBaseline - Math.round(fSpecLbl * 1.55) - 10;
+    const opNameBaseline = specLineY - Math.round(22 + fName * 0.25);
+    const callBaseline = (opName || seqLabel)
+      ? (opNameBaseline - Math.round(fName * 1.38 + 10))
+      : (specLineY - Math.round(24 + fCall * 0.12));
+    const rightSubBaseline = specLineY - Math.round(22 + rightSubMaxPx * 0.2);
+    const overlayContentTop = Math.min(callBaseline - Math.round(fCall * 0.85), rightSubBaseline - Math.round(rightSubMaxPx * 0.95));
 
-    // Globe & World Map occupy 80% of canvas height; lower QSO info overlays transparently
+    // Globe & World Map occupy full width centered vertically between header and QSO info
     const visualH = Math.round(H * 0.80);
     const overlayTop = Math.max(Math.round(H * 0.36), Math.min(Math.round(H * 0.69), overlayContentTop - 22));
 
@@ -1038,19 +1044,32 @@
     ctx.font = `700 ${fCall}px "IBM Plex Mono", ui-monospace, monospace`;
     ctx.fillText(callerCall, 40, callBaseline, Math.round(W * 0.45));
 
-    if (opName) {
-      ctx.fillStyle = ovSub;
-      ctx.font = `500 ${fName}px "Plus Jakarta Sans", -apple-system, sans-serif`;
-      ctx.fillText(opName.slice(0, 34), 40, opNameBaseline, Math.round(W * 0.46));
+    if (opName || seqLabel) {
+      let curX = 40;
+      const maxLineX = 40 + Math.round(W * 0.50);
+      if (opName) {
+        const cleanName = opName.slice(0, 34);
+        ctx.fillStyle = ovSub;
+        ctx.font = `500 ${fName}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        const maxNameW = seqLabel ? Math.max(120, maxLineX - curX - 170) : (maxLineX - curX);
+        ctx.fillText(cleanName, curX, opNameBaseline, maxNameW);
+        curX += Math.min(maxNameW, ctx.measureText(cleanName).width);
+      }
+      if (seqLabel) {
+        if (opName) {
+          ctx.fillStyle = ovMuted;
+          ctx.font = `500 ${fName}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+          const dotStr = '  ·  ';
+          ctx.fillText(dotStr, curX, opNameBaseline);
+          curX += ctx.measureText(dotStr).width;
+        }
+        ctx.fillStyle = ovMuted;
+        ctx.font = `600 ${fSeqInline}px "IBM Plex Mono", ui-monospace, monospace`;
+        ctx.fillText(seqLabel, curX, opNameBaseline, Math.max(60, maxLineX - curX));
+      }
     }
 
     ctx.textAlign = 'right';
-    const seqLabel = q.seq ? `Seq #${String(q.seq).padStart(3, '0')}` : '';
-    if (seqLabel) {
-      ctx.fillStyle = ovSub;
-      ctx.font = `600 ${fSeq}px "IBM Plex Mono", ui-monospace, monospace`;
-      ctx.fillText(seqLabel, W - 40, rightTopBaseline, Math.round(W * 0.50));
-    }
 
     if (isWinner) {
       const totalPad = String(prize.total || 0).padStart(3, '0');
