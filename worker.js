@@ -587,6 +587,15 @@ const EQSL_URL_MAX_BYTES = 3 * 1024 * 1024;
 const EQSL_CARD_STYLES = new Set(["photo", "globe", "world"]);
 const EQSL_CARD_THEMES = new Set(["midnight", "ocean", "emerald", "teal", "classic", "light"]);
 const EQSL_NCS_PHOTO_SHAPES = new Set(["none", "rounded", "circle"]);
+function sanitizeEqslFontScale(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return 1;
+  return Math.round(Math.max(0.8, Math.min(1.4, n)) * 100) / 100;
+}
+function sanitizeEqslHexColor(v) {
+  const s = String(v || "").trim();
+  return /^#[0-9a-f]{6}$/i.test(s) ? s.toUpperCase() : "";
+}
 
 function bytesToBase64(bytes) {
   let binary = "";
@@ -2208,6 +2217,15 @@ export default {
           const cardTheme = EQSL_CARD_THEMES.has(String(body.cardTheme || "").toLowerCase())
             ? String(body.cardTheme).toLowerCase()
             : (existing.cardTheme || "midnight");
+          const cardFontScale = body.cardFontScale !== undefined
+            ? sanitizeEqslFontScale(body.cardFontScale)
+            : sanitizeEqslFontScale(existing.cardFontScale);
+          const cardFontColor = body.cardFontColor !== undefined
+            ? sanitizeEqslHexColor(body.cardFontColor)
+            : sanitizeEqslHexColor(existing.cardFontColor);
+          const cardAccentColor = body.cardAccentColor !== undefined
+            ? sanitizeEqslHexColor(body.cardAccentColor)
+            : sanitizeEqslHexColor(existing.cardAccentColor);
           const hostGrid = body.hostGrid !== undefined
             ? normalizeEqslGrid(body.hostGrid)
             : normalizeEqslGrid(existing.hostGrid);
@@ -2264,6 +2282,9 @@ export default {
             ...existing,
             cardStyle,
             cardTheme,
+            cardFontScale,
+            cardFontColor,
+            cardAccentColor,
             hostGrid,
             hasImage,
             imageMime,
@@ -2310,6 +2331,9 @@ export default {
             const cardTheme = EQSL_CARD_THEMES.has(String(body.cardTheme || "").toLowerCase())
               ? String(body.cardTheme).toLowerCase()
               : "midnight";
+            const cardFontScale = sanitizeEqslFontScale(body.cardFontScale);
+            const cardFontColor = sanitizeEqslHexColor(body.cardFontColor);
+            const cardAccentColor = sanitizeEqslHexColor(body.cardAccentColor);
             const hostGrid = normalizeEqslGrid(body.hostGrid);
             const allowCallerDesign = Boolean(body.allowCallerDesign);
             const allowCallerPhoto = body.allowCallerPhoto !== undefined ? Boolean(body.allowCallerPhoto) : true;
@@ -2352,6 +2376,9 @@ export default {
               uniqueCallCount: sanitized.uniqueCallCount,
               cardStyle,
               cardTheme,
+              cardFontScale,
+              cardFontColor,
+              cardAccentColor,
               hostGrid,
               hasImage: Boolean(parsedImg.bytes),
               allowCallerDesign,

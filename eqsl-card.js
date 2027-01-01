@@ -188,6 +188,40 @@
     return THEMES[String(id || 'midnight').toLowerCase()] || THEMES.midnight;
   }
 
+  function normalizeFontScale(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return 1;
+    return Math.round(Math.max(0.8, Math.min(1.4, n)) * 100) / 100;
+  }
+
+  function sanitizeHexColor(v) {
+    const s = String(v || '').trim();
+    return /^#[0-9a-f]{6}$/i.test(s) ? s.toUpperCase() : '';
+  }
+
+  function hexToRgb(hex) {
+    const h = sanitizeHexColor(hex);
+    if (!h) return null;
+    return {
+      r: parseInt(h.slice(1, 3), 16),
+      g: parseInt(h.slice(3, 5), 16),
+      b: parseInt(h.slice(5, 7), 16)
+    };
+  }
+
+  function hexToRgba(hex, alpha) {
+    const rgb = hexToRgb(hex);
+    if (!rgb) return '';
+    return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+  }
+
+  function isDarkHex(hex) {
+    const rgb = hexToRgb(hex);
+    if (!rgb) return false;
+    const lum = (0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b) / 255;
+    return lum < 0.35;
+  }
+
   function isValidGrid(grid) {
     const g = String(grid || '').trim().toUpperCase();
     return /^[A-R]{2}[0-9]{2}([A-X]{2})?$/.test(g);
@@ -341,7 +375,10 @@
     return d;
   }
 
-  function drawPinLabel(ctx, x, y, text, subText, pinColor, theme, alignRight) {
+  function drawPinLabel(ctx, x, y, text, subText, pinColor, theme, alignRight, fontScale) {
+    const pinFs = Math.max(0.9, Math.min(1.25, 0.85 + normalizeFontScale(fontScale) * 0.15));
+    const lblPx = Math.round(20 * pinFs);
+    const subPx = Math.round(14 * pinFs);
     ctx.save();
     ctx.beginPath();
     ctx.arc(x, y, 10, 0, Math.PI * 2);
@@ -360,15 +397,15 @@
 
     const lbl = String(text || '').trim().toUpperCase();
     if (lbl) {
-      ctx.font = '700 18px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.font = `700 ${lblPx}px "IBM Plex Mono", ui-monospace, monospace`;
       const w1 = ctx.measureText(lbl).width;
       let w2 = 0;
       if (subText) {
-        ctx.font = '500 13px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.font = `500 ${subPx}px "IBM Plex Mono", ui-monospace, monospace`;
         w2 = ctx.measureText(subText).width;
       }
-      const boxW = Math.max(w1, w2) + 16;
-      const boxH = subText ? 40 : 26;
+      const boxW = Math.max(w1, w2) + 18;
+      const boxH = subText ? (lblPx + subPx + 14) : (lblPx + 12);
       const bx = alignRight ? x - 14 - boxW : x + 14;
       const by = y - boxH / 2;
 
@@ -380,13 +417,13 @@
       ctx.stroke();
 
       ctx.fillStyle = theme.labelText;
-      ctx.font = '700 18px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.font = `700 ${lblPx}px "IBM Plex Mono", ui-monospace, monospace`;
       ctx.textAlign = 'left';
-      ctx.fillText(lbl, bx + 8, by + (subText ? 19 : 19));
+      ctx.fillText(lbl, bx + 9, by + lblPx + 2);
       if (subText) {
         ctx.fillStyle = theme.inkSub;
-        ctx.font = '500 12px "IBM Plex Mono", ui-monospace, monospace';
-        ctx.fillText(subText, bx + 8, by + 34);
+        ctx.font = `500 ${subPx}px "IBM Plex Mono", ui-monospace, monospace`;
+        ctx.fillText(subText, bx + 9, by + lblPx + subPx + 6);
       }
     }
     ctx.restore();
@@ -414,7 +451,7 @@
     return { x, y, visible: cosc >= 0, z: cosc };
   }
 
-  function drawGlobeBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto, hasCallerPhoto) {
+  function drawGlobeBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto, hasCallerPhoto, fontScale) {
     const bg = ctx.createLinearGradient(0, 0, W, topH);
     bg.addColorStop(0, theme.bgTop);
     bg.addColorStop(1, theme.bgBot);
@@ -573,16 +610,16 @@
     const hProj = hostCoord ? orthoProject(hostCoord.lat, hostCoord.lon, cLat, cLon, radius, cx, cy) : null;
     const cProj = callerCoord ? orthoProject(callerCoord.lat, callerCoord.lon, cLat, cLon, radius, cx, cy) : null;
     if (hProj && hProj.z > -0.05) {
-      drawPinLabel(ctx, hProj.x, hProj.y, hostCall, hostGrid || '', theme.hostPin, theme, Boolean(cProj && hProj.x < cProj.x));
+      drawPinLabel(ctx, hProj.x, hProj.y, hostCall, hostGrid || '', theme.hostPin, theme, Boolean(cProj && hProj.x < cProj.x), fontScale);
     }
     if (cProj && cProj.z > -0.05) {
-      drawPinLabel(ctx, cProj.x, cProj.y, callerCall, callerGrid || '', theme.callerPin, theme, Boolean(hProj && cProj.x < hProj.x));
+      drawPinLabel(ctx, cProj.x, cProj.y, callerCall, callerGrid || '', theme.callerPin, theme, Boolean(hProj && cProj.x < hProj.x), fontScale);
     }
 
     return distKm;
   }
 
-  function drawWorldBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto, hasCallerPhoto) {
+  function drawWorldBackdrop(ctx, W, topH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, rings, hasNcsPhoto, hasCallerPhoto, fontScale) {
     const bg = ctx.createLinearGradient(0, 0, 0, topH);
     bg.addColorStop(0, theme.bgTop);
     bg.addColorStop(1, theme.bgBot);
@@ -710,10 +747,10 @@
       return Boolean(other && self.x < other.x);
     };
     if (hP) {
-      drawPinLabel(ctx, hP.x, hP.y, hostCall, hostGrid || '', theme.hostPin, theme, pickAlignRight(hP, cP));
+      drawPinLabel(ctx, hP.x, hP.y, hostCall, hostGrid || '', theme.hostPin, theme, pickAlignRight(hP, cP), fontScale);
     }
     if (cP) {
-      drawPinLabel(ctx, cP.x, cP.y, callerCall, callerGrid || '', theme.callerPin, theme, pickAlignRight(cP, hP));
+      drawPinLabel(ctx, cP.x, cP.y, callerCall, callerGrid || '', theme.callerPin, theme, pickAlignRight(cP, hP), fontScale);
     }
 
     return distKm;
@@ -763,19 +800,19 @@
 
     if (caption) {
       const cap = String(caption).toUpperCase();
-      ctx.font = '700 13px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.font = '700 15px "IBM Plex Mono", ui-monospace, monospace';
       ctx.textAlign = 'center';
-      const cw = ctx.measureText(cap).width + 14;
+      const cw = ctx.measureText(cap).width + 16;
       const cx = x + size / 2;
       const cy = y + size + 10;
       ctx.fillStyle = theme.labelBg;
       ctx.strokeStyle = theme.stroke;
       ctx.lineWidth = 1;
-      roundRectPath(ctx, cx - cw / 2, cy, cw, 22, 4);
+      roundRectPath(ctx, cx - cw / 2, cy, cw, 24, 4);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = theme.labelText;
-      ctx.fillText(cap, cx, cy + 15.5);
+      ctx.fillText(cap, cx, cy + 17);
     }
     ctx.restore();
   }
@@ -823,10 +860,24 @@
       : (ncsShape !== 'none' ? ncsShape : 'circle');
     const hasCallerPhoto = Boolean(opts.callerImg && opts.callerImg.width > 0 && opts.callerPhotoShape !== 'none');
 
-    // Globe & World Map occupy 80% of canvas height; lower QSO info overlays transparently
-    const visualH = Math.round(H * 0.80);
-    const overlayH = Math.round(H * 0.31);
-    const overlayTop = H - overlayH;
+    // Resolve font scale & custom colors (with optional opts overrides)
+    const fontScale = normalizeFontScale(opts.fontScale !== undefined ? opts.fontScale : ev.cardFontScale);
+    const customFontColor = sanitizeHexColor(opts.fontColor !== undefined ? opts.fontColor : ev.cardFontColor);
+    const customAccentColor = sanitizeHexColor(opts.accentColor !== undefined ? opts.accentColor : ev.cardAccentColor);
+    const useLightOverlay = isDarkHex(customFontColor);
+
+    const fQsl = Math.round(36 * fontScale);
+    const fTitle = Math.round(32 * fontScale);
+    const fMeta = Math.round(20 * fontScale);
+    const fCall = Math.round(72 * fontScale);
+    const fName = Math.round(26 * fontScale);
+    const fOk = Math.round(28 * fontScale);
+    const fWin = Math.round(25 * fontScale);
+    const fPath = Math.round(22 * fontScale);
+    const fIssued = Math.round(20 * fontScale);
+    const fSpecLbl = Math.round(16 * fontScale);
+    const fSpecVal = Math.round(25 * fontScale);
+    const fFoot = Math.round(16 * fontScale);
 
     const hostCall = String(ev.ownerCallsign || 'HOST').toUpperCase();
     const callerCall = String(q.call || 'CALL').toUpperCase();
@@ -834,6 +885,28 @@
     const callerGrid = String(q.gridsquare || '').trim().toUpperCase();
     const hostCoord = gridToLatLon(hostGrid);
     const callerCoord = gridToLatLon(callerGrid);
+    const estDistKm = (style !== 'photo' && hostCoord && callerCoord) ? haversineKm(hostCoord, callerCoord) : 0;
+
+    const opName = String(q.name || '').trim();
+    const rightSubMaxPx = isWinner ? fWin : (estDistKm > 0 ? fPath : fIssued);
+
+    // Compute overlay vertical metrics bottom-up so scaled fonts never clip or overlap
+    const footBaseline = H - 16;
+    const footGap = Math.round(14 + fFoot * 0.5);
+    const specValBaseline = footBaseline - footGap - Math.round(fFoot * 0.45);
+    const specLblBaseline = specValBaseline - Math.round(fSpecVal * 1.15);
+    const specLineY = specLblBaseline - Math.round(fSpecLbl * 1.15) - 6;
+    const opNameBaseline = specLineY - Math.round(14 + fName * 0.2);
+    const callBaseline = opName
+      ? (opNameBaseline - Math.round(fName * 1.08 + 6))
+      : (specLineY - Math.round(18 + fCall * 0.1));
+    const rightSubBaseline = specLineY - Math.round(16 + rightSubMaxPx * 0.15);
+    const rightTopBaseline = rightSubBaseline - Math.round(rightSubMaxPx * 1.25 + 6);
+    const overlayContentTop = Math.min(callBaseline - Math.round(fCall * 0.85), rightTopBaseline - Math.round(fOk * 0.85));
+
+    // Globe & World Map occupy 80% of canvas height; lower QSO info overlays transparently
+    const visualH = Math.round(H * 0.80);
+    const overlayTop = Math.max(Math.round(H * 0.36), Math.min(Math.round(H * 0.69), overlayContentTop - 22));
 
     // Base fill covering bottom 20% beneath globe/map
     ctx.clearRect(0, 0, W, H);
@@ -852,13 +925,13 @@
         off.width = W;
         off.height = visualH;
         const octx = off.getContext('2d');
-        distKm = drawGlobeBackdrop(octx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
+        distKm = drawGlobeBackdrop(octx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale);
         ctx.save();
         try { ctx.filter = theme.photoFilter; } catch {}
         ctx.drawImage(off, 0, 0);
         ctx.restore();
       } else {
-        distKm = drawGlobeBackdrop(ctx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
+        distKm = drawGlobeBackdrop(ctx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale);
       }
     } else if (style === 'world') {
       if (applyClassicFilter) {
@@ -866,13 +939,13 @@
         off.width = W;
         off.height = visualH;
         const octx = off.getContext('2d');
-        distKm = drawWorldBackdrop(octx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
+        distKm = drawWorldBackdrop(octx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale);
         ctx.save();
         try { ctx.filter = theme.photoFilter; } catch {}
         ctx.drawImage(off, 0, 0);
         ctx.restore();
       } else {
-        distKm = drawWorldBackdrop(ctx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto);
+        distKm = drawWorldBackdrop(ctx, W, visualH, theme, hostCoord, callerCoord, hostCall, callerCall, hostGrid, callerGrid, opts.rings || [], hasNcsPhoto, hasCallerPhoto, fontScale);
       }
     } else {
       ctx.fillStyle = theme.bgBot || '#0a121c';
@@ -931,53 +1004,70 @@
       } catch {}
     }
 
-    // Transparent dark 30% overlay band, feathered subtly upward with zero solid border
+    // Transparent overlay band, feathered subtly upward (adapts to dark custom font colors)
     const scrim = ctx.createLinearGradient(0, fadeTop, 0, H);
-    scrim.addColorStop(0, 'rgba(4, 9, 18, 0)');
-    scrim.addColorStop(0.28, 'rgba(4, 9, 18, 0.20)');
-    scrim.addColorStop(0.45, 'rgba(4, 9, 18, 0.30)');
-    scrim.addColorStop(1, 'rgba(4, 9, 18, 0.42)');
+    if (useLightOverlay) {
+      scrim.addColorStop(0, 'rgba(248, 250, 252, 0)');
+      scrim.addColorStop(0.28, 'rgba(248, 250, 252, 0.50)');
+      scrim.addColorStop(0.45, 'rgba(248, 250, 252, 0.72)');
+      scrim.addColorStop(1, 'rgba(248, 250, 252, 0.86)');
+    } else {
+      scrim.addColorStop(0, 'rgba(4, 9, 18, 0)');
+      scrim.addColorStop(0.28, 'rgba(4, 9, 18, 0.24)');
+      scrim.addColorStop(0.45, 'rgba(4, 9, 18, 0.36)');
+      scrim.addColorStop(1, 'rgba(4, 9, 18, 0.52)');
+    }
     ctx.fillStyle = scrim;
     ctx.fillRect(0, fadeTop, W, H - fadeTop);
 
-    // Light ink inside the dark-30% translucent overlay for crisp contrast on all themes
-    const ovInk = '#f8fafc';
-    const ovSub = '#dbe7f3';
-    const ovMuted = '#bfd0e2';
-    const ovAccent = theme.id === 'light' ? '#7dd3fc' : (theme.id === 'classic' ? '#f0d9b5' : theme.accent);
-    const ovOk = theme.id === 'light' ? '#6ee7b7' : theme.ok;
-    const ovGoldText = theme.id === 'light' ? '#fde68a' : theme.goldText;
+    // Ink colors for overlay & top header
+    const ovInk = customFontColor || '#f8fafc';
+    const ovSub = customFontColor ? hexToRgba(customFontColor, 0.88) : '#dbe7f3';
+    const ovMuted = customFontColor ? hexToRgba(customFontColor, 0.74) : '#bfd0e2';
+    const ovAccent = customAccentColor || (theme.id === 'light' ? '#7dd3fc' : (theme.id === 'classic' ? '#f0d9b5' : theme.accent));
+    const ovOk = customAccentColor || (theme.id === 'light' ? (useLightOverlay ? '#047857' : '#6ee7b7') : (useLightOverlay ? '#047857' : theme.ok));
+    const ovGoldText = theme.id === 'light' ? (useLightOverlay ? '#92400e' : '#fde68a') : (useLightOverlay ? '#92400e' : theme.goldText);
+    const hdrInk = customFontColor || theme.ink;
+    const hdrSub = customFontColor ? hexToRgba(customFontColor, 0.82) : theme.inkSub;
+    const hdrAccent = customAccentColor || theme.accent;
 
     // Top scrim & header: "QSL!" before event name (top left), evCode · de HOST (top right)
-    const topGrad = ctx.createLinearGradient(0, 0, 0, 96);
-    topGrad.addColorStop(0, theme.topScrim);
+    const headerBaseline = Math.round(18 + Math.max(fQsl, fTitle) * 0.86);
+    const topScrimH = Math.max(96, headerBaseline + 48);
+    const topGrad = ctx.createLinearGradient(0, 0, 0, topScrimH);
+    topGrad.addColorStop(0, useLightOverlay ? 'rgba(248, 250, 252, 0.88)' : theme.topScrim);
     topGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = topGrad;
-    ctx.fillRect(0, 0, W, 96);
+    ctx.fillRect(0, 0, W, topScrimH);
 
     const evTitle = String(ev.eventName || 'SES / Net Event');
     const evCode = String(ev.eventCode || '');
+    const metaStr = `${evCode}  ·  de ${hostCall}`;
+
+    ctx.textAlign = 'right';
+    ctx.font = `500 ${fMeta}px "IBM Plex Mono", ui-monospace, monospace`;
+    const metaMaxW = Math.round(W * 0.36);
+    const metaMeasuredW = Math.min(metaMaxW, ctx.measureText(metaStr).width);
+    ctx.fillStyle = hdrSub;
+    ctx.fillText(metaStr, W - 40, headerBaseline - 2, metaMaxW);
 
     ctx.textAlign = 'left';
-    ctx.font = '800 30px "Plus Jakarta Sans", -apple-system, sans-serif';
-    ctx.fillStyle = theme.accent;
-    ctx.fillText('QSL!', 40, 46);
+    ctx.font = `800 ${fQsl}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+    ctx.fillStyle = hdrAccent;
+    ctx.fillText('QSL!', 40, headerBaseline);
     const qslW = ctx.measureText('QSL!').width;
 
-    ctx.fillStyle = theme.ink;
-    ctx.font = '700 28px "Plus Jakarta Sans", -apple-system, sans-serif';
-    ctx.fillText(evTitle, 40 + qslW + 14, 46, W - 440 - qslW);
-
-    ctx.fillStyle = theme.inkSub;
-    ctx.font = '500 17px "IBM Plex Mono", ui-monospace, monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText(`${evCode}  ·  de ${hostCall}`, W - 40, 44);
-    ctx.textAlign = 'left';
+    const titleX = 40 + qslW + 16;
+    const titleMaxW = Math.max(120, W - 40 - metaMeasuredW - 28 - titleX);
+    ctx.fillStyle = hdrInk;
+    ctx.font = `700 ${fTitle}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+    ctx.fillText(evTitle, titleX, headerBaseline, titleMaxW);
 
     // NCS QRZ photo: top right, directly below NCS info
     if (hasNcsPhoto) {
       const ncsSize = 112;
-      drawPhotoBadge(ctx, opts.ncsImg, ncsShape, W - 40 - ncsSize, 62, ncsSize, theme, isWinner ? theme.gold : theme.accent, '');
+      const ncsY = Math.max(62, headerBaseline + 16);
+      drawPhotoBadge(ctx, opts.ncsImg, ncsShape, W - 40 - ncsSize, ncsY, ncsSize, theme, isWinner ? theme.gold : hdrAccent, '');
     }
 
     // Subtle outer winner frame (no hard horizontal border across overlay)
@@ -988,50 +1078,47 @@
     }
 
     // Caller QRZ photo: positioned right above the caller's callsign
-    const callBaseline = overlayTop + 72;
     if (hasCallerPhoto) {
       const callerSize = 112;
-      const callerBadgeY = Math.max(82, callBaseline - 60 - callerSize);
+      const callerBadgeY = Math.max(headerBaseline + 20, callBaseline - Math.round(fCall * 0.80) - 18 - callerSize);
       drawPhotoBadge(ctx, opts.callerImg, callerShape, 40, callerBadgeY, callerSize, theme, isWinner ? theme.gold : ovAccent, '');
     }
 
     ctx.fillStyle = ovInk;
-    ctx.font = '700 58px "IBM Plex Mono", ui-monospace, monospace';
-    ctx.fillText(callerCall, 40, callBaseline);
+    ctx.font = `700 ${fCall}px "IBM Plex Mono", ui-monospace, monospace`;
+    ctx.fillText(callerCall, 40, callBaseline, Math.round(W * 0.45));
 
-    const opName = String(q.name || '').trim();
     if (opName) {
       ctx.fillStyle = ovSub;
-      ctx.font = '500 21px "Plus Jakarta Sans", -apple-system, sans-serif';
-      ctx.fillText(opName.slice(0, 34), 40, overlayTop + 104);
+      ctx.font = `500 ${fName}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+      ctx.fillText(opName.slice(0, 34), 40, opNameBaseline, Math.round(W * 0.46));
     }
 
     ctx.textAlign = 'right';
     const seqLabel = q.seq ? `Seq #${String(q.seq).padStart(3, '0')}` : '';
     ctx.fillStyle = ovOk;
-    ctx.font = '700 24px "Plus Jakarta Sans", -apple-system, sans-serif';
-    ctx.fillText(seqLabel ? `QSO Confirmed  ·  ${seqLabel}` : 'QSO Confirmed', W - 40, overlayTop + 54);
+    ctx.font = `700 ${fOk}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+    ctx.fillText(seqLabel ? `QSO Confirmed  ·  ${seqLabel}` : 'QSO Confirmed', W - 40, rightTopBaseline, Math.round(W * 0.50));
 
     if (isWinner) {
       const totalPad = String(prize.total || 0).padStart(3, '0');
       ctx.fillStyle = ovGoldText;
-      ctx.font = '700 22px "IBM Plex Mono", ui-monospace, monospace';
-      ctx.fillText(`Door Prize Winner  ·  Prize No. ${prize.serial} / ${totalPad}`, W - 40, overlayTop + 88);
+      ctx.font = `700 ${fWin}px "IBM Plex Mono", ui-monospace, monospace`;
+      ctx.fillText(`Door Prize Winner  ·  Prize No. ${prize.serial} / ${totalPad}`, W - 40, rightSubBaseline, Math.round(W * 0.50));
     } else if (distKm > 0) {
       const mi = Math.round(distKm * 0.621371);
       ctx.fillStyle = ovSub;
-      ctx.font = '600 18px "IBM Plex Mono", ui-monospace, monospace';
-      ctx.fillText(`Path: ${distKm.toLocaleString()} km (${mi.toLocaleString()} mi)`, W - 40, overlayTop + 88);
+      ctx.font = `600 ${fPath}px "IBM Plex Mono", ui-monospace, monospace`;
+      ctx.fillText(`Path: ${distKm.toLocaleString()} km (${mi.toLocaleString()} mi)`, W - 40, rightSubBaseline, Math.round(W * 0.50));
     } else {
       ctx.fillStyle = ovMuted;
-      ctx.font = '500 17px "Plus Jakarta Sans", -apple-system, sans-serif';
-      ctx.fillText('Issued via TalkMap NCS  ·  7-day temporary eQSL', W - 40, overlayTop + 88);
+      ctx.font = `500 ${fIssued}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+      ctx.fillText('Issued via TalkMap NCS  ·  7-day temporary eQSL', W - 40, rightSubBaseline, Math.round(W * 0.50));
     }
     ctx.textAlign = 'left';
 
-    const specY = overlayTop + 124;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.fillRect(40, specY, W - 80, 1);
+    ctx.fillStyle = useLightOverlay ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.24)';
+    ctx.fillRect(40, specLineY, W - 80, 1);
 
     const modeLabel = q.submode ? `${q.mode || 'DV'}/${q.submode}` : (q.mode || '—');
     const tgVal = extractTg(q, ev);
@@ -1054,23 +1141,25 @@
     for (let i = 0; i < cols.length; i++) {
       const x = 40 + i * colW;
       ctx.fillStyle = ovMuted;
-      ctx.font = '600 13px "Plus Jakarta Sans", -apple-system, sans-serif';
-      ctx.fillText(cols[i].label, x, specY + 29);
+      ctx.font = `600 ${fSpecLbl}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+      ctx.fillText(cols[i].label, x, specLblBaseline, colW - 8);
       ctx.fillStyle = ovInk;
-      ctx.font = '700 21px "IBM Plex Mono", ui-monospace, monospace';
-      ctx.fillText(String(cols[i].val), x, specY + 60, colW - 10);
+      ctx.font = `700 ${fSpecVal}px "IBM Plex Mono", ui-monospace, monospace`;
+      ctx.fillText(String(cols[i].val), x, specValBaseline, colW - 10);
     }
 
     ctx.fillStyle = ovMuted;
-    ctx.font = '500 13px "Plus Jakarta Sans", -apple-system, sans-serif';
+    ctx.font = `500 ${fFoot}px "Plus Jakarta Sans", -apple-system, sans-serif`;
     const footDist = distKm > 0 ? `  ·  ${distKm.toLocaleString()} km` : '';
     const footTg = tgVal ? `  ·  TG ${tgVal}` : '';
-    ctx.fillText(`To: ${callerCall}  ·  ${evTitle}${footTg}${footDist}  ·  TalkMap NCS eQSL`, 40, H - 18);
+    ctx.fillText(`To: ${callerCall}  ·  ${evTitle}${footTg}${footDist}  ·  TalkMap NCS eQSL`, 40, footBaseline, W - 80);
   }
 
   window.__tmEqslCard = {
     THEMES,
     getTheme,
+    normalizeFontScale,
+    sanitizeHexColor,
     isValidGrid,
     gridToLatLon,
     haversineKm,

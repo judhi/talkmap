@@ -1099,6 +1099,15 @@ const EQSL_URL_MAX_BYTES = 3 * 1024 * 1024; // 3 MB remote image cap
 const EQSL_CARD_STYLES = new Set(['photo', 'globe', 'world']);
 const EQSL_CARD_THEMES = new Set(['midnight', 'ocean', 'emerald', 'teal', 'classic', 'light']);
 const EQSL_NCS_PHOTO_SHAPES = new Set(['none', 'rounded', 'circle']);
+function sanitizeEqslFontScale(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return 1;
+  return Math.round(Math.max(0.8, Math.min(1.4, n)) * 100) / 100;
+}
+function sanitizeEqslHexColor(v) {
+  const s = String(v || '').trim();
+  return /^#[0-9a-f]{6}$/i.test(s) ? s.toUpperCase() : '';
+}
 const eqslImgFetchRl = new Map(); // owner -> { count, windowStart }
 
 function checkEqslImgFetchLimit(owner) {
@@ -2187,6 +2196,9 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
       const cardTheme = EQSL_CARD_THEMES.has(String(body.cardTheme || '').toLowerCase())
         ? String(body.cardTheme).toLowerCase()
         : 'midnight';
+      const cardFontScale = sanitizeEqslFontScale(body.cardFontScale);
+      const cardFontColor = sanitizeEqslHexColor(body.cardFontColor);
+      const cardAccentColor = sanitizeEqslHexColor(body.cardAccentColor);
       const hostGrid = normalizeEqslGrid(body.hostGrid);
       const allowCallerDesign = Boolean(body.allowCallerDesign);
       const allowCallerPhoto = body.allowCallerPhoto !== undefined ? Boolean(body.allowCallerPhoto) : true;
@@ -2232,6 +2244,9 @@ app.post('/eqsl/publish', express.json({ limit: '1500kb' }), async (req, res) =>
         uniqueCallCount: sanitized.uniqueCallCount,
         cardStyle,
         cardTheme,
+        cardFontScale,
+        cardFontColor,
+        cardAccentColor,
         hostGrid,
         hasImage: Boolean(parsedImg.buf),
         allowCallerDesign,
@@ -2322,6 +2337,15 @@ app.post('/eqsl/update-design', express.json({ limit: '1500kb' }), async (req, r
     const cardTheme = EQSL_CARD_THEMES.has(String(body.cardTheme || '').toLowerCase())
       ? String(body.cardTheme).toLowerCase()
       : (existing.meta.cardTheme || 'midnight');
+    const cardFontScale = body.cardFontScale !== undefined
+      ? sanitizeEqslFontScale(body.cardFontScale)
+      : sanitizeEqslFontScale(existing.meta.cardFontScale);
+    const cardFontColor = body.cardFontColor !== undefined
+      ? sanitizeEqslHexColor(body.cardFontColor)
+      : sanitizeEqslHexColor(existing.meta.cardFontColor);
+    const cardAccentColor = body.cardAccentColor !== undefined
+      ? sanitizeEqslHexColor(body.cardAccentColor)
+      : sanitizeEqslHexColor(existing.meta.cardAccentColor);
     const hostGrid = body.hostGrid !== undefined
       ? normalizeEqslGrid(body.hostGrid)
       : normalizeEqslGrid(existing.meta.hostGrid);
@@ -2368,6 +2392,9 @@ app.post('/eqsl/update-design', express.json({ limit: '1500kb' }), async (req, r
       ...existing.meta,
       cardStyle,
       cardTheme,
+      cardFontScale,
+      cardFontColor,
+      cardAccentColor,
       hostGrid,
       hasImage: Boolean(nextImgBuf),
       imageMime: nextImgMime,

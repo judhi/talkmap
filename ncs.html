@@ -95,7 +95,7 @@
     .ncs-sub-row {
       display: flex;
       align-items: center;
-      justify-content: flex-end;
+      justify-content: center;
       gap: 10px;
       padding: 7px 14px;
       border-top: 1px solid rgba(148, 163, 184, 0.14);
@@ -315,7 +315,6 @@
       display: none;
       align-items: baseline;
       gap: 10px;
-      margin-right: auto;
       font-size: 20px;
       font-weight: 700;
       letter-spacing: -0.01em;
@@ -584,24 +583,24 @@
     .btn-cyan { background: #0c3147; border-color: #38bdf8; color: #bae6fd; }
     .btn-sm { padding: 3px 8px; font-size: 11px; }
 
-    /* Manual Entry Bar (full width) */
+    /* Manual Entry Bar (inside Queue panel, above #1 entry) */
     .ncs-toolbar {
       display: flex;
       align-items: center;
-      padding: 8px 14px;
-      background: #0e1620;
+      padding: 8px 10px;
+      background: rgba(14, 22, 32, 0.85);
       border-bottom: 1px solid var(--ncs-border);
     }
 
     .ncs-manual {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       flex-wrap: wrap;
       width: 100%;
     }
-    .ncs-manual input[type="text"] { width: 155px; }
-    .ncs-manual input.note-in { flex: 1 1 220px; width: auto; min-width: 160px; }
+    .ncs-manual input[type="text"] { width: 140px; min-width: 110px; }
+    .ncs-manual input.note-in { flex: 1 1 140px; width: auto; min-width: 120px; }
     .ncs-man-info {
       width: 100%;
       font-size: 11px;
@@ -1050,6 +1049,47 @@
       display: inline-block;
       flex-shrink: 0;
     }
+    .ncs-modal.eqsl-wide .ev-typo-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 16px;
+    }
+    .ncs-modal.eqsl-wide .ev-typo-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #334155;
+    }
+    .ncs-modal.eqsl-wide .ev-font-val {
+      min-width: 40px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 12px;
+      color: #0f172a;
+    }
+    .ncs-modal.eqsl-wide .ev-color-input {
+      width: 28px;
+      height: 24px;
+      padding: 1px;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      background: #ffffff;
+      cursor: pointer;
+    }
+    .ncs-modal.eqsl-wide .ev-color-dot {
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(15, 23, 42, 0.30);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .ncs-modal.eqsl-wide .ev-color-dot.is-active {
+      box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px #0369a1;
+    }
     .ncs-modal.eqsl-wide .ev-preview-panel {
       border: 1px solid #cbd5e1;
       border-radius: 6px;
@@ -1467,18 +1507,6 @@
       </div>
     </header>
 
-    <!-- Full-width Manual Entry Bar -->
-    <div class="ncs-toolbar">
-      <form class="ncs-manual" id="manualForm">
-        <input type="text" id="manCall" placeholder="+ Callsign / Relay" required />
-        <input type="text" id="manNote" class="note-in" placeholder="Notes / Traffic" />
-        <label class="ncs-check-lbl"><input type="checkbox" id="manPrio" /> Priority</label>
-        <button type="submit" class="btn-green btn-sm">+ Check In</button>
-        <div class="ncs-man-info" id="manLookupInfo"></div>
-        <div class="ncs-man-warn" id="manDupWarn"></div>
-      </form>
-    </div>
-
     <!-- Mobile Tab Bar -->
     <div class="ncs-tabs">
       <button class="ncs-tab active" data-tab="queue">Check-ins (<span id="tabQueueCnt">0</span>)</button>
@@ -1500,6 +1528,16 @@
             <button class="btn-amber btn-sm" id="btnClearNoCopy" title="Remove all NO COPY stations from queue">Clear No-copy</button>
           </div>
         </div>
+        <div class="ncs-toolbar">
+          <form class="ncs-manual" id="manualForm">
+            <input type="text" id="manCall" placeholder="+ Callsign / Relay" required />
+            <input type="text" id="manNote" class="note-in" placeholder="Notes / Traffic" />
+            <label class="ncs-check-lbl"><input type="checkbox" id="manPrio" /> Priority</label>
+            <button type="submit" class="btn-green btn-sm">+ Check In</button>
+            <div class="ncs-man-info" id="manLookupInfo"></div>
+            <div class="ncs-man-warn" id="manDupWarn"></div>
+          </form>
+        </div>
         <div class="ncs-list" id="queueList"></div>
       </section>
 
@@ -1512,7 +1550,7 @@
           </div>
           <div class="ncs-panel-actions">
             <button class="btn-green btn-sm qrz-only" id="btnBatchUploadQrz" title="Upload pending or failed confirmed QSOs to QRZ Logbook">Upload QRZ (0)</button>
-            <button class="btn-sm btn-sync" id="btnSyncConfirmed" title="Sync confirmed log with your active server event">Sync</button>
+            <button class="btn-sm btn-sync" id="btnSyncConfirmed" title="Sync confirmed log with your active server event (Ctrl+S)">Sync</button>
             <button class="btn-green btn-sm" id="btnOpenExport">Export</button>
             <button class="btn-red btn-sm" id="btnOpenClear">CLEAR</button>
           </div>
@@ -1942,6 +1980,43 @@
               </div>
             </div>
 
+            <!-- Font Size & Colors (applies to Photo, Globe, and World Map) -->
+            <div style="border-top:1px solid #e2e8f0;padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+              <span class="ev-field-lbl" style="margin:0;">Text Size &amp; Colors</span>
+              <div class="ev-typo-bar">
+                <div class="ev-typo-group">
+                  <span>Font Size</span>
+                  <div class="ev-filter-group" role="group" aria-label="QSL card font size">
+                    <button type="button" id="eqslFontDecBtn" title="Decrease font size">A&minus;</button>
+                    <span class="ev-font-val eqsl-mono" id="eqslFontScaleVal" style="display:inline-flex;align-items:center;justify-content:center;padding:0 6px;border-left:1px solid #cbd5e1;">100%</span>
+                    <button type="button" id="eqslFontIncBtn" title="Increase font size">A+</button>
+                  </div>
+                  <button type="button" class="btn-sm" id="eqslFontResetBtn" style="padding:3px 7px;font-size:11px;display:none;">Reset</button>
+                </div>
+                <div class="ev-typo-group" id="eqslFontColorGroup">
+                  <span>Text</span>
+                  <input type="color" class="ev-color-input" id="eqslFontColorInput" value="#f8fafc" aria-label="Custom QSL text color" />
+                  <button type="button" class="ev-color-dot" data-font-color="#F8FAFC" style="background:#F8FAFC;" title="White"></button>
+                  <button type="button" class="ev-color-dot" data-font-color="#FDE68A" style="background:#FDE68A;" title="Warm Gold"></button>
+                  <button type="button" class="ev-color-dot" data-font-color="#7DD3FC" style="background:#7DD3FC;" title="Sky"></button>
+                  <button type="button" class="ev-color-dot" data-font-color="#6EE7B7" style="background:#6EE7B7;" title="Mint"></button>
+                  <button type="button" class="ev-color-dot" data-font-color="#0F172A" style="background:#0F172A;" title="Dark Navy"></button>
+                  <button type="button" class="btn-sm" id="eqslFontColorAutoBtn" style="padding:3px 7px;font-size:11px;">Auto</button>
+                </div>
+                <div class="ev-typo-group" id="eqslAccentColorGroup">
+                  <span>Accent</span>
+                  <input type="color" class="ev-color-input" id="eqslAccentColorInput" value="#38bdf8" aria-label="Custom QSL accent color" />
+                  <button type="button" class="ev-color-dot" data-accent-color="#38BDF8" style="background:#38BDF8;" title="Sky"></button>
+                  <button type="button" class="ev-color-dot" data-accent-color="#34D399" style="background:#34D399;" title="Emerald"></button>
+                  <button type="button" class="ev-color-dot" data-accent-color="#FBBF24" style="background:#FBBF24;" title="Amber"></button>
+                  <button type="button" class="ev-color-dot" data-accent-color="#FB7185" style="background:#FB7185;" title="Rose"></button>
+                  <button type="button" class="ev-color-dot" data-accent-color="#E6CFA8" style="background:#E6CFA8;" title="Classic Gold"></button>
+                  <button type="button" class="btn-sm" id="eqslAccentColorAutoBtn" style="padding:3px 7px;font-size:11px;">Auto</button>
+                </div>
+              </div>
+              <div class="ncs-hint">Use A&minus; / A+ to resize card text (80%–140%). Auto uses the active theme&rsquo;s default colors.</div>
+            </div>
+
             <!-- Optional NCS QRZ Photo badge (applies to Photo, Globe, and World Map) -->
             <div style="border-top:1px solid #e2e8f0;padding-top:10px;display:flex;flex-direction:column;gap:6px;">
               <div class="eqsl-row" style="justify-content:space-between;">
@@ -2154,7 +2229,7 @@
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <script src="services.js?v=v40"></script>
-  <script src="eqsl-card.js?v=v2"></script>
+  <script src="eqsl-card.js?v=v3"></script>
   <script>
     (function () {
       'use strict';
@@ -2419,7 +2494,55 @@
         tgPop.classList.remove('open');
       });
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') tgPop.classList.remove('open');
+        if (e.key === 'Escape') {
+          tgPop.classList.remove('open');
+          if (modalLog && modalLog.classList.contains('open')) {
+            closeLog();
+            return;
+          }
+        }
+        if (e.isComposing || e.repeat) return;
+        const key = String(e.key || '').toLowerCase();
+        const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+
+        // Ctrl+S / Cmd+S: Sync confirmed list to server
+        if (mod && key === 's') {
+          e.preventDefault();
+          if (typeof syncConfirmedWithServer === 'function') syncConfirmedWithServer();
+          return;
+        }
+
+        // Ctrl+L / Cmd+L: Open Log Check-in confirmation for Queue #1
+        if (mod && key === 'l') {
+          e.preventDefault();
+          if (modalLog && modalLog.classList.contains('open')) {
+            const cb = document.getElementById('confirmLogBtn');
+            if (cb && !cb.disabled) cb.focus();
+            return;
+          }
+          if (document.querySelector('.ncs-backdrop.open')) return;
+          if (ncs && Array.isArray(ncs.queue) && ncs.queue.length > 0) {
+            openLogModal(ncs.queue[0].call);
+          } else if (typeof setFooterNote === 'function') {
+            setFooterNote('Queue is empty — no station to log.');
+          }
+          return;
+        }
+
+        // Enter inside open Log Check-in modal confirms immediately
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && modalLog && modalLog.classList.contains('open')) {
+          const active = document.activeElement;
+          const tag = active && active.tagName ? active.tagName.toUpperCase() : '';
+          const isCancelOrClose = active && (active.id === 'cancelLogModal' || active.id === 'closeLogModal');
+          const isVuBar = active && active.classList && active.classList.contains('vu-bar');
+          if (isCancelOrClose || isVuBar || tag === 'SELECT') return;
+          if (tag === 'TEXTAREA' && e.shiftKey) return;
+          const cb = document.getElementById('confirmLogBtn');
+          if (cb && !cb.disabled) {
+            e.preventDefault();
+            cb.click();
+          }
+        }
       });
       window.addEventListener('resize', positionTgPopover);
 
@@ -3629,6 +3752,9 @@
 
         updateLogDupBanner(item.call);
         modalLog.classList.add('open');
+        setTimeout(() => {
+          if (modalLog.classList.contains('open') && !confirmBtn.disabled) confirmBtn.focus();
+        }, 0);
         enqueue24hCheck(item.call, false);
 
         fetchCallsignProfile(item.call).then((prof) => {
@@ -4113,6 +4239,9 @@
         // Cropper state (16:10 canvas = 1280x800)
         cardStyle: 'photo',
         cardTheme: 'midnight',
+        cardFontScale: 1,
+        cardFontColor: '',
+        cardAccentColor: '',
         worldRings: [],
         worldRingsLoading: false,
         ncsPhotoShape: 'none',
@@ -4314,11 +4443,23 @@
         const dy = (H - drawH) / 2 + eqslState.cropOffY;
         ctx.drawImage(img, dx, dy, drawW, drawH);
 
-        // Subtle guide band showing where caller QSO text sits on the finished card
-        const bandH = Math.round(H * 0.33);
-        ctx.fillStyle = 'rgba(11, 17, 23, 0.42)';
+        // Subtle guide band showing where caller QSO text sits on the finished card (live size/color preview)
+        const fScale = (window.__tmEqslCard && window.__tmEqslCard.normalizeFontScale)
+          ? window.__tmEqslCard.normalizeFontScale(eqslState.cardFontScale)
+          : (Number(eqslState.cardFontScale) || 1);
+        const fColor = /^#[0-9a-f]{6}$/i.test(String(eqslState.cardFontColor || '').trim())
+          ? String(eqslState.cardFontColor).trim().toUpperCase()
+          : '';
+        const aColor = /^#[0-9a-f]{6}$/i.test(String(eqslState.cardAccentColor || '').trim())
+          ? String(eqslState.cardAccentColor).trim().toUpperCase()
+          : '#38BDF8';
+        const sampleCallPx = Math.round(72 * fScale);
+        const sampleLblPx = Math.round(16 * fScale);
+        const bandH = Math.min(Math.round(H * 0.56), Math.max(Math.round(H * 0.30), Math.round(168 + sampleCallPx * 0.95)));
+        const isDarkText = fColor ? ((0.2126 * parseInt(fColor.slice(1, 3), 16) + 0.7152 * parseInt(fColor.slice(3, 5), 16) + 0.0722 * parseInt(fColor.slice(5, 7), 16)) / 255 < 0.35) : false;
+        ctx.fillStyle = isDarkText ? 'rgba(248, 250, 252, 0.72)' : 'rgba(11, 17, 23, 0.44)';
         ctx.fillRect(0, H - bandH, W, bandH);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.strokeStyle = isDarkText ? 'rgba(15, 23, 42, 0.45)' : 'rgba(255, 255, 255, 0.55)';
         ctx.setLineDash([8, 6]);
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -4326,9 +4467,21 @@
         ctx.lineTo(W, H - bandH);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.fillStyle = isDarkText ? 'rgba(15, 23, 42, 0.78)' : 'rgba(255, 255, 255, 0.82)';
         ctx.font = '600 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillText('QSO details area (keep main subject above this line)', 28, H - bandH + 34);
+        ctx.fillText('QSO details area (keep main subject above this line)', 28, H - bandH + 30);
+
+        const pvInk = fColor || '#F8FAFC';
+        ctx.fillStyle = aColor;
+        ctx.font = `800 ${Math.round(36 * fScale)}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        ctx.fillText('QSL!', 40, Math.round(18 + 36 * fScale * 0.86));
+        ctx.fillStyle = pvInk;
+        ctx.font = `700 ${sampleCallPx}px "IBM Plex Mono", ui-monospace, monospace`;
+        ctx.fillText('CALLSIGN', 40, H - Math.round(92 + fScale * 18), Math.round(W * 0.48));
+        ctx.font = `600 ${sampleLblPx}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        ctx.globalAlpha = 0.78;
+        ctx.fillText('UTC DATE  ·  TIME  ·  BAND  ·  MODE  ·  RST  ·  GRID', 40, H - 30, W - 80);
+        ctx.globalAlpha = 1;
       }
 
       function exportCroppedDataUrl() {
@@ -4458,6 +4611,9 @@
           eventCode: `${owner}-PREVIEW`,
           cardStyle: eqslState.cardStyle,
           cardTheme: eqslState.cardTheme,
+          cardFontScale: eqslState.cardFontScale,
+          cardFontColor: eqslState.cardFontColor,
+          cardAccentColor: eqslState.cardAccentColor,
           hostGrid: evCreateHostGrid.value.trim().toUpperCase(),
           ncsPhotoShape: eqslState.ncsPhotoImg ? eqslState.ncsPhotoShape : 'none'
         };
@@ -4532,6 +4688,28 @@
           btn.classList.toggle('is-active', btn.dataset.cardTheme === eqslState.cardTheme);
         });
 
+        const eqslFontScaleVal = document.getElementById('eqslFontScaleVal');
+        const eqslFontResetBtn = document.getElementById('eqslFontResetBtn');
+        const eqslFontColorInput = document.getElementById('eqslFontColorInput');
+        const eqslAccentColorInput = document.getElementById('eqslAccentColorInput');
+        const curScale = (window.__tmEqslCard && window.__tmEqslCard.normalizeFontScale)
+          ? window.__tmEqslCard.normalizeFontScale(eqslState.cardFontScale)
+          : Math.max(0.8, Math.min(1.4, Number(eqslState.cardFontScale) || 1));
+        eqslState.cardFontScale = curScale;
+        if (eqslFontScaleVal) eqslFontScaleVal.textContent = `${Math.round(curScale * 100)}%`;
+        if (eqslFontResetBtn) eqslFontResetBtn.style.display = Math.abs(curScale - 1) > 0.01 ? 'inline-flex' : 'none';
+        if (eqslFontColorInput) eqslFontColorInput.value = eqslState.cardFontColor || '#F8FAFC';
+        if (eqslAccentColorInput) {
+          const thm = (window.__tmEqslCard && window.__tmEqslCard.getTheme) ? window.__tmEqslCard.getTheme(eqslState.cardTheme) : null;
+          eqslAccentColorInput.value = eqslState.cardAccentColor || (thm && thm.accent) || '#38BDF8';
+        }
+        document.querySelectorAll('#eqslFontColorGroup button[data-font-color]').forEach(btn => {
+          btn.classList.toggle('is-active', Boolean(eqslState.cardFontColor) && btn.dataset.fontColor.toUpperCase() === eqslState.cardFontColor.toUpperCase());
+        });
+        document.querySelectorAll('#eqslAccentColorGroup button[data-accent-color]').forEach(btn => {
+          btn.classList.toggle('is-active', Boolean(eqslState.cardAccentColor) && btn.dataset.accentColor.toUpperCase() === eqslState.cardAccentColor.toUpperCase());
+        });
+
         eqslNcsNoneBtn.classList.toggle('is-active', eqslState.ncsPhotoShape === 'none');
         eqslNcsRoundedBtn.classList.toggle('is-active', eqslState.ncsPhotoShape === 'rounded');
         eqslNcsCircleBtn.classList.toggle('is-active', eqslState.ncsPhotoShape === 'circle');
@@ -4562,6 +4740,49 @@
           eqslState.cardTheme = btn.dataset.cardTheme || 'midnight';
           syncCardDesignUI();
         });
+      });
+
+      document.getElementById('eqslFontDecBtn').addEventListener('click', () => {
+        eqslState.cardFontScale = Math.max(0.8, Math.round((Number(eqslState.cardFontScale || 1) - 0.1) * 100) / 100);
+        syncCardDesignUI();
+      });
+      document.getElementById('eqslFontIncBtn').addEventListener('click', () => {
+        eqslState.cardFontScale = Math.min(1.4, Math.round((Number(eqslState.cardFontScale || 1) + 0.1) * 100) / 100);
+        syncCardDesignUI();
+      });
+      document.getElementById('eqslFontResetBtn').addEventListener('click', () => {
+        eqslState.cardFontScale = 1;
+        syncCardDesignUI();
+      });
+      document.getElementById('eqslFontColorInput').addEventListener('input', (e) => {
+        const v = String(e.target.value || '').trim().toUpperCase();
+        eqslState.cardFontColor = /^#[0-9A-F]{6}$/.test(v) ? v : '';
+        syncCardDesignUI();
+      });
+      document.querySelectorAll('#eqslFontColorGroup button[data-font-color]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          eqslState.cardFontColor = String(btn.dataset.fontColor || '').toUpperCase();
+          syncCardDesignUI();
+        });
+      });
+      document.getElementById('eqslFontColorAutoBtn').addEventListener('click', () => {
+        eqslState.cardFontColor = '';
+        syncCardDesignUI();
+      });
+      document.getElementById('eqslAccentColorInput').addEventListener('input', (e) => {
+        const v = String(e.target.value || '').trim().toUpperCase();
+        eqslState.cardAccentColor = /^#[0-9A-F]{6}$/.test(v) ? v : '';
+        syncCardDesignUI();
+      });
+      document.querySelectorAll('#eqslAccentColorGroup button[data-accent-color]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          eqslState.cardAccentColor = String(btn.dataset.accentColor || '').toUpperCase();
+          syncCardDesignUI();
+        });
+      });
+      document.getElementById('eqslAccentColorAutoBtn').addEventListener('click', () => {
+        eqslState.cardAccentColor = '';
+        syncCardDesignUI();
       });
 
       evCreateHostGrid.addEventListener('input', () => {
@@ -5139,9 +5360,14 @@
         const styleLbl = ev.cardStyle === 'globe' ? 'Globe' : (ev.cardStyle === 'world' ? 'World Map' : 'Photo');
         const themeLbl = ev.cardStyle === 'photo' ? '' : (String(ev.cardTheme || 'midnight').replace(/^\w/, c => c.toUpperCase()));
         const callerOpts = [ev.allowCallerDesign ? 'Design' : '', ev.allowCallerPhoto ? 'QRZ Photo' : ''].filter(Boolean);
+        const fontPct = Math.round(((Number(ev.cardFontScale) || 1)) * 100);
+        const fontLbl = fontPct !== 100 ? `Font ${fontPct}%` : '';
         eqslActiveDesignSummary.textContent = [
           styleLbl,
           themeLbl,
+          fontLbl,
+          ev.cardFontColor ? `Text ${ev.cardFontColor}` : '',
+          ev.cardAccentColor ? `Accent ${ev.cardAccentColor}` : '',
           ev.hostGrid ? `Grid ${ev.hostGrid}` : '',
           ev.ncsPhotoShape && ev.ncsPhotoShape !== 'none' ? `NCS photo (${ev.ncsPhotoShape})` : '',
           callerOpts.length ? `Caller choice: ${callerOpts.join(', ')}` : 'Host design fixed'
@@ -5470,6 +5696,9 @@
           stopDate,
           cardStyle,
           cardTheme,
+          cardFontScale: eqslState.cardFontScale || 1,
+          cardFontColor: eqslState.cardFontColor || '',
+          cardAccentColor: eqslState.cardAccentColor || '',
           hostGrid,
           allowCallerDesign,
           allowCallerPhoto,
@@ -5516,6 +5745,9 @@
         if (!ev) return;
         eqslState.cardStyle = ev.cardStyle || 'photo';
         eqslState.cardTheme = ev.cardTheme || 'midnight';
+        eqslState.cardFontScale = Number(ev.cardFontScale) || 1;
+        eqslState.cardFontColor = String(ev.cardFontColor || '').toUpperCase();
+        eqslState.cardAccentColor = String(ev.cardAccentColor || '').toUpperCase();
         eqslState.ncsPhotoShape = ev.ncsPhotoShape || 'none';
         evCreateHostGrid.value = ev.hostGrid || String(store.getSnapshot().homeGrid || '').trim().toUpperCase();
         evAllowCallerDesign.checked = Boolean(ev.allowCallerDesign);
@@ -5552,6 +5784,9 @@
         const payload = {
           cardStyle,
           cardTheme,
+          cardFontScale: eqslState.cardFontScale || 1,
+          cardFontColor: eqslState.cardFontColor || '',
+          cardAccentColor: eqslState.cardAccentColor || '',
           hostGrid,
           allowCallerDesign,
           allowCallerPhoto,

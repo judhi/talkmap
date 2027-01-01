@@ -329,6 +329,69 @@
       color: var(--ink-muted);
     }
 
+    .cust-typo {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cust-font-val {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      padding: 0 7px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      border-left: 1px solid var(--border-strong);
+      border-right: 1px solid var(--border-strong);
+      background: #f8fafc;
+    }
+
+    .cust-color-input {
+      width: 28px;
+      height: 24px;
+      padding: 1px;
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      background: #ffffff;
+      cursor: pointer;
+    }
+
+    .cust-dot {
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(15, 23, 42, 0.30);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .cust-dot.active {
+      box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px var(--ink);
+    }
+
+    .cust-mini-btn {
+      padding: 3px 8px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      background: #ffffff;
+      color: var(--ink-body);
+      cursor: pointer;
+    }
+
+    .cust-mini-btn:hover {
+      background: #f1f5f9;
+      color: var(--ink);
+    }
+
     .canvas-frame {
       width: 100%;
       max-width: 640px;
@@ -416,7 +479,7 @@
     </footer>
   </main>
 
-  <script src="../eqsl-card.js?v=v2"></script>
+  <script src="../eqsl-card.js?v=v3"></script>
   <script>
     (function () {
       'use strict';
@@ -445,6 +508,9 @@
         callerPhotoNote: '',
         customStyle: '',
         customTheme: '',
+        customFontScale: 1,
+        customFontColor: '',
+        customAccentColor: '',
         rings: [],
         matches: [],
         activeIdx: 0,
@@ -595,7 +661,10 @@
         const effectiveEvent = {
           ...ev,
           cardStyle: activeState.customStyle || ev.cardStyle || 'photo',
-          cardTheme: activeState.customTheme || ev.cardTheme || 'midnight'
+          cardTheme: activeState.customTheme || ev.cardTheme || 'midnight',
+          cardFontScale: activeState.customFontScale || ev.cardFontScale || 1,
+          cardFontColor: activeState.customFontColor,
+          cardAccentColor: activeState.customAccentColor
         };
         window.__tmEqslCard.drawCard(canvas, {
           event: effectiveEvent,
@@ -698,9 +767,58 @@
           ${activeState.callerPhotoNote ? `<div class="cust-note">${escHtml(activeState.callerPhotoNote)}</div>` : ''}
         ` : '';
 
-        const customizeHtml = (canDesign || canPhoto)
-          ? `<div class="customize-bar">${designRowHtml}${photoRowHtml}</div>`
-          : '';
+        const curFontScale = (window.__tmEqslCard && window.__tmEqslCard.normalizeFontScale)
+          ? window.__tmEqslCard.normalizeFontScale(activeState.customFontScale)
+          : Math.max(0.8, Math.min(1.4, Number(activeState.customFontScale) || 1));
+        activeState.customFontScale = curFontScale;
+        const curFontPct = Math.round(curFontScale * 100);
+        const curFontColor = String(activeState.customFontColor || '').toUpperCase();
+        const curAccentColor = String(activeState.customAccentColor || '').toUpperCase();
+        const themeObj = (window.__tmEqslCard && window.__tmEqslCard.getTheme)
+          ? window.__tmEqslCard.getTheme(curTheme)
+          : null;
+        const fontPickerVal = /^#[0-9A-F]{6}$/.test(curFontColor) ? curFontColor : '#F8FAFC';
+        const accentPickerVal = /^#[0-9A-F]{6}$/.test(curAccentColor) ? curAccentColor : ((themeObj && themeObj.accent) || '#38BDF8');
+
+        const typoRowHtml = `
+          <div class="cust-row">
+            <strong>Text Size</strong>
+            <div class="cust-typo">
+              <div class="seg-group" role="group" aria-label="Card font size">
+                <button type="button" id="custFontDecBtn" title="Decrease font size">A&minus;</button>
+                <span class="cust-font-val" id="custFontVal">${curFontPct}%</span>
+                <button type="button" id="custFontIncBtn" title="Increase font size">A+</button>
+              </div>
+              ${curFontPct !== 100 ? `<button type="button" class="cust-mini-btn" id="custFontResetBtn">Reset</button>` : ''}
+            </div>
+          </div>
+          <div class="cust-row">
+            <strong>Text Color</strong>
+            <div class="cust-typo" id="custFontColorGrp">
+              <input type="color" class="cust-color-input" id="custFontColorInput" value="${escHtml(fontPickerVal)}" aria-label="Custom text color" />
+              <button type="button" class="cust-dot ${curFontColor === '#F8FAFC' ? 'active' : ''}" data-fcol="#F8FAFC" style="background:#F8FAFC;" title="White"></button>
+              <button type="button" class="cust-dot ${curFontColor === '#FDE68A' ? 'active' : ''}" data-fcol="#FDE68A" style="background:#FDE68A;" title="Warm Gold"></button>
+              <button type="button" class="cust-dot ${curFontColor === '#7DD3FC' ? 'active' : ''}" data-fcol="#7DD3FC" style="background:#7DD3FC;" title="Sky"></button>
+              <button type="button" class="cust-dot ${curFontColor === '#6EE7B7' ? 'active' : ''}" data-fcol="#6EE7B7" style="background:#6EE7B7;" title="Mint"></button>
+              <button type="button" class="cust-dot ${curFontColor === '#0F172A' ? 'active' : ''}" data-fcol="#0F172A" style="background:#0F172A;" title="Dark Navy"></button>
+              <button type="button" class="cust-mini-btn" id="custFontColorAutoBtn">Auto</button>
+            </div>
+          </div>
+          <div class="cust-row">
+            <strong>Accent Color</strong>
+            <div class="cust-typo" id="custAccentColorGrp">
+              <input type="color" class="cust-color-input" id="custAccentColorInput" value="${escHtml(accentPickerVal)}" aria-label="Custom accent color" />
+              <button type="button" class="cust-dot ${curAccentColor === '#38BDF8' ? 'active' : ''}" data-acol="#38BDF8" style="background:#38BDF8;" title="Sky"></button>
+              <button type="button" class="cust-dot ${curAccentColor === '#34D399' ? 'active' : ''}" data-acol="#34D399" style="background:#34D399;" title="Emerald"></button>
+              <button type="button" class="cust-dot ${curAccentColor === '#FBBF24' ? 'active' : ''}" data-acol="#FBBF24" style="background:#FBBF24;" title="Amber"></button>
+              <button type="button" class="cust-dot ${curAccentColor === '#FB7185' ? 'active' : ''}" data-acol="#FB7185" style="background:#FB7185;" title="Rose"></button>
+              <button type="button" class="cust-dot ${curAccentColor === '#E6CFA8' ? 'active' : ''}" data-acol="#E6CFA8" style="background:#E6CFA8;" title="Classic Gold"></button>
+              <button type="button" class="cust-mini-btn" id="custAccentColorAutoBtn">Auto</button>
+            </div>
+          </div>
+        `;
+
+        const customizeHtml = `<div class="customize-bar">${designRowHtml}${typoRowHtml}${photoRowHtml}</div>`;
 
         resultSlot.style.display = 'block';
         resultSlot.innerHTML = `
@@ -799,6 +917,76 @@
           });
         }
 
+        const fontDecBtn = document.getElementById('custFontDecBtn');
+        const fontIncBtn = document.getElementById('custFontIncBtn');
+        const fontResetBtn = document.getElementById('custFontResetBtn');
+        if (fontDecBtn) {
+          fontDecBtn.addEventListener('click', () => {
+            activeState.customFontScale = Math.max(0.8, Math.round((Number(activeState.customFontScale || 1) - 0.1) * 100) / 100);
+            renderResultCard();
+          });
+        }
+        if (fontIncBtn) {
+          fontIncBtn.addEventListener('click', () => {
+            activeState.customFontScale = Math.min(1.4, Math.round((Number(activeState.customFontScale || 1) + 0.1) * 100) / 100);
+            renderResultCard();
+          });
+        }
+        if (fontResetBtn) {
+          fontResetBtn.addEventListener('click', () => {
+            activeState.customFontScale = 1;
+            renderResultCard();
+          });
+        }
+        const fontColorInput = document.getElementById('custFontColorInput');
+        if (fontColorInput) {
+          fontColorInput.addEventListener('input', (e) => {
+            const v = String(e.target.value || '').trim().toUpperCase();
+            activeState.customFontColor = /^#[0-9A-F]{6}$/.test(v) ? v : '';
+            drawCard(canvas, ev, q, activeState.imgEl, activeState.prize);
+            document.querySelectorAll('#custFontColorGrp button[data-fcol]').forEach(b => {
+              b.classList.toggle('active', b.dataset.fcol === activeState.customFontColor);
+            });
+          });
+        }
+        document.querySelectorAll('#custFontColorGrp button[data-fcol]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeState.customFontColor = String(btn.dataset.fcol || '').toUpperCase();
+            renderResultCard();
+          });
+        });
+        const fontColorAutoBtn = document.getElementById('custFontColorAutoBtn');
+        if (fontColorAutoBtn) {
+          fontColorAutoBtn.addEventListener('click', () => {
+            activeState.customFontColor = '';
+            renderResultCard();
+          });
+        }
+        const accentColorInput = document.getElementById('custAccentColorInput');
+        if (accentColorInput) {
+          accentColorInput.addEventListener('input', (e) => {
+            const v = String(e.target.value || '').trim().toUpperCase();
+            activeState.customAccentColor = /^#[0-9A-F]{6}$/.test(v) ? v : '';
+            drawCard(canvas, ev, q, activeState.imgEl, activeState.prize);
+            document.querySelectorAll('#custAccentColorGrp button[data-acol]').forEach(b => {
+              b.classList.toggle('active', b.dataset.acol === activeState.customAccentColor);
+            });
+          });
+        }
+        document.querySelectorAll('#custAccentColorGrp button[data-acol]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeState.customAccentColor = String(btn.dataset.acol || '').toUpperCase();
+            renderResultCard();
+          });
+        });
+        const accentColorAutoBtn = document.getElementById('custAccentColorAutoBtn');
+        if (accentColorAutoBtn) {
+          accentColorAutoBtn.addEventListener('click', () => {
+            activeState.customAccentColor = '';
+            renderResultCard();
+          });
+        }
+
         const bar = document.getElementById('matchBar');
         if (bar) {
           bar.querySelectorAll('button[data-idx]').forEach(btn => {
@@ -866,6 +1054,9 @@
           activeState.prize = data.prize || null;
           activeState.customStyle = data.event.cardStyle || 'photo';
           activeState.customTheme = data.event.cardTheme || 'midnight';
+          activeState.customFontScale = Number(data.event.cardFontScale) || 1;
+          activeState.customFontColor = String(data.event.cardFontColor || '').toUpperCase();
+          activeState.customAccentColor = String(data.event.cardAccentColor || '').toUpperCase();
           activeState.showCallerPhoto = Boolean(data.event.allowCallerPhoto);
           activeState.callerPhotoNote = '';
           activeState.callerPhotoShape = (data.event.ncsPhotoShape === 'rounded' || data.event.ncsPhotoShape === 'circle')
