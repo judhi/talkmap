@@ -1459,23 +1459,90 @@ export default {
       "Access-Control-Allow-Origin": allowOrigin,
       "Vary": "Origin",
       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-QRZ-Logbook-Key, Authorization, X-Admin-Key, X-TalkMap-Call, X-TalkMap-Mode",
+      "Access-Control-Allow-Headers": "Content-Type, X-QRZ-Logbook-Key, Authorization, X-Admin-Key, X-TalkMap-Call, X-TalkMap-Mode, X-TalkMap-Vid",
     };
 
     const USAGE_HEADER_CALL_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,15}$/;
-    const USAGE_DEDUP_WINDOW_MS = 60 * 60 * 1000; // 1 hour per callsign+mode
+    const USAGE_VID_RE = /^[A-Za-z0-9_-]{8,40}$/;
+    const USAGE_PAGES = new Set(["main", "ncs", "qsl"]);
+    const USAGE_DEDUP_WINDOW_MS = 60 * 60 * 1000; // 1 hour per callsign+mode (KV)
+    const VISITOR_DEDUP_WINDOW_MS = 15 * 60 * 1000; // 15 min per isolate per visitor+page+identType
 
-    // Passive callsign usage tracker from query headers (deduped in-memory per isolate, non-blocking)
+    const computeDailyIpHash = async (rawIp) => {
+      const salt = String(env.VISITOR_HASH_SALT || env.ADMIN_CACHE_KEY || "talkmap-visitor-salt-v1");
+      const utcDay = new Date().toISOString().slice(0, 10);
+      const data = new TextEncoder().encode(`${salt}:${utcDay}:${String(rawIp || "anon").slice(0, 64)}`);
+      const digest = await crypto.subtle.digest("SHA-256", data);
+      const bytes = new Uint8Array(digest);
+      let hex = "";
+      for (let i = 0; i < 8; i++) hex += bytes[i].toString(16).padStart(2, "0");
+      return hex; // 16 hex chars, never stores raw IP
+    };
+
+    const resolveVisitorIdentity = async (rawVid) => {
+      const rawIp = request.headers.get("CF-Connecting-IP") || "anon";
+      const ipHash = await computeDailyIpHash(rawIp);
+      const cleanVid = String(rawVid || "").trim();
+      const hasToken = USAGE_VID_RE.test(cleanVid);
+      const visitorKey = hasToken ? `t:${cleanVid}` : `i:${ipHash}`;
+      const cfCountry = String((request.cf && request.cf.country) || request.headers.get("CF-IPCountry") || "").trim().toUpperCase();
+      const country = /^[A-Z]{2}$/.test(cfCountry) && cfCountry !== "T1" ? cfCountry : "XX";
+      return { visitorKey, ipHash, country, hasToken };
+    };
+
+    const writeVisitorDataPoint = ({ visitorKey, ipHash, page, country, callsign }) => {
+      if (!env.TALKMAP_ANALYTICS || typeof env.TALKMAP_ANALYTICS.writeDataPoint !== "function") {
+        return { written: false, reason: "unbound" };
+      }
+      const cleanPage = USAGE_PAGES.has(page) ? page : "main";
+      const cleanCall = USAGE_HEADER_CALL_RE.test(String(callsign || "")) ? String(callsign).toUpperCase() : "";
+      const identType = cleanCall ? "callsign" : "anon";
+      const now = Date.now();
+      globalThis.__tmVisitorSeen = globalThis.__tmVisitorSeen || new Map();
+      const seen = globalThis.__tmVisitorSeen;
+      const dedupKey = `${visitorKey}|${cleanPage}|${identType}`;
+      const last = seen.get(dedupKey) || 0;
+      if (now - last < VISITOR_DEDUP_WINDOW_MS) {
+        return { written: false, skipped: true };
+      }
+      if (seen.size > 4000) seen.clear();
+      seen.set(dedupKey, now);
+      try {
+        env.TALKMAP_ANALYTICS.writeDataPoint({
+          indexes: [visitorKey.slice(0, 96)],
+          blobs: [visitorKey, cleanPage, country || "XX", identType, ipHash || "", cleanCall],
+          doubles: [1],
+        });
+        return { written: true };
+      } catch {
+        return { written: false, reason: "write_error" };
+      }
+    };
+
+    // Passive callsign & visitor usage tracker from query headers (deduped in-memory per isolate, non-blocking)
     const trackUsageFromHeaders = () => {
       try {
-        if (request.method === "OPTIONS" || !env.TALKMAP_EQSL) return;
+        if (request.method === "OPTIONS") return;
         const p = url.pathname;
         if (p.startsWith("/admin/") || p === "/usage/ping") return;
         const rawCall = String(request.headers.get("X-TalkMap-Call") || "").trim().toUpperCase();
-        if (!USAGE_HEADER_CALL_RE.test(rawCall)) return;
+        const validCall = USAGE_HEADER_CALL_RE.test(rawCall) ? rawCall : "";
+        const rawVid = String(request.headers.get("X-TalkMap-Vid") || "").trim();
         const rawMode = String(request.headers.get("X-TalkMap-Mode") || "").trim().toLowerCase();
-        const mode = rawMode === "ncs" ? "ncs" : "main";
-        const memKey = `${rawCall}|${mode}`;
+        const page = USAGE_PAGES.has(rawMode) ? rawMode : (p.startsWith("/eqsl/") ? "qsl" : "main");
+
+        // Zero-KV visitor analytics point from passive header traffic
+        if (env.TALKMAP_ANALYTICS && (USAGE_VID_RE.test(rawVid) || validCall)) {
+          const vTask = (async () => {
+            const ident = await resolveVisitorIdentity(rawVid);
+            writeVisitorDataPoint({ ...ident, page, callsign: validCall });
+          })().catch(() => {});
+          if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(vTask);
+        }
+
+        if (!env.TALKMAP_EQSL || !validCall || page === "qsl") return;
+        const mode = page === "ncs" ? "ncs" : "main";
+        const memKey = `${validCall}|${mode}`;
         const now = Date.now();
         globalThis.__tmUsageHdrSeen = globalThis.__tmUsageHdrSeen || new Map();
         const seen = globalThis.__tmUsageHdrSeen;
@@ -1608,7 +1675,7 @@ export default {
           if (rlMap.size > 500) rlMap.clear();
           rlMap.set(clientKey, { count: 1, windowStart: rlNow });
         } else {
-          if (rlCur.count >= 10) return outJson({ ok: false, error: "Too many requests" }, 429);
+          if (rlCur.count >= 20) return outJson({ ok: false, error: "Too many requests" }, 429);
           rlCur.count++;
         }
 
@@ -1619,21 +1686,40 @@ export default {
         } catch {
           return outJson({ ok: false, error: "Invalid JSON body." }, 400);
         }
+
+        const rawPage = String(body.page || body.mode || "").trim().toLowerCase();
+        if (!USAGE_PAGES.has(rawPage)) {
+          return outJson({ ok: false, error: "Invalid page or mode." }, 400);
+        }
         const callsign = String(body.callsign || "").trim().toUpperCase();
-        const mode = String(body.mode || "").trim().toLowerCase();
+        const hasValidCall = USAGE_CALL_RE.test(callsign);
+        if (callsign && !hasValidCall) {
+          return outJson({ ok: false, error: "Invalid callsign." }, 400);
+        }
         const operator = String(body.operator || "").toUpperCase().replace(/[^A-Z0-9/ -]/g, "").trim().slice(0, 20);
-        if (!USAGE_CALL_RE.test(callsign) || !USAGE_MODES.has(mode)) {
-          return outJson({ ok: false, error: "Invalid callsign or mode." }, 400);
+        const rawVid = String(body.visitorId || request.headers.get("X-TalkMap-Vid") || "").trim();
+
+        // 1. Always write fire-and-forget visitor datapoint to Analytics Engine (ZERO KV writes)
+        const ident = await resolveVisitorIdentity(rawVid);
+        const aeRes = writeVisitorDataPoint({
+          ...ident,
+          page: rawPage,
+          callsign: hasValidCall ? callsign : "",
+        });
+
+        // 2. If a valid callsign is present on Main/NCS, preserve existing KV callsign tracking (1h dedup)
+        if (!hasValidCall || !USAGE_MODES.has(rawPage)) {
+          return outJson({ ok: true, visitorTracked: Boolean(aeRes.written), skipped: Boolean(aeRes.skipped) });
         }
 
         const key = `usage:call:${callsign}`;
         const prev = await kv.get(key, "json");
         const now = Date.now();
         if (prev) {
-          const modeLast = mode === "ncs" ? prev.ncsLastAccessed : prev.mainLastAccessed;
+          const modeLast = rawPage === "ncs" ? prev.ncsLastAccessed : prev.mainLastAccessed;
           const sameOp = !operator || operator === (prev.operator || "");
           if (modeLast && now - modeLast < USAGE_DEDUP_MS && sameOp) {
-            return outJson({ ok: true, skipped: true });
+            return outJson({ ok: true, skipped: true, visitorTracked: Boolean(aeRes.written) });
           }
         }
         const rec = prev
@@ -1641,28 +1727,28 @@ export default {
               callsign,
               firstSeen: prev.firstSeen || now,
               lastAccessed: now,
-              lastMode: mode,
-              operator: mode === "ncs" && operator ? operator : (prev.operator || operator || ""),
-              mainLastAccessed: mode === "main" ? now : (prev.mainLastAccessed || 0),
-              ncsLastAccessed: mode === "ncs" ? now : (prev.ncsLastAccessed || 0),
-              mainHits: (prev.mainHits || 0) + (mode === "main" ? 1 : 0),
-              ncsHits: (prev.ncsHits || 0) + (mode === "ncs" ? 1 : 0),
+              lastMode: rawPage,
+              operator: rawPage === "ncs" && operator ? operator : (prev.operator || operator || ""),
+              mainLastAccessed: rawPage === "main" ? now : (prev.mainLastAccessed || 0),
+              ncsLastAccessed: rawPage === "ncs" ? now : (prev.ncsLastAccessed || 0),
+              mainHits: (prev.mainHits || 0) + (rawPage === "main" ? 1 : 0),
+              ncsHits: (prev.ncsHits || 0) + (rawPage === "ncs" ? 1 : 0),
               totalHits: (prev.totalHits || 0) + 1,
             }
           : {
               callsign,
               firstSeen: now,
               lastAccessed: now,
-              lastMode: mode,
+              lastMode: rawPage,
               operator: operator || "",
-              mainLastAccessed: mode === "main" ? now : 0,
-              ncsLastAccessed: mode === "ncs" ? now : 0,
-              mainHits: mode === "main" ? 1 : 0,
-              ncsHits: mode === "ncs" ? 1 : 0,
+              mainLastAccessed: rawPage === "main" ? now : 0,
+              ncsLastAccessed: rawPage === "ncs" ? now : 0,
+              mainHits: rawPage === "main" ? 1 : 0,
+              ncsHits: rawPage === "ncs" ? 1 : 0,
               totalHits: 1,
             };
         await kv.put(key, JSON.stringify(rec), { metadata: rec });
-        return outJson({ ok: true });
+        return outJson({ ok: true, visitorTracked: Boolean(aeRes.written) });
       }
 
       if (url.pathname === "/admin/usage/status" && request.method === "GET") {
@@ -1851,6 +1937,187 @@ export default {
           vipPerms,
           defaultMaxEvents: EQSL_DEFAULT_MAX_EVENTS,
         });
+      }
+
+      if (url.pathname === "/admin/usage/visitors" && request.method === "GET") {
+        const auth = await resolveAdminAuth();
+        if (!auth.ok) return outJson({ ok: false, error: auth.error }, auth.status);
+
+        const rawWin = String(url.searchParams.get("window") || "7d").trim().toLowerCase();
+        const winKey = rawWin === "24h" || rawWin === "30d" ? rawWin : "7d";
+        const forceFresh = url.searchParams.get("fresh") === "1";
+        const accountId = String(env.CF_ACCOUNT_ID || "").trim();
+        const apiToken = String(env.CF_ANALYTICS_TOKEN || "").trim();
+        const dataset = String(env.CF_ANALYTICS_DATASET || "talkmap_visitors").replace(/[^A-Za-z0-9_]/g, "") || "talkmap_visitors";
+
+        const emptyPayload = (extra) => ({
+          ok: true,
+          storage: "analytics_engine",
+          dataset,
+          window: winKey,
+          summary: {
+            unique24h: 0,
+            unique7d: 0,
+            unique30d: 0,
+            networks24h: 0,
+            networks7d: 0,
+            networks30d: 0,
+          },
+          ratio: { total: 0, configured: 0, anonymous: 0, networks: 0 },
+          pages: [
+            { page: "main", visitors: 0, configured: 0, anonymous: 0, beacons: 0 },
+            { page: "ncs", visitors: 0, configured: 0, anonymous: 0, beacons: 0 },
+            { page: "qsl", visitors: 0, configured: 0, anonymous: 0, beacons: 0 },
+          ],
+          countries: [],
+          generatedAt: Date.now(),
+          ...extra,
+        });
+
+        if (!accountId || !apiToken) {
+          return outJson(emptyPayload({
+            configured: false,
+            writeEnabled: Boolean(env.TALKMAP_ANALYTICS),
+            reason: "missing_credentials",
+          }));
+        }
+
+        // 60-second in-memory cache per window to minimize SQL API calls
+        globalThis.__tmAeQueryCache = globalThis.__tmAeQueryCache || new Map();
+        const aeCache = globalThis.__tmAeQueryCache;
+        const cached = !forceFresh ? aeCache.get(winKey) : null;
+        if (cached && Date.now() - cached.ts < 60 * 1000) {
+          return outJson({ ...cached.payload, cached: true });
+        }
+
+        const intervalSql = winKey === "24h"
+          ? "INTERVAL '24' HOUR"
+          : (winKey === "30d" ? "INTERVAL '30' DAY" : "INTERVAL '7' DAY");
+
+        const sqlEndpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/analytics_engine/sql`;
+        const runSql = async (sql) => {
+          const resp = await fetch(sqlEndpoint, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiToken}`,
+              "Content-Type": "text/plain; charset=utf-8",
+            },
+            body: sql,
+          });
+          const text = await resp.text();
+          if (!resp.ok) {
+            const err = new Error(text.slice(0, 240) || `HTTP ${resp.status}`);
+            err.status = resp.status;
+            err.rawText = text;
+            throw err;
+          }
+          try {
+            const parsed = JSON.parse(text);
+            return Array.isArray(parsed.data) ? parsed.data : [];
+          } catch {
+            return [];
+          }
+        };
+
+        try {
+          const [r24, r7, r30, rWinConf, rPagesAll, rPagesConf, rCountries] = await Promise.all([
+            runSql(`SELECT COUNT(DISTINCT blob1) AS visitors, COUNT(DISTINCT blob5) AS networks FROM ${dataset} WHERE timestamp >= NOW() - INTERVAL '24' HOUR FORMAT JSON`),
+            runSql(`SELECT COUNT(DISTINCT blob1) AS visitors, COUNT(DISTINCT blob5) AS networks FROM ${dataset} WHERE timestamp >= NOW() - INTERVAL '7' DAY FORMAT JSON`),
+            runSql(`SELECT COUNT(DISTINCT blob1) AS visitors, COUNT(DISTINCT blob5) AS networks FROM ${dataset} WHERE timestamp >= NOW() - INTERVAL '30' DAY FORMAT JSON`),
+            runSql(`SELECT COUNT(DISTINCT blob1) AS configured FROM ${dataset} WHERE timestamp >= NOW() - ${intervalSql} AND blob4 = 'callsign' FORMAT JSON`),
+            runSql(`SELECT blob2 AS page, COUNT(DISTINCT blob1) AS visitors, SUM(double1) AS beacons FROM ${dataset} WHERE timestamp >= NOW() - ${intervalSql} GROUP BY page FORMAT JSON`),
+            runSql(`SELECT blob2 AS page, COUNT(DISTINCT blob1) AS configured FROM ${dataset} WHERE timestamp >= NOW() - ${intervalSql} AND blob4 = 'callsign' GROUP BY page FORMAT JSON`),
+            runSql(`SELECT blob3 AS country, COUNT(DISTINCT blob1) AS visitors, COUNT(DISTINCT blob5) AS networks FROM ${dataset} WHERE timestamp >= NOW() - ${intervalSql} GROUP BY country ORDER BY visitors DESC LIMIT 12 FORMAT JSON`),
+          ]);
+
+          const row0 = (arr) => (Array.isArray(arr) && arr[0]) ? arr[0] : {};
+          const n = (v) => Math.max(0, Math.round(Number(v) || 0));
+
+          const s24 = row0(r24);
+          const s7 = row0(r7);
+          const s30 = row0(r30);
+          const summary = {
+            unique24h: n(s24.visitors),
+            unique7d: n(s7.visitors),
+            unique30d: n(s30.visitors),
+            networks24h: n(s24.networks),
+            networks7d: n(s7.networks),
+            networks30d: n(s30.networks),
+          };
+
+          const winTotals = winKey === "24h"
+            ? { total: summary.unique24h, networks: summary.networks24h }
+            : (winKey === "30d"
+              ? { total: summary.unique30d, networks: summary.networks30d }
+              : { total: summary.unique7d, networks: summary.networks7d });
+          const winConfigured = Math.min(winTotals.total, n(row0(rWinConf).configured));
+          const ratio = {
+            total: winTotals.total,
+            configured: winConfigured,
+            anonymous: Math.max(0, winTotals.total - winConfigured),
+            networks: winTotals.networks,
+          };
+
+          const pageConfMap = new Map();
+          for (const row of rPagesConf) {
+            pageConfMap.set(String(row.page || "").toLowerCase(), n(row.configured));
+          }
+          const pageAllMap = new Map();
+          for (const row of rPagesAll) {
+            const pKey = String(row.page || "").toLowerCase();
+            pageAllMap.set(pKey, { visitors: n(row.visitors), beacons: n(row.beacons) });
+          }
+          const pages = ["main", "ncs", "qsl"].map((pKey) => {
+            const item = pageAllMap.get(pKey) || { visitors: 0, beacons: 0 };
+            const conf = Math.min(item.visitors, pageConfMap.get(pKey) || 0);
+            return {
+              page: pKey,
+              visitors: item.visitors,
+              configured: conf,
+              anonymous: Math.max(0, item.visitors - conf),
+              beacons: item.beacons,
+            };
+          });
+
+          const countries = rCountries
+            .map((row) => ({
+              country: String(row.country || "XX").toUpperCase().slice(0, 2) || "XX",
+              visitors: n(row.visitors),
+              networks: n(row.networks),
+            }))
+            .filter((c) => c.visitors > 0);
+
+          const payload = {
+            ok: true,
+            configured: true,
+            writeEnabled: Boolean(env.TALKMAP_ANALYTICS),
+            storage: "analytics_engine",
+            dataset,
+            window: winKey,
+            summary,
+            ratio,
+            pages,
+            countries,
+            generatedAt: Date.now(),
+          };
+          aeCache.set(winKey, { ts: Date.now(), payload });
+          return outJson(payload);
+        } catch (err) {
+          const msg = String((err && (err.rawText || err.message)) || "");
+          // Dataset has not received its first datapoint yet — return empty cleanly
+          if (/unknown table|does not exist|not found/i.test(msg)) {
+            return outJson(emptyPayload({
+              configured: true,
+              writeEnabled: Boolean(env.TALKMAP_ANALYTICS),
+              empty: true,
+            }));
+          }
+          return outJson({
+            ok: false,
+            configured: true,
+            error: `Analytics Engine query failed (${err && err.status ? `HTTP ${err.status}` : "network error"}). Check CF_ACCOUNT_ID and CF_ANALYTICS_TOKEN.`,
+          }, 502);
+        }
       }
 
       if (url.pathname === "/admin/usage/perm" && request.method === "POST") {

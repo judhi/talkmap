@@ -2498,7 +2498,7 @@
   </div>
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script src="services.js?v=v45"></script>
+  <script src="services.js?v=v46"></script>
   <script src="eqsl-card.js?v=v9"></script>
   <script>
     (function () {
@@ -2642,9 +2642,7 @@
           if (document.visibilityState !== 'visible') return;
           const savedMainCall = svc.lsGet ? svc.lsGet(svc.LS.myCallsign, '') : '';
           const savedOp = String(ncs.operator || '').trim();
-          if (savedMainCall || savedOp) {
-            svc.reportUsage(savedMainCall || savedOp, 'ncs', savedOp, false);
-          }
+          svc.reportUsage(savedMainCall || savedOp || '', 'ncs', savedOp, false);
         };
         setTimeout(pingNcsUsage, 1200);
         setInterval(pingNcsUsage, 15 * 60 * 1000);

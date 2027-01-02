@@ -506,6 +506,53 @@
         ? 'https://talkmap.judhi.workers.dev'
         : '';
 
+      // Lightweight visitor beacon (shares talkmap_vid_v1 token with Main/NCS, throttled to 6h)
+      (function sendQslVisitorBeacon() {
+        setTimeout(() => {
+          try {
+            const VID_KEY = 'talkmap_vid_v1';
+            const PING_KEY = 'talkmap_usage_ping_qsl_v1';
+            const CALL_KEY = 'webtion_my_callsign_v1';
+            const CALL_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,15}$/;
+            const VID_RE = /^[A-Za-z0-9_-]{8,40}$/;
+            let vid = '';
+            let callsign = '';
+            try {
+              const savedVid = String(localStorage.getItem(VID_KEY) || '').trim();
+              if (VID_RE.test(savedVid)) {
+                vid = savedVid;
+              } else {
+                const bytes = new Uint8Array(12);
+                if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+                let tok = '';
+                for (let i = 0; i < bytes.length; i++) tok += bytes[i].toString(16).padStart(2, '0');
+                localStorage.setItem(VID_KEY, tok);
+                if (localStorage.getItem(VID_KEY) === tok) vid = tok;
+              }
+              const rawCall = String(localStorage.getItem(CALL_KEY) || '').trim().toUpperCase();
+              if (CALL_RE.test(rawCall)) callsign = rawCall;
+              const prevRaw = localStorage.getItem(PING_KEY);
+              if (prevRaw) {
+                const prev = JSON.parse(prevRaw);
+                if (prev && (prev.call || '') === callsign && Date.now() - (prev.ts || 0) < 6 * 60 * 60 * 1000) {
+                  return;
+                }
+              }
+              localStorage.setItem(PING_KEY, JSON.stringify({ call: callsign, ts: Date.now() }));
+            } catch {}
+            const payload = { page: 'qsl', mode: 'qsl' };
+            if (vid) payload.visitorId = vid;
+            if (callsign) payload.callsign = callsign;
+            fetch(`${API_BASE}/usage/ping`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+              keepalive: true,
+            }).catch(() => {});
+          } catch {}
+        }, 1200);
+      })();
+
       const form = document.getElementById('lookupForm');
       const hostInput = document.getElementById('hostInput');
       const callerInput = document.getElementById('callerInput');

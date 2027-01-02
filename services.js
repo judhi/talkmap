@@ -867,33 +867,71 @@
     ? 'https://talkmap.judhi.workers.dev'
     : '';
   const USAGE_CALL_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,15}$/;
-  const USAGE_THROTTLE_MS = 60 * 60 * 1000; // 1 hour per mode
+  const USAGE_PAGES = new Set(['main', 'ncs', 'qsl']);
+  const USAGE_VID_KEY = 'talkmap_vid_v1';
+  const USAGE_VID_RE = /^[A-Za-z0-9_-]{8,40}$/;
+  const USAGE_THROTTLE_MS = 60 * 60 * 1000; // 1 hour per mode for configured callsign
+  const VISITOR_ANON_THROTTLE_MS = 6 * 60 * 60 * 1000; // 6 hours per page for anonymous visitor
   const USAGE_HEARTBEAT_CHECK_MS = 15 * 60 * 1000; // check every 15m while tab is visible
+
+  function getVisitorId() {
+    try {
+      const existing = String(lsGet(USAGE_VID_KEY, '') || '').trim();
+      if (USAGE_VID_RE.test(existing)) return existing;
+      let token = '';
+      if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(12);
+        crypto.getRandomValues(bytes);
+        for (let i = 0; i < bytes.length; i++) token += bytes[i].toString(16).padStart(2, '0');
+      } else {
+        token = (Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 24);
+      }
+      lsSet(USAGE_VID_KEY, token);
+      // Verify storage persisted (in blocked-storage contexts let server fall back to daily IP hash)
+      return lsGet(USAGE_VID_KEY, '') === token ? token : '';
+    } catch {
+      return '';
+    }
+  }
 
   function reportUsage(rawCall, rawMode, rawOperator, force) {
     try {
-      const callsign = String(rawCall || '').trim().toUpperCase();
-      const mode = rawMode === 'ncs' ? 'ncs' : 'main';
-      if (!USAGE_CALL_RE.test(callsign)) return;
-      const operator = String(rawOperator || '').toUpperCase().replace(/[^A-Z0-9/ -]/g, '').trim().slice(0, 20);
-      const storageKey = `talkmap_usage_ping_${mode}_v1`;
+      const cleanCall = String(rawCall || '').trim().toUpperCase();
+      const callsign = USAGE_CALL_RE.test(cleanCall) ? cleanCall : '';
+      const rawPage = String(rawMode || 'main').trim().toLowerCase();
+      const page = USAGE_PAGES.has(rawPage) ? rawPage : 'main';
+      const operator = callsign
+        ? String(rawOperator || '').toUpperCase().replace(/[^A-Z0-9/ -]/g, '').trim().slice(0, 20)
+        : '';
+      const visitorId = getVisitorId();
+      const storageKey = `talkmap_usage_ping_${page}_v1`;
       const now = Date.now();
+      const throttleMs = callsign ? USAGE_THROTTLE_MS : VISITOR_ANON_THROTTLE_MS;
       if (!force) {
         const prevRaw = lsGet(storageKey, '');
         if (prevRaw) {
           try {
             const prev = JSON.parse(prevRaw);
-            if (prev && prev.call === callsign && (prev.op || '') === operator && now - (prev.ts || 0) < USAGE_THROTTLE_MS) {
+            if (
+              prev &&
+              (prev.call || '') === callsign &&
+              (prev.op || '') === operator &&
+              now - (prev.ts || 0) < throttleMs
+            ) {
               return;
             }
           } catch {}
         }
       }
       lsSet(storageKey, JSON.stringify({ call: callsign, op: operator, ts: now }));
+      const payload = { page, mode: page };
+      if (visitorId) payload.visitorId = visitorId;
+      if (callsign) payload.callsign = callsign;
+      if (operator) payload.operator = operator;
       fetch(`${USAGE_API_BASE}/usage/ping`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ callsign, mode, operator }),
+        body: JSON.stringify(payload),
         keepalive: true,
       }).catch(() => {});
     } catch {}
@@ -902,13 +940,14 @@
   let activeUsageMode = 'main';
   function getUsageHeaders(overrideMode) {
     try {
+      const headers = {};
+      const m = (overrideMode === 'ncs' || overrideMode === 'main' || overrideMode === 'qsl') ? overrideMode : activeUsageMode;
+      headers['X-TalkMap-Mode'] = m;
+      const vid = getVisitorId();
+      if (vid) headers['X-TalkMap-Vid'] = vid;
       const saved = String(lsGet(LS.myCallsign, '') || '').trim().toUpperCase();
-      if (!USAGE_CALL_RE.test(saved)) return {};
-      const m = (overrideMode === 'ncs' || overrideMode === 'main') ? overrideMode : activeUsageMode;
-      return {
-        'X-TalkMap-Call': saved,
-        'X-TalkMap-Mode': m
-      };
+      if (USAGE_CALL_RE.test(saved)) headers['X-TalkMap-Call'] = saved;
+      return headers;
     } catch {
       return {};
     }
@@ -1075,14 +1114,14 @@
     const savedCallsign = rawSavedCallsign || (cfg.myCallsign || '');
     const usageMode = (cfg.usageMode === 'ncs' || cfg.disableLogbook) ? 'ncs' : 'main';
     activeUsageMode = usageMode;
-    if (usageMode === 'main' && rawSavedCallsign) {
-      setTimeout(() => reportUsage(rawSavedCallsign, 'main', '', false), 1200);
+    if (usageMode === 'main') {
+      setTimeout(() => reportUsage(rawSavedCallsign || '', 'main', '', false), 1200);
     }
     if (usageMode === 'main' && typeof window !== 'undefined' && typeof document !== 'undefined') {
       const maybePingMain = () => {
         if (document.visibilityState !== 'visible') return;
         const curCall = String(lsGet(LS.myCallsign, '') || '').trim().toUpperCase();
-        if (curCall) reportUsage(curCall, 'main', '', false);
+        reportUsage(curCall, 'main', '', false);
       };
       setInterval(maybePingMain, USAGE_HEARTBEAT_CHECK_MS);
       document.addEventListener('visibilitychange', maybePingMain);
@@ -3285,6 +3324,7 @@
     resolveQrzProfile,
     createStore,
     reportUsage,
+    getVisitorId,
     getUsageHeaders,
     connectHose,
     connectRef030

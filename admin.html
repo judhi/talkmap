@@ -261,6 +261,144 @@
       line-height: 1.1;
       color: var(--text);
     }
+    .stat-sub {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Traffic & Reach analytics section */
+    .traffic-section {
+      margin-bottom: 32px;
+    }
+    .section-hdr {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .section-hdr h2 {
+      margin: 0 0 3px;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+    .ratio-bar {
+      display: flex;
+      height: 6px;
+      width: 100%;
+      border-radius: 3px;
+      overflow: hidden;
+      background: #1e2a42;
+      margin-top: 10px;
+    }
+    .ratio-bar-call {
+      background: var(--accent);
+      height: 100%;
+      transition: width 180ms ease;
+    }
+    .ratio-bar-anon {
+      background: #64748b;
+      height: 100%;
+      transition: width 180ms ease;
+    }
+    .ratio-headline {
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .traffic-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .breakdown-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+    }
+    .breakdown-hdr {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .breakdown-hdr h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .breakdown-hdr span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .bar-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .bar-row-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      margin-bottom: 5px;
+    }
+    .bar-row-label {
+      color: var(--text);
+      font-weight: 600;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .bar-row-label .iso-code {
+      color: var(--muted);
+      font-weight: 500;
+      margin-right: 7px;
+    }
+    .bar-row-val {
+      color: var(--text);
+      font-size: 12.5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .bar-row-val .pct {
+      color: var(--muted);
+      margin-left: 6px;
+    }
+    .bar-track {
+      height: 6px;
+      width: 100%;
+      border-radius: 3px;
+      background: rgba(30, 42, 66, 0.9);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      background: var(--accent);
+      transition: width 180ms ease;
+    }
+    .bar-row-sub {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .breakdown-empty {
+      padding: 20px 4px;
+      font-size: 13px;
+      color: var(--muted);
+    }
 
     .toolbar {
       display: flex;
@@ -594,6 +732,7 @@
       .stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .stat-cell:nth-child(2) { border-right: none; }
       .stat-cell:nth-child(1), .stat-cell:nth-child(2) { border-bottom: 1px solid var(--border); }
+      .traffic-grid { grid-template-columns: 1fr; }
       .btn { min-height: 44px; }
       .search-input { max-width: 100%; width: 100%; }
     }
@@ -659,8 +798,8 @@
     <section id="viewDash" class="hidden">
       <div class="page-hdr">
         <div>
-          <h1>Callsign usage</h1>
-          <p class="page-meta" id="dashMeta">Active stations across Main and NCS modes</p>
+          <h1>Usage overview</h1>
+          <p class="page-meta" id="dashMeta">Visitors and configured stations across Main, NCS, and eQSL</p>
         </div>
         <div class="page-hdr-actions">
           <button type="button" class="btn" id="btnAddRule">+ Add callsign rule</button>
@@ -671,6 +810,78 @@
 
       <div id="dashErr" class="notice notice-err hidden" style="margin-bottom: 18px;" role="alert"></div>
       <div id="dashWarn" class="notice notice-warn hidden" style="margin-bottom: 18px;"></div>
+
+      <!-- Traffic & Reach (Cloudflare Workers Analytics Engine, zero KV writes) -->
+      <section class="traffic-section" aria-label="Traffic and reach">
+        <div class="section-hdr">
+          <div>
+            <h2>Traffic &amp; reach</h2>
+            <p class="page-meta" id="visMeta">Unique browsers across Main, NCS, and eQSL · hybrid token + daily hashed IP</p>
+          </div>
+          <div class="seg" id="visWindowSeg" role="group" aria-label="Visitor timeframe">
+            <button type="button" data-win="24h">24h</button>
+            <button type="button" class="active" data-win="7d">7d</button>
+            <button type="button" data-win="30d">30d</button>
+          </div>
+        </div>
+
+        <div id="visNotice" class="notice hidden" style="margin: 0 0 16px;"></div>
+
+        <div class="stats-strip" aria-label="Visitor summary">
+          <div class="stat-cell">
+            <div class="stat-label">Unique visitors (24h)</div>
+            <div class="stat-value mono" id="visStat24h">—</div>
+            <div class="stat-sub mono" id="visNet24h">&nbsp;</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">Unique visitors (7d)</div>
+            <div class="stat-value mono" id="visStat7d">—</div>
+            <div class="stat-sub mono" id="visNet7d">&nbsp;</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">Unique visitors (30d)</div>
+            <div class="stat-value mono" id="visStat30d">—</div>
+            <div class="stat-sub mono" id="visNet30d">&nbsp;</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label" id="visRatioLbl">Anonymous vs. callsign (7d)</div>
+            <div class="ratio-headline mono" id="visRatioHead">—</div>
+            <div class="ratio-bar" aria-hidden="true">
+              <div class="ratio-bar-call" id="visRatioBarCall" style="width:0%"></div>
+              <div class="ratio-bar-anon" id="visRatioBarAnon" style="width:0%"></div>
+            </div>
+            <div class="stat-sub mono" id="visRatioSub">&nbsp;</div>
+          </div>
+        </div>
+
+        <div class="traffic-grid">
+          <div class="breakdown-panel">
+            <div class="breakdown-hdr">
+              <h3>By page</h3>
+              <span id="visPageWinLbl">Last 7 days</span>
+            </div>
+            <div class="bar-list" id="visPagesBody">
+              <div class="breakdown-empty">Loading page breakdown...</div>
+            </div>
+          </div>
+          <div class="breakdown-panel">
+            <div class="breakdown-hdr">
+              <h3>Top countries</h3>
+              <span id="visCountryWinLbl">Last 7 days</span>
+            </div>
+            <div class="bar-list" id="visCountriesBody">
+              <div class="breakdown-empty">Loading countries...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="section-hdr" style="margin-bottom: 12px;">
+        <div>
+          <h2>Callsign usage</h2>
+          <p class="page-meta">Operators with a saved callsign in Main or NCS mode</p>
+        </div>
+      </div>
 
       <div class="stats-strip" aria-label="Usage summary">
         <div class="stat-cell">
@@ -797,6 +1008,8 @@
       let sortDir = 'desc';
       let pendingDeleteCall = '';
       let lastLoadedAt = 0;
+      let visitorWindow = '7d';
+      const visitorCache = new Map();
 
       const viewLoading = document.getElementById('viewLoading');
       const viewSetup = document.getElementById('viewSetup');
@@ -810,6 +1023,17 @@
       const dashErr = document.getElementById('dashErr');
       const dashWarn = document.getElementById('dashWarn');
       const dashMeta = document.getElementById('dashMeta');
+      const visMeta = document.getElementById('visMeta');
+      const visNotice = document.getElementById('visNotice');
+      const visPagesBody = document.getElementById('visPagesBody');
+      const visCountriesBody = document.getElementById('visCountriesBody');
+      const visRatioLbl = document.getElementById('visRatioLbl');
+      const visRatioHead = document.getElementById('visRatioHead');
+      const visRatioSub = document.getElementById('visRatioSub');
+      const visRatioBarCall = document.getElementById('visRatioBarCall');
+      const visRatioBarAnon = document.getElementById('visRatioBarAnon');
+      const visPageWinLbl = document.getElementById('visPageWinLbl');
+      const visCountryWinLbl = document.getElementById('visCountryWinLbl');
       const usageBody = document.getElementById('usageBody');
       const emptyState = document.getElementById('emptyState');
       const emptyTitle = document.getElementById('emptyTitle');
@@ -1222,6 +1446,233 @@
         }
       }
 
+      const regionNames = (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function')
+        ? new Intl.DisplayNames(['en'], { type: 'region' })
+        : null;
+
+      function formatCountryName(iso) {
+        const code = String(iso || '').toUpperCase();
+        if (!code || code === 'XX' || !/^[A-Z]{2}$/.test(code)) return 'Unknown / Local';
+        if (regionNames) {
+          try {
+            const name = regionNames.of(code);
+            if (name && name !== code) return name;
+          } catch {}
+        }
+        return code;
+      }
+
+      function formatWindowLabel(winKey) {
+        if (winKey === '24h') return 'Last 24 hours';
+        if (winKey === '30d') return 'Last 30 days';
+        return 'Last 7 days';
+      }
+
+      function renderVisitorSkeleton() {
+        const skelHtml = [72, 54, 38].map((w) =>
+          `<div><div class="bar-row-top"><span class="skel" style="width:${w}%;"></span><span class="skel" style="width:18%;"></span></div><div class="bar-track"><div class="bar-fill" style="width:0%"></div></div></div>`
+        ).join('');
+        visPagesBody.innerHTML = skelHtml;
+        visCountriesBody.innerHTML = skelHtml;
+      }
+
+      function setVisNotice(msg, kind) {
+        if (!msg) {
+          visNotice.textContent = '';
+          visNotice.className = 'notice hidden';
+          return;
+        }
+        visNotice.textContent = msg;
+        visNotice.className = kind === 'err' ? 'notice notice-err' : (kind === 'warn' ? 'notice notice-warn' : 'notice');
+      }
+
+      function renderVisitors(data) {
+        const winKey = data.window || visitorWindow;
+        const winLbl = formatWindowLabel(winKey);
+        visPageWinLbl.textContent = winLbl;
+        visCountryWinLbl.textContent = winLbl;
+        visRatioLbl.textContent = `Anonymous vs. callsign (${winKey})`;
+
+        if (data.configured === false) {
+          setVisNotice(
+            'Cloudflare Analytics Engine read credentials are not configured yet. Add CF_ACCOUNT_ID and CF_ANALYTICS_TOKEN (Account Analytics: Read) to your Worker secrets to display live visitor metrics. Visitor writes run automatically with zero KV cost.',
+            'warn'
+          );
+        } else {
+          setVisNotice('', '');
+        }
+
+        const s = data.summary || {};
+        const fmtNet = (n) => `${Number(n || 0).toLocaleString()} distinct network${Number(n || 0) === 1 ? '' : 's'}`;
+        document.getElementById('visStat24h').textContent = Number(s.unique24h || 0).toLocaleString();
+        document.getElementById('visNet24h').textContent = fmtNet(s.networks24h);
+        document.getElementById('visStat7d').textContent = Number(s.unique7d || 0).toLocaleString();
+        document.getElementById('visNet7d').textContent = fmtNet(s.networks7d);
+        document.getElementById('visStat30d').textContent = Number(s.unique30d || 0).toLocaleString();
+        document.getElementById('visNet30d').textContent = fmtNet(s.networks30d);
+
+        const r = data.ratio || { total: 0, configured: 0, anonymous: 0 };
+        if (r.total > 0) {
+          const callPct = Math.round((r.configured / r.total) * 100);
+          const anonPct = Math.max(0, 100 - callPct);
+          visRatioHead.textContent = `${anonPct}% anon · ${callPct}% callsign`;
+          visRatioBarCall.style.width = `${callPct}%`;
+          visRatioBarAnon.style.width = `${anonPct}%`;
+          visRatioSub.textContent = `${r.anonymous.toLocaleString()} anon · ${r.configured.toLocaleString()} callsign`;
+        } else {
+          visRatioHead.textContent = 'No visitors yet';
+          visRatioBarCall.style.width = '0%';
+          visRatioBarAnon.style.width = '0%';
+          visRatioSub.textContent = '0 anon · 0 callsign';
+        }
+
+        if (data.storage === 'memory') {
+          visMeta.textContent = 'Local in-memory visitor preview · production uses Cloudflare Workers Analytics Engine (zero KV writes)';
+        } else {
+          visMeta.textContent = `Cloudflare Analytics Engine (${data.dataset || 'talkmap_visitors'}) · hybrid token + daily hashed IP`;
+        }
+
+        // By page breakdown
+        const PAGE_LABELS = { main: 'Main Monitor', ncs: 'NCS Mode', qsl: 'eQSL Lookup' };
+        const pages = Array.isArray(data.pages) ? data.pages : [];
+        const maxPageVis = Math.max(1, ...pages.map((p) => Number(p.visitors) || 0));
+        const totalPageVis = pages.reduce((acc, p) => acc + (Number(p.visitors) || 0), 0);
+        visPagesBody.textContent = '';
+        if (totalPageVis === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'breakdown-empty';
+          empty.textContent = 'No visitor beacons recorded in this timeframe yet.';
+          visPagesBody.appendChild(empty);
+        } else {
+          for (const p of pages) {
+            const v = Number(p.visitors) || 0;
+            const conf = Number(p.configured) || 0;
+            const anon = Number(p.anonymous) || 0;
+            const sharePct = r.total > 0 ? Math.round((v / r.total) * 100) : 0;
+            const barPct = Math.round((v / maxPageVis) * 100);
+            const row = document.createElement('div');
+
+            const top = document.createElement('div');
+            top.className = 'bar-row-top';
+            const lbl = document.createElement('span');
+            lbl.className = 'bar-row-label';
+            lbl.textContent = PAGE_LABELS[p.page] || p.page;
+            const val = document.createElement('span');
+            val.className = 'bar-row-val mono';
+            val.textContent = v.toLocaleString();
+            const pctSpan = document.createElement('span');
+            pctSpan.className = 'pct';
+            pctSpan.textContent = `${sharePct}%`;
+            val.appendChild(pctSpan);
+            top.appendChild(lbl);
+            top.appendChild(val);
+
+            const track = document.createElement('div');
+            track.className = 'bar-track';
+            const fill = document.createElement('div');
+            fill.className = 'bar-fill';
+            fill.style.width = `${barPct}%`;
+            track.appendChild(fill);
+
+            const sub = document.createElement('div');
+            sub.className = 'bar-row-sub mono';
+            sub.textContent = `${conf.toLocaleString()} callsign · ${anon.toLocaleString()} anon`;
+
+            row.appendChild(top);
+            row.appendChild(track);
+            row.appendChild(sub);
+            visPagesBody.appendChild(row);
+          }
+        }
+
+        // Top countries breakdown
+        const countries = Array.isArray(data.countries) ? data.countries.slice(0, 10) : [];
+        const maxCountryVis = Math.max(1, ...countries.map((c) => Number(c.visitors) || 0));
+        visCountriesBody.textContent = '';
+        if (!countries.length) {
+          const empty = document.createElement('div');
+          empty.className = 'breakdown-empty';
+          empty.textContent = 'No country data recorded in this timeframe yet.';
+          visCountriesBody.appendChild(empty);
+        } else {
+          for (const c of countries) {
+            const v = Number(c.visitors) || 0;
+            const sharePct = r.total > 0 ? Math.round((v / r.total) * 100) : 0;
+            const barPct = Math.round((v / maxCountryVis) * 100);
+            const row = document.createElement('div');
+
+            const top = document.createElement('div');
+            top.className = 'bar-row-top';
+            const lbl = document.createElement('span');
+            lbl.className = 'bar-row-label';
+            const isoSpan = document.createElement('span');
+            isoSpan.className = 'iso-code mono';
+            isoSpan.textContent = c.country === 'XX' ? '--' : c.country;
+            lbl.appendChild(isoSpan);
+            lbl.appendChild(document.createTextNode(formatCountryName(c.country)));
+
+            const val = document.createElement('span');
+            val.className = 'bar-row-val mono';
+            val.textContent = v.toLocaleString();
+            const pctSpan = document.createElement('span');
+            pctSpan.className = 'pct';
+            pctSpan.textContent = `${sharePct}%`;
+            val.appendChild(pctSpan);
+            top.appendChild(lbl);
+            top.appendChild(val);
+
+            const track = document.createElement('div');
+            track.className = 'bar-track';
+            const fill = document.createElement('div');
+            fill.className = 'bar-fill';
+            fill.style.width = `${barPct}%`;
+            track.appendChild(fill);
+
+            row.appendChild(top);
+            row.appendChild(track);
+            visCountriesBody.appendChild(row);
+          }
+        }
+      }
+
+      async function loadVisitors(winKey, opts) {
+        const targetWin = winKey || visitorWindow;
+        const forceFresh = Boolean(opts && opts.fresh);
+        const showSkeleton = Boolean(opts && opts.showSkeleton);
+        if (!forceFresh && visitorCache.has(targetWin)) {
+          renderVisitors(visitorCache.get(targetWin));
+          return;
+        }
+        if (showSkeleton) renderVisitorSkeleton();
+        setVisNotice('', '');
+        try {
+          const qs = `?window=${encodeURIComponent(targetWin)}${forceFresh ? '&fresh=1' : ''}`;
+          const res = await fetch(`${API_BASE}/admin/usage/visitors${qs}`, {
+            headers: { Authorization: `Bearer ${adminToken}` },
+          });
+          if (res.status === 401) return;
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            setVisNotice(data.error || 'Could not load visitor analytics.', 'err');
+            return;
+          }
+          visitorCache.set(targetWin, data);
+          if (targetWin === visitorWindow) renderVisitors(data);
+        } catch {
+          setVisNotice('Network error while loading visitor analytics.', 'err');
+        }
+      }
+
+      async function loadDashboard(opts) {
+        const showSkeleton = Boolean(opts && opts.showSkeleton);
+        const fresh = Boolean(opts && opts.fresh);
+        if (fresh) visitorCache.clear();
+        await Promise.all([
+          loadUsage(showSkeleton),
+          loadVisitors(visitorWindow, { fresh, showSkeleton }),
+        ]);
+      }
+
       async function deleteCall(call) {
         try {
           const res = await fetch(`${API_BASE}/admin/usage/${encodeURIComponent(call)}`, {
@@ -1344,7 +1795,7 @@
           adminToken = data.token;
           authMode = 'password';
           showView('dash');
-          await loadUsage(true);
+          await loadDashboard({ showSkeleton: true });
         } catch {
           setNotice(setupMsg, 'Network error while saving admin password.');
         } finally {
@@ -1373,7 +1824,7 @@
           document.getElementById('loginSecret').value = '';
           adminToken = data.token;
           showView('dash');
-          await loadUsage(true);
+          await loadDashboard({ showSkeleton: true });
         } catch {
           setNotice(loginMsg, 'Network error while signing in.');
         } finally {
@@ -1385,6 +1836,7 @@
         const tok = adminToken;
         adminToken = '';
         allUsers = [];
+        visitorCache.clear();
         pendingDeleteCall = '';
         if (tok) {
           fetch(`${API_BASE}/admin/usage/logout`, {
@@ -1395,7 +1847,16 @@
         showLoginView('');
       });
 
-      document.getElementById('btnRefresh').addEventListener('click', () => loadUsage(false));
+      document.getElementById('btnRefresh').addEventListener('click', () => loadDashboard({ fresh: true, showSkeleton: false }));
+      document.querySelectorAll('#visWindowSeg button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextWin = btn.getAttribute('data-win') || '7d';
+          if (nextWin === visitorWindow) return;
+          visitorWindow = nextWin;
+          document.querySelectorAll('#visWindowSeg button').forEach((b) => b.classList.toggle('active', b === btn));
+          loadVisitors(nextWin, { showSkeleton: !visitorCache.has(nextWin) });
+        });
+      });
       document.getElementById('btnExportCsv').addEventListener('click', exportCsv);
       document.getElementById('btnAddRule').addEventListener('click', () => openPermModal('', null));
       document.getElementById('btnAddRule2').addEventListener('click', () => openPermModal('', null));
@@ -1437,9 +1898,9 @@
         });
       });
 
-      document.querySelectorAll('.seg button').forEach((btn) => {
+      document.querySelectorAll('.toolbar .seg button').forEach((btn) => {
         btn.addEventListener('click', () => {
-          document.querySelectorAll('.seg button').forEach((b) => b.classList.remove('active'));
+          document.querySelectorAll('.toolbar .seg button').forEach((b) => b.classList.remove('active'));
           btn.classList.add('active');
           filterMode = btn.getAttribute('data-mode') || 'all';
           renderTable();

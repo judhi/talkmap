@@ -2687,8 +2687,15 @@ const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const ADMIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const ADMIN_MAX_FAILS = 5;
 
+const USAGE_PAGES = new Set(['main', 'ncs', 'qsl']);
+const USAGE_VID_RE = /^[A-Za-z0-9_-]{8,40}$/;
+const VISITOR_DEDUP_MS = 15 * 60 * 1000;
+const VISITOR_MAX_EVENTS = 25000;
+
 const usageStore = new Map(); // callsign -> record
 const usagePingRl = new Map(); // ip -> { count, windowStart }
+const visitorEvents = []; // { ts, visitorKey, ipHash, page, country, identType, callsign }
+const visitorDedupMap = new Map(); // visitorKey|page|identType -> ts
 const adminSessions = new Map(); // token -> { expiresAt, method }
 const adminFailMap = new Map(); // ip -> { count, lockUntil }
 let adminClaimedCred = null; // { saltHex, hashHex, createdAt } (in-memory dev fallback only)
@@ -2698,6 +2705,54 @@ function getClientIpKey(req) {
   return (fwd || req.socket?.remoteAddress || 'unknown').slice(0, 64);
 }
 
+function computeDailyIpHashNode(rawIp) {
+  const salt = String(process.env.VISITOR_HASH_SALT || process.env.ADMIN_CACHE_KEY || 'talkmap-dev-visitor-salt-v1');
+  const utcDay = new Date().toISOString().slice(0, 10);
+  return crypto
+    .createHash('sha256')
+    .update(`${salt}:${utcDay}:${String(rawIp || 'anon').slice(0, 64)}`)
+    .digest('hex')
+    .slice(0, 16);
+}
+
+function resolveVisitorIdentityNode(req, rawVid) {
+  const ipHash = computeDailyIpHashNode(getClientIpKey(req));
+  const cleanVid = String(rawVid || '').trim();
+  const hasToken = USAGE_VID_RE.test(cleanVid);
+  const visitorKey = hasToken ? `t:${cleanVid}` : `i:${ipHash}`;
+  const hdrCountry = String(req.headers['cf-ipcountry'] || req.headers['x-country'] || '').trim().toUpperCase();
+  const country = /^[A-Z]{2}$/.test(hdrCountry) && hdrCountry !== 'T1' ? hdrCountry : 'XX';
+  return { visitorKey, ipHash, country, hasToken };
+}
+
+function recordVisitorNode(req, { rawVid, page, callsign }) {
+  const cleanPage = USAGE_PAGES.has(page) ? page : 'main';
+  const cleanCall = USAGE_CALL_RE.test(String(callsign || '')) ? String(callsign).toUpperCase() : '';
+  const identType = cleanCall ? 'callsign' : 'anon';
+  const ident = resolveVisitorIdentityNode(req, rawVid);
+  const now = Date.now();
+  const dedupKey = `${ident.visitorKey}|${cleanPage}|${identType}`;
+  const last = visitorDedupMap.get(dedupKey) || 0;
+  if (now - last < VISITOR_DEDUP_MS) {
+    return { written: false, skipped: true };
+  }
+  if (visitorDedupMap.size > 4000) visitorDedupMap.clear();
+  visitorDedupMap.set(dedupKey, now);
+  visitorEvents.push({
+    ts: now,
+    visitorKey: ident.visitorKey,
+    ipHash: ident.ipHash,
+    page: cleanPage,
+    country: ident.country,
+    identType,
+    callsign: cleanCall,
+  });
+  if (visitorEvents.length > VISITOR_MAX_EVENTS) {
+    visitorEvents.splice(0, visitorEvents.length - VISITOR_MAX_EVENTS);
+  }
+  return { written: true };
+}
+
 function checkUsagePingRate(ip) {
   const now = Date.now();
   const cur = usagePingRl.get(ip);
@@ -2705,7 +2760,7 @@ function checkUsagePingRate(ip) {
     usagePingRl.set(ip, { count: 1, windowStart: now });
     return true;
   }
-  if (cur.count >= 10) return false;
+  if (cur.count >= 20) return false;
   cur.count++;
   return true;
 }
@@ -2794,10 +2849,15 @@ function recordUsageNode(rawCall, rawMode, rawOperator) {
 
 function trackUsageFromHeadersNode(req) {
   const hdrCall = String(req.headers['x-talkmap-call'] || '').trim().toUpperCase();
-  if (!hdrCall || !USAGE_CALL_RE.test(hdrCall)) return;
+  const validCall = USAGE_CALL_RE.test(hdrCall) ? hdrCall : '';
+  const hdrVid = String(req.headers['x-talkmap-vid'] || '').trim();
   const hdrMode = String(req.headers['x-talkmap-mode'] || '').trim().toLowerCase();
-  const mode = USAGE_MODES.has(hdrMode) ? hdrMode : 'main';
-  recordUsageNode(hdrCall, mode, '');
+  const page = USAGE_PAGES.has(hdrMode) ? hdrMode : (req.path.startsWith('/eqsl/') ? 'qsl' : 'main');
+  if (USAGE_VID_RE.test(hdrVid) || validCall) {
+    recordVisitorNode(req, { rawVid: hdrVid, page, callsign: validCall });
+  }
+  if (!validCall || !USAGE_MODES.has(page)) return;
+  recordUsageNode(validCall, page, '');
 }
 
 function resolveAdminAuthNode(req) {
@@ -2847,11 +2907,26 @@ app.post('/usage/ping', express.json({ limit: '2kb' }), (req, res) => {
     return res.status(429).json({ ok: false, error: 'Too many requests' });
   }
   const body = req.body && typeof req.body === 'object' ? req.body : {};
-  const result = recordUsageNode(body.callsign, body.mode, body.operator);
+  const rawPage = String(body.page || body.mode || '').trim().toLowerCase();
+  if (!USAGE_PAGES.has(rawPage)) {
+    return res.status(400).json({ ok: false, error: 'Invalid page or mode.' });
+  }
+  const callsign = String(body.callsign || '').trim().toUpperCase();
+  const hasValidCall = USAGE_CALL_RE.test(callsign);
+  if (callsign && !hasValidCall) {
+    return res.status(400).json({ ok: false, error: 'Invalid callsign.' });
+  }
+  const rawVid = String(body.visitorId || req.headers['x-talkmap-vid'] || '').trim();
+  const visRes = recordVisitorNode(req, { rawVid, page: rawPage, callsign: hasValidCall ? callsign : '' });
+
+  if (!hasValidCall || !USAGE_MODES.has(rawPage)) {
+    return res.json({ ok: true, visitorTracked: Boolean(visRes.written), skipped: Boolean(visRes.skipped) });
+  }
+  const result = recordUsageNode(callsign, rawPage, body.operator);
   if (!result.ok) {
     return res.status(400).json(result);
   }
-  return res.json(result);
+  return res.json({ ...result, visitorTracked: Boolean(visRes.written) });
 });
 
 app.get('/admin/usage/status', (req, res) => {
@@ -2965,6 +3040,123 @@ app.get('/admin/usage', (req, res) => {
     users,
     vipPerms,
     defaultMaxEvents: EQSL_DEFAULT_MAX_EVENTS,
+  });
+});
+
+app.get('/admin/usage/visitors', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const auth = resolveAdminAuthNode(req);
+  if (!auth.ok) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+  const rawWin = String(req.query.window || '7d').trim().toLowerCase();
+  const winKey = rawWin === '24h' || rawWin === '30d' ? rawWin : '7d';
+  const now = Date.now();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const cut24 = now - dayMs;
+  const cut7 = now - 7 * dayMs;
+  const cut30 = now - 30 * dayMs;
+  const winCut = winKey === '24h' ? cut24 : (winKey === '30d' ? cut30 : cut7);
+
+  const uniq24 = new Set();
+  const uniq7 = new Set();
+  const uniq30 = new Set();
+  const net24 = new Set();
+  const net7 = new Set();
+  const net30 = new Set();
+
+  const winAll = new Set();
+  const winConf = new Set();
+  const winNets = new Set();
+  const pageStats = {
+    main: { all: new Set(), conf: new Set(), beacons: 0 },
+    ncs: { all: new Set(), conf: new Set(), beacons: 0 },
+    qsl: { all: new Set(), conf: new Set(), beacons: 0 },
+  };
+  const countryMap = new Map();
+
+  for (const ev of visitorEvents) {
+    if (ev.ts < cut30) continue;
+    uniq30.add(ev.visitorKey);
+    if (ev.ipHash) net30.add(ev.ipHash);
+    if (ev.ts >= cut7) {
+      uniq7.add(ev.visitorKey);
+      if (ev.ipHash) net7.add(ev.ipHash);
+    }
+    if (ev.ts >= cut24) {
+      uniq24.add(ev.visitorKey);
+      if (ev.ipHash) net24.add(ev.ipHash);
+    }
+    if (ev.ts >= winCut) {
+      winAll.add(ev.visitorKey);
+      if (ev.identType === 'callsign') winConf.add(ev.visitorKey);
+      if (ev.ipHash) winNets.add(ev.ipHash);
+      const ps = pageStats[ev.page];
+      if (ps) {
+        ps.all.add(ev.visitorKey);
+        if (ev.identType === 'callsign') ps.conf.add(ev.visitorKey);
+        ps.beacons += 1;
+      }
+      const cKey = ev.country || 'XX';
+      let cEntry = countryMap.get(cKey);
+      if (!cEntry) {
+        cEntry = { all: new Set(), nets: new Set() };
+        countryMap.set(cKey, cEntry);
+      }
+      cEntry.all.add(ev.visitorKey);
+      if (ev.ipHash) cEntry.nets.add(ev.ipHash);
+    }
+  }
+
+  const pages = ['main', 'ncs', 'qsl'].map((pKey) => {
+    const ps = pageStats[pKey];
+    const total = ps.all.size;
+    const conf = Math.min(total, ps.conf.size);
+    return {
+      page: pKey,
+      visitors: total,
+      configured: conf,
+      anonymous: Math.max(0, total - conf),
+      beacons: ps.beacons,
+    };
+  });
+
+  const countries = Array.from(countryMap.entries())
+    .map(([country, entry]) => ({
+      country,
+      visitors: entry.all.size,
+      networks: entry.nets.size,
+    }))
+    .filter((c) => c.visitors > 0)
+    .sort((a, b) => b.visitors - a.visitors)
+    .slice(0, 12);
+
+  const winTotal = winAll.size;
+  const winConfCnt = Math.min(winTotal, winConf.size);
+
+  return res.json({
+    ok: true,
+    configured: true,
+    writeEnabled: true,
+    storage: 'memory',
+    dataset: 'talkmap_visitors',
+    window: winKey,
+    summary: {
+      unique24h: uniq24.size,
+      unique7d: uniq7.size,
+      unique30d: uniq30.size,
+      networks24h: net24.size,
+      networks7d: net7.size,
+      networks30d: net30.size,
+    },
+    ratio: {
+      total: winTotal,
+      configured: winConfCnt,
+      anonymous: Math.max(0, winTotal - winConfCnt),
+      networks: winNets.size,
+    },
+    pages,
+    countries,
+    generatedAt: now,
   });
 });
 

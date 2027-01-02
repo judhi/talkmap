@@ -9,5 +9,11 @@
       "id": "463029fe7f354a81b8718c38707c244d"
     }
   ],
+  "analytics_engine_datasets": [
+    {
+      "binding": "TALKMAP_ANALYTICS",
+      "dataset": "talkmap_visitors"
+    }
+  ],
   "vars": {}
 }
